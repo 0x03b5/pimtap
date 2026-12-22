@@ -1,5 +1,23 @@
 import AppKit
 
+private extension Category {
+    var menuSymbol: String {
+        switch self {
+        case .all: "square.grid.2x2"
+        case .apps: "app.dashed"
+        case .files: "doc.on.doc"
+        case .folders: "folder"
+        case .contents: "doc.text.magnifyingglass"
+        case .recentProjects: "clock.arrow.circlepath"
+        case .bookmarks: "bookmark"
+        case .tabs: "macwindow.on.rectangle"
+        case .calculator: "plus.forwardslash.minus"
+        case .quitApps: "xmark.octagon"
+        case .clipboard: "doc.on.clipboard"
+        }
+    }
+}
+
 extension PimTapController {
     var isWebScope: Bool {
         if case .browser = session.scope { return true }
@@ -15,79 +33,100 @@ extension PimTapController {
         let empty = session.results.rows.isEmpty
         let status = view.status
         status.isEnabled = true
+        if session.inTerminal {
+            let settings = preferences.terminal
+            status.title = L.text("navigation.terminalSettings")
+            view.emptyTitle.stringValue = !issue.isEmpty ? L.text("navigation.checkTheCommand") : session.pending ? L.text("navigation.readingHistory") : L.text("navigation.enterACommand")
+            view.emptyBody.stringValue = !issue.isEmpty ? issue : L.text("navigation.tryPwdAndPressReturn", settings.trigger.rawValue, settings.application.displayName) + (settings.searchHistory && !session.pending ? L.text("navigation.noCommandHistory") : "")
+            view.emptyButton.title = L.text("featureSettings.terminalMenu")
+            view.help.stringValue = empty ? L.text("navigation.onlyRunTrustedCommandsEsc") : L.text("navigation.historyEditRun", preferences.keyboardNavigation ? "⌃Tab" : "Tab")
+            return
+        }
+        if session.scope.inQuitApps {
+            let filtering = !session.text.isEmpty
+            view.emptyTitle.stringValue = filtering ? L.text("navigation.noMatchingRunningApps") : L.text("navigation.noAppsToQuit")
+            view.emptyBody.stringValue = L.text("navigation.onlyRegularAppsAreListed")
+            view.emptyButton.title = filtering ? L.text("navigation.clearSearch") : L.text("navigation.refreshList")
+            view.help.stringValue = empty ? L.text("navigation.rRefreshEscBack") : L.text("navigation.useToReselectAnApp")
+            return
+        }
         if session.calculating {
-            view.help.stringValue = "本机计算，不保存算式    ·    Esc 返回"
+            view.help.stringValue = L.text("navigation.calculatedLocallyExpressionsArenT")
             return
         }
         if session.scope.inProjects {
             let source = session.projects.snapshot
             let filtering = !source.items.isEmpty && !session.text.isEmpty
-            view.emptyTitle.stringValue = loading ? "正在读取最近项目…" : filtering ? "没有匹配的项目" : "暂无可用项目"
-            view.emptyBody.stringValue = loading ? "可以继续输入" : filtering ? "试试项目名、路径、拼音或编辑器名称。" : source.message
-            if filtering { view.emptyButton.title = "清除关键词" }
-            else if source.editorCount == 0 || source.skipped > 0 { view.emptyButton.title = "文件与目录设置…" }
-            else { view.emptyButton.title = session.scope.projectEditor == nil ? "刷新最近项目" : "选择项目文件夹…" }
+            view.emptyTitle.stringValue = loading ? L.text("navigation.loadingRecentProjects") : filtering ? L.text("navigation.noMatchingProjects") : L.text("navigation.noAvailableProjects")
+            view.emptyBody.stringValue = loading ? L.text("navigation.youCanKeepTyping") : filtering ? L.text("navigation.tryAProjectNamePath") : source.message
+            if filtering { view.emptyButton.title = L.text("navigation.clearSearch") }
+            else if source.editorCount == 0 || source.skipped > 0 { view.emptyButton.title = L.text("navigation.fileSettings") }
+            else { view.emptyButton.title = session.scope.projectEditor == nil ? L.text("navigation.refreshProjects") : L.text("navigation.chooseFolder") }
             if !empty && selected == nil {
-                view.help.stringValue = session.results.numberSelectsOnly ? "有多个同名项目，请用 ↑ ↓ 选择编辑器和目录" : "请用 ↑ ↓ 重新选择项目"
+                view.help.stringValue = session.results.numberSelectsOnly ? L.text("navigation.sameProjectNameUseTo") : L.text("navigation.useToReselectAProject")
             } else {
-                view.help.stringValue = session.scope.projectEditor == nil ? "↑ ↓ 选择项目    ·    ↩ 用对应的编辑器打开    ·    Esc 返回" :
-                    "⌘O 选择项目文件夹    ·    ⌘R 刷新    ·    Esc 返回"
+                view.help.stringValue = session.scope.projectEditor == nil ? L.text("navigation.selectProjectOpenInIts") :
+                    L.text("navigation.oChooseFolderRRefresh")
             }
             return
         }
         if session.filePending {
-            status.title = "正在搜索文件…"
+            status.title = L.text("navigation.searchingFiles")
             status.isEnabled = false
         } else if state == .timeout || state == .unavailable || state == .changed {
-            status.title = "文件未完成 · 重试"
+            status.title = L.text("navigation.incompleteRetry")
         } else if state == .partial {
-            status.title = "部分结果 · 更多"
+            status.title = L.text("navigation.partialMore")
         } else if [.noRoots, .chooseRoot].contains(state) {
-            status.title = "选择目录…"
+            status.title = L.text("navigation.chooseFolderMenu")
         } else if !session.results.added.isEmpty {
-            status.title = "新增 \(session.results.added.count) 项 ↓"
+            status.title = L.text("navigation.new", session.results.added.count)
         } else if quick {
-            status.title = preferences.pins.isEmpty ? "浏览全部来源" : "整理固定项"
+            status.title = preferences.pins.isEmpty ? L.text("navigation.allSources") : L.text("navigation.organizePins")
         } else if isWebScope {
-            status.title = "管理来源"
+            status.title = L.text("navigation.editSources")
         } else {
-            status.title = "排序依据"
+            status.title = L.text("navigation.ranking")
         }
         guard empty else {
             view.help.stringValue = session.tabPartial && session.address != nil ?
-                "仅显示部分标签    ·    ↑ ↓ 选择目标    ·    ⌘R 刷新" : "↑ ↓ 选择对象      ← → 切换动作      ↩ 执行"
+                L.text("navigation.someTabsOnlySelectR") : L.text("navigation.selectItemChooseActionRun")
             return
         }
         if state == .emptyQuery && !folder {
             if session.query.folderOnly {
-                view.emptyTitle.stringValue = "输入目录名开始搜索"
-                view.emptyBody.stringValue = "选中目录后按 \(preferences.keyboardNavigation ? "⌃Tab" : "Tab") 进入，再输入名称查找其中的文件。"
-                view.emptyButton.title = "试搜「设计」"
+                view.emptyTitle.stringValue = L.text("navigation.enterAFolderName")
+                view.emptyBody.stringValue = L.text("navigation.selectAFolderAndPress", preferences.keyboardNavigation ? "⌃Tab" : "Tab")
+                view.emptyButton.title = L.text("navigation.tryDesign")
             } else if session.query.fullText {
-                view.emptyTitle.stringValue = "输入要在正文中查找的内容"
-                view.emptyBody.stringValue = "通过 Spotlight 在已选目录的文档正文中搜索。"
-                view.emptyButton.title = "试搜「会议」"
+                view.emptyTitle.stringValue = L.text("navigation.enterTextToFindInside")
+                view.emptyBody.stringValue = L.text("navigation.spotlightSearchesDocumentContentsIn")
+                view.emptyButton.title = L.text("navigation.tryMeeting")
             } else {
-                view.emptyTitle.stringValue = "输入文件名或后缀开始搜索"
-                view.emptyBody.stringValue = "输入 pdf 限定文件类型，半角逗号只找目录。\n用单引号开头可搜索正文。"
-                view.emptyButton.title = "试搜 PDF"
+                view.emptyTitle.stringValue = L.text("navigation.enterAFilenameOrExtension")
+                view.emptyBody.stringValue = L.text("navigation.typePdfToFilterBy")
+                view.emptyButton.title = L.text("navigation.tryPdf")
             }
-            view.help.stringValue = "⌘,  搜索目录设置    ·    Esc 返回"
+            view.help.stringValue = L.text("navigation.searchFoldersEscBack")
             return
         }
-        view.emptyTitle.stringValue = loading ? "正在搜索…" : !issue.isEmpty ? "请检查输入" : quick ? "还没有固定项" : "没有找到匹配项"
-        view.emptyBody.stringValue = !issue.isEmpty ? issue : loading ? "可以继续输入" : quick ? "搜索应用或文件后按 ⌘D，\n下次在空框按 ↓ 就能找到。" :
-            !state.message.isEmpty ? state.message : isWebScope ? "在浏览器来源中检查书签数量和自动化权限。" :
-            folder ? (session.scope.isSingleLevel ? "本层只按名称筛选。试试清除关键词。" : "Spotlight 可能没有收录。按 ⌃↩ 浏览本层。") :
-            "试试更短的关键词，或在设置中添加常用目录。"
-        view.emptyButton.title = quick ? "浏览全部来源" : isWebScope ? "管理浏览器来源…" :
-            state == .chooseRoot || state == .noRoots ? "选择搜索目录…" : folder && !session.scope.isSingleLevel ? "浏览本层  ⌃↩" :
-            !session.text.isEmpty ? "清除关键词" : "搜索设置…"
-        view.help.stringValue = quick ? "搜索后按 ⌘D 固定    ·    ⌘↑  ⌘↓ 调整顺序" : isWebScope ? "Esc 返回上一级" : "⌘,  搜索设置    ·    Esc 返回"
+        view.emptyTitle.stringValue = loading ? L.text("navigation.searching") : !issue.isEmpty ? L.text("navigation.checkYourInput") : quick ? L.text("navigation.noPinsYet") : L.text("navigation.noMatchesFound")
+        view.emptyBody.stringValue = !issue.isEmpty ? issue : loading ? L.text("navigation.youCanKeepTyping") : quick ? L.text("navigation.findAnAppOrFile") :
+            !state.message.isEmpty ? state.message : isWebScope ? L.text("navigation.checkSearchSettingsAndPermissions") :
+            folder ? (session.scope.isSingleLevel ? L.text("navigation.thisLevelFiltersByName") : L.text("navigation.spotlightMayHaveMissedIt")) :
+            L.text("navigation.tryAShorterSearchOr")
+        view.emptyButton.title = quick ? L.text("navigation.allSources") : isWebScope ? SettingsPage.browsers.displayName + "…" :
+            state == .chooseRoot || state == .noRoots ? L.text("navigation.chooseFolderMenuHint") : folder && !session.scope.isSingleLevel ? L.text("navigation.browseHere") :
+            !session.text.isEmpty ? L.text("navigation.clearSearch") : L.text("pimTapDelegate.searchSettings")
+        view.help.stringValue = quick ? L.text("navigation.dPinAResultReorder") : isWebScope ? L.text("navigation.escGoBackOneLevel") : L.text("navigation.searchSettingsEscBack")
     }
 
     func emptyAction() {
-        if session.scope.inProjects {
+        if session.inTerminal { showSettings(.terminal); return }
+        if session.scope.inQuitApps {
+            if session.text.isEmpty { refreshFromKeyboard() }
+            else { navigate { session.type("") } }
+        } else if session.scope.inProjects {
             let source = session.projects.snapshot
             if !source.items.isEmpty && !session.text.isEmpty { navigate { session.type("") } }
             else if source.skipped > 0 || source.editorCount == 0 { showSettings(.files) }
@@ -97,8 +136,8 @@ extension PimTapController {
         else if isWebScope { showSettings(.browsers) }
         else if session.fileState == .emptyQuery && session.scope.folder == nil {
             let q = session.query
-            let sample = q.folderOnly ? (q.scope.category == .folders ? "设计" : ",设计") :
-                q.fullText ? (q.scope.category == .contents ? "会议" : "'会议") : "pdf "
+            let sample = q.folderOnly ? (q.scope.category == .folders ? L.text("navigation.designSample") : L.text("navigation.folderSample")) :
+                q.fullText ? (q.scope.category == .contents ? L.text("navigation.meetingSample") : L.text("navigation.contentSample")) : "pdf "
             navigate { session.type(sample) }
         }
         else if [.chooseRoot, .noRoots].contains(session.fileState) { showSettings(.files) }
@@ -108,6 +147,7 @@ extension PimTapController {
     }
 
     func statusAction() {
+        if session.inTerminal { showSettings(.terminal); return }
         if [.timeout, .unavailable, .partial, .changed].contains(session.fileState) { session.retryFiles() }
         else if [.noRoots, .chooseRoot].contains(session.fileState) { showSettings(.files) }
         else if !session.results.added.isEmpty { session.results.jumpToNew(); render() }
@@ -118,15 +158,21 @@ extension PimTapController {
     }
 
     func enterSelection() {
+        if case .plugin(let command) = selected?.object {
+            openPlugin(command)
+            return
+        }
+        if selected?.object == .entry(.clipboard) { openClips?(); return }
+        if session.inTerminal { run(.editCommand); return }
         guard let item = selected, let next = item.object.destination else {
-            if session.scope.inProjects { view.notice("已进入最近项目，输入关键词筛选，按 Esc 返回。") }
-            else if selected == nil && (session.indexing || session.pending) { view.notice("搜索中，选中结果后再按 Tab。") }
-            else { view.notice("请先选中带有范围提示的应用、目录或搜索来源。") }
+            if session.scope.inProjects { view.notice(L.text("navigation.recentProjectsTypeToFilter")) }
+            else if selected == nil && (session.indexing || session.pending) { view.notice(L.text("navigation.searchingSelectAResultBefore")) }
+            else { view.notice(L.text("navigation.selectAnAppFolderOr")) }
             return
         }
         view.notice("")
         if let disk = item.object.local, !isCurrent(disk) || disk.isPlaceholder {
-            view.notice("对象已变化或未下载，请重新选择。")
+            view.notice(L.text("navigation.itemChangedOrIsnT"))
             return
         }
         let path = session.query.isPath
@@ -134,40 +180,76 @@ extension PimTapController {
     }
 
     func chooseScope() {
-        if session.calculating { showSettings(.general); return }
-        if session.scope.inProjects { refreshFromKeyboard(); panel.focus(); return }
+        if session.inTerminal { showSettings(.terminal); return }
+        if session.calculating { showSettings(.features); return }
+        if session.scope.inProjects || session.scope.inQuitApps { refreshFromKeyboard(); panel.focus(); return }
         if session.scope.folder != nil { navigate { session.toggleDepth() }; return }
+        scopeMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: view.filter.bounds.maxY), in: view.filter)
+    }
+
+    func scopeMenu(browserApps: [DiskObject] = WebBrowsers.installed()) -> NSMenu {
         let menu = NSMenu()
         if !session.history.isEmpty {
-            menu.addItem(MenuItem("返回上一级", icon: "chevron.backward") { [weak self] in self?.goBack() })
-            menu.addItem(.separator())
+            menu.addItem(MenuItem(L.text("navigation.goBack"), icon: "chevron.backward") { [weak self] in self?.goBack() })
         }
-        for category in Category.allCases {
+        func addCategory(_ category: Category) {
             let title = switch category {
-            case .recentProjects: "最近项目    prj"
-            case .calculator: "本地计算器    calc"
-            case .all where session.text.isEmpty: "浏览全部来源"
-            default: category.rawValue
+            case .calculator: L.text("searchSession.localCalculator")
+            case .clipboard: preferences.clipTitle
+            case .all where session.text.isEmpty: L.text("navigation.allSources")
+            default: category.displayName
             }
-            menu.addItem(MenuItem(title, checked: session.scope.category == category && session.scope != .root) { [weak self] in
+            let hints: [Category: String] = [.recentProjects: "prj", .calculator: "calc", .quitApps: "kill", .bookmarks: "bmk", .tabs: "tabs"]
+            menu.addItem(MenuItem(title, icon: category.menuSymbol, checked: session.scope == .category(category), hint: hints[category]) { [weak self] in
                 guard let self else { return }
+                if category == .clipboard { openClips?(); return }
                 let submittedCommand = session.query.entry == category
                 navigate { session.enter(.category(category), preserveText: !submittedCommand) }
             })
         }
-        menu.addItem(.separator())
-        for browser in Browser.allCases {
-            menu.addItem(MenuItem(browser.rawValue, checked: session.scope == .browser(browser)) { [weak self] in
+        let tools: [Category] = [.recentProjects, .calculator, .quitApps, .clipboard]
+        let allowed = Category.allCases.filter { preferences.allows($0) }
+        menu.addItem(.sectionHeader(title: L.text("navigation.searchScope")))
+        for category in allowed where !tools.contains(category) { addCategory(category) }
+        let sources = WebBrowsers.searchSources(in: browserApps)
+        if !sources.isEmpty { menu.addItem(.sectionHeader(title: L.text("navigation.filterByBrowser"))) }
+        for (browser, app) in sources {
+            let item = MenuItem(browser.rawValue, checked: session.scope == .browser(browser)) { [weak self] in
                 guard let self else { return }
                 navigate { session.enter(.browser(browser), preserveText: true) }
+            }
+            item.image = Icons.shared.image(for: app).copy() as? NSImage
+            item.image?.size = NSSize(width: 16, height: 16)
+            menu.addItem(item)
+        }
+        let terminal = preferences.enabled(.terminal) && session.scope.category == .all
+        if terminal || tools.contains(where: allowed.contains) { menu.addItem(.sectionHeader(title: L.text("navigation.builtInFeatures"))) }
+        for category in tools where allowed.contains(category) { addCategory(category) }
+        if terminal {
+            let trigger = preferences.terminal.trigger.rawValue
+            menu.addItem(MenuItem(L.text("navigation.runTerminalCommands"), icon: "terminal", hint: trigger) { [weak self] in
+                guard let self else { return }
+                navigate { session.type(trigger + " ") }
             })
         }
+        let commands = store.plugins.active
+        if !commands.isEmpty { menu.addItem(.sectionHeader(title: L.text("navigation.plugins"))) }
+        for command in commands {
+            let item = MenuItem(command.displayTitle, hint: command.keywords.first) { [weak self] in
+                self?.openPlugin(command)
+            }
+            item.image = command.icon(size: 13)
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        menu.addItem(MenuItem(L.text("pimTapDelegate.features"), icon: SettingsPage.features.symbol) { [weak self] in self?.showSettings(.features) })
+        menu.addItem(MenuItem(L.text("pimTapDelegate.pluginCenter"), icon: SettingsPage.plugins.symbol) { [weak self] in self?.showSettings(.plugins) })
         if session.mode != .mixed {
             let next: Mode = session.mode == .apps ? .files : .apps
             menu.addItem(.separator())
-            menu.addItem(MenuItem("本次改为" + next.rawValue) { [weak self] in self?.session.changeMode(next) })
+            menu.addItem(MenuItem(L.text("navigation.useThisSession", next.displayName), icon: "arrow.left.arrow.right") { [weak self] in self?.session.changeMode(next) })
         }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.filter.bounds.maxY), in: view.filter)
+        return menu
     }
 
     func isCurrent(_ disk: DiskObject) -> Bool {
@@ -176,15 +258,15 @@ extension PimTapController {
 
     func pinSelected() {
         guard let item = selected, let disk = item.object.local, canSave(item), isCurrent(disk) else {
-            view.notice("请选择可用的本地应用、文件或目录。")
+            view.notice(L.text("navigation.chooseAnAvailableLocalApp"))
             return
         }
         let removing = preferences.pins.contains { $0.id == disk.id }
-        if !removing && preferences.pins.count >= 20 { view.notice("最多固定 20 项，请先移除一项。"); return }
+        if !removing && preferences.pins.count >= 20 { view.notice(L.text("navigation.limitOf20PinsRemove")); return }
         guard store.update({ _ = $0.togglePin(disk) }) else { return }
         if session.isQuick { session.search(select: removing ? .none : .restore(disk.id)) }
         else { render() }
-        view.notice(removing ? "已取消固定" : "已添加到快捷访问")
+        view.notice(removing ? L.text("navigation.unpinned") : L.text("navigation.addedToQuickAccess"))
     }
 
     func movePin(_ delta: Int) {
@@ -194,20 +276,41 @@ extension PimTapController {
     }
 
     private func organize() {
+        organizeMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: view.status.bounds.maxY), in: view.status)
+    }
+
+    func organizeMenu() -> NSMenu {
         let menu = NSMenu()
-        menu.addItem(MenuItem("上移选中项  ⌘↑") { [weak self] in self?.movePin(-1) })
-        menu.addItem(MenuItem("下移选中项  ⌘↓") { [weak self] in self?.movePin(1) })
-        menu.addItem(.separator())
-        for disk in preferences.pins + preferences.recents {
-            menu.addItem(MenuItem("移除  " + disk.title) { [weak self] in
+        menu.autoenablesItems = false
+        let pins = preferences.pins
+        let recents = preferences.recents.filter { disk in !pins.contains { $0.id == disk.id } }
+        let index = pins.firstIndex { $0.id == selected?.id }
+        for delta in [-1, 1] {
+            let item = MenuItem(delta < 0 ? L.text("navigation.moveSelectionUp") : L.text("navigation.moveSelectionDown"), icon: delta < 0 ? "arrow.up" : "arrow.down",
+                                hint: delta < 0 ? "⌘↑" : "⌘↓") { [weak self] in self?.movePin(delta) }
+            item.isEnabled = index.map { pins.indices.contains($0 + delta) } ?? false
+            menu.addItem(item)
+        }
+        let byName = Dictionary(grouping: pins + recents, by: \.title)
+        for (offset, disk) in (pins + recents).enumerated() {
+            if offset == 0 || offset == pins.count {
+                menu.addItem(.sectionHeader(title: offset < pins.count ? L.text("navigation.removeFromPins") : L.text("navigation.removeFromRecentlyOpened")))
+            }
+            let item = MenuItem(disk.title, icon: "minus.circle") { [weak self] in
                 guard let self else { return }
                 if store.update({ prefs in
                     prefs.pins.removeAll { $0.id == disk.id }
                     prefs.recents.removeAll { $0.id == disk.id }
                 }) { session.search(select: .none) }
-            })
+            }
+            if (byName[disk.title]?.count ?? 0) > 1 {
+                let folder = (disk.url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
+                if #available(macOS 14.4, *) { item.subtitle = folder }
+                else { item.title += " · " + folder }
+            }
+            menu.addItem(item)
         }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.status.bounds.maxY), in: view.status)
+        return menu
     }
 
     private func rankingMenu() {

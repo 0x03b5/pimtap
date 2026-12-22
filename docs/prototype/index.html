@@ -5522,7 +5522,7 @@
         const manage = job
           ? `<span class="batchState" aria-live="polite">${batchStatus(job)}</span>`
           : coverage
-            ? `<button class="rankLink" title="管理浏览器来源" data-do="sourceStatus">${coverage}</button>`
+            ? `<button class="rankLink" title="管理书签与标签页" data-do="sourceStatus">${coverage}</button>`
             : "";
         return `<div class="label"><span>${label}</span><span>${manage || rows.length + " 项"}${canFix(x) ? `<button class="rankLink fixLink" aria-pressed="${!!fixed}" title="${fixed ? "取消固定" : "固定到快捷访问"} · ⌘D" data-do="fix">${ic("ribbon", 13)}${fixed ? "已固定" : "固定"}</button>` : ""}<button class="rankLink" data-do="ranking">排序依据</button></span></div>`;
       }
@@ -7307,7 +7307,7 @@
             '<div class="empty" role="status">' +
             ic("globe", 26) +
             esc(sourceIssue()) +
-            '<button data-do="prefTab:web">管理浏览器来源</button></div>';
+            '<button data-do="prefTab:web">管理书签与标签页</button></div>';
           $("detail").innerHTML = '<div class="empty">可返回上一级，其他来源仍能使用。</div>';
           $("dock").innerHTML = '<div class="recovery">Esc 返回上一层</div>';
           return;
@@ -7579,7 +7579,7 @@
             '</div><div class="mini">' +
             (x.win ? x.win + (changed ? " · 已失效" : " · 已打开") : "书签 · 设计") +
             (x.mark ? " · 也是书签" : "") +
-            '</div><button class="webManage" data-do="webSettings" aria-label="管理浏览器来源" title="浏览器来源">' +
+            '</div><button class="webManage" data-do="webSettings" aria-label="管理书签与标签页" title="书签与标签页">' +
             ic("sliders", 15) +
             "</button></div>" +
             '<div class="title">' +
@@ -8151,7 +8151,7 @@
             : keyTitle(id) + " · " + chordText(chord),
         );
       }
-      const preferenceTabs = { search: "通用", keys: "快捷键", files: "文件", web: "浏览器来源", privacy: "排序与隐私", backup: "备份与恢复" };
+      const preferenceTabs = { search: "通用", keys: "快捷键", files: "文件", web: "书签与标签页", privacy: "排序与隐私", backup: "备份与恢复" };
       // This exercise snapshots just the visible general preferences, never real files or iCloud.
       const demoBackups = new WeakMap();
       function backupPrefs() {

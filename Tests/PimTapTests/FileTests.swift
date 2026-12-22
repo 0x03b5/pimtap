@@ -71,7 +71,7 @@ struct Fixture {
     let blank = LocalSearch.children(Query("", scope: scope), policy: p, limit: 20)
     #expect(blank.hits.count == 4)
     #expect(blank.hits.first?.item.title == "项目")
-    #expect(blank.hits.allSatisfy { $0.item.subtitle == "本层" })
+    #expect(blank.hits.allSatisfy { $0.item.subtitle == L.text("items.thisFolder") })
     for query in ["pdf baogao", "pdf 报告", "pdf", "pdf 春季"] {
         let batch = LocalSearch.children(Query(query, scope: scope), policy: p, limit: 20)
         #expect(batch.hits.map(\.item.title) == ["春季报告.pdf"])

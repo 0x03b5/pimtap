@@ -8,8 +8,8 @@ struct PreferenceImport {
 
         var display: String? {
             switch self {
-            case .flag(let on): on == true ? "开" : "关"
-            case .mode(let mode): mode.rawValue
+            case .flag(let on): on == true ? L.text("preferenceImport.on") : L.text("preferenceImport.off")
+            case .mode(let mode): mode.displayName
             case .alias(let alias): alias
             case .key(let key, _): key?.display
             }
@@ -22,15 +22,15 @@ struct PreferenceImport {
 
         var title: String {
             switch self {
-            case .expanded: "唤起时展开快捷访问"
-            case .navigation: "Tab 用于键盘导航"
-            case .mode: "默认搜索模式"
-            case .mouseScreen: "在鼠标所在屏幕显示"
-            case .calculation: "主框直接计算"
-            case .thumbnails: "显示缩略图"
-            case .learning: "学习成功打开的选择"
+            case .expanded: L.text("preferenceImport.showQuickAccessOnLaunch")
+            case .navigation: L.text("preferenceImport.useTabForKeyboardNavigation")
+            case .mode: L.text("preferenceImport.defaultSearchMode")
+            case .mouseScreen: L.text("preferenceImport.showOnTheScreenWith")
+            case .calculation: L.text("preferenceImport.calculateInTheSearchField")
+            case .thumbnails: L.text("preferenceImport.showThumbnails")
+            case .learning: L.text("preferenceImport.learnFromSuccessfulOpens")
             case .alias(let disk): disk.title
-            case .shortcut(let disk): disk.map { $0.title + " 快捷键" } ?? "唤起键"
+            case .shortcut(let disk): disk.map { L.text("preferenceImport.shortcut", $0.title) } ?? L.text("preferenceImport.launcherShortcut")
             }
         }
 
@@ -135,14 +135,14 @@ struct PreferenceImport {
         func app(_ bundle: String, _ detail: String) -> DiskObject? {
             let matches = catalog.apps[bundle.lowercased()] ?? []
             let context = "\(bundle) · \(detail)"
-            guard let disk = matches.first else { skipped.append("本机未找到 · " + context); return nil }
-            guard matches.count == 1 else { skipped.append("多个应用副本 · " + context); return nil }
-            guard catalog.valid(disk) else { skipped.append("目标不可用 · " + context); return nil }
+            guard let disk = matches.first else { skipped.append(L.text("preferenceImport.missingOnThisMac", context)); return nil }
+            guard matches.count == 1 else { skipped.append(L.text("preferenceImport.multipleAppCopies", context)); return nil }
+            guard catalog.valid(disk) else { skipped.append(L.text("preferenceImport.targetUnavailable", context)); return nil }
             return disk
         }
         func shortcut(_ key: Shortcut?, _ disk: DiskObject?) {
             if let key, Self.occupied(key, except: disk, in: local) || key.matchesSystemShortcut() {
-                skipped.append("快捷键已占用 · " + (disk?.title ?? "唤起键") + " · " + key.display)
+                skipped.append(L.text("preferenceImport.shortcutInUse", disk?.title ?? L.text("preferenceImport.launcherShortcut"), key.display))
                 return
             }
             offer(.shortcut(disk), .key(key, configured: disk == nil ? true : nil))
@@ -163,7 +163,7 @@ struct PreferenceImport {
         for entry in package.applications {
             guard let disk = app(entry.bundleID, entry.alias) else { continue }
             guard catalog.available(entry.alias, for: disk) else {
-                skipped.append("别名已占用 · \(entry.bundleID) · \(entry.alias)"); continue
+                skipped.append(L.text("preferenceImport.aliasConflict", entry.bundleID, entry.alias)); continue
             }
             offer(.alias(disk), .alias(entry.alias))
         }

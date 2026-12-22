@@ -8,7 +8,7 @@ final class Preview: NSScrollView {
     let imageView = NSImageView()
     let heading = Style.paragraph(size: 20, weight: .semibold, color: .labelColor)
     let location = Style.paragraph()
-    let shortcut = Button(icon: "keyboard", hint: "为此对象设置快捷键", size: 17)
+    let shortcut = Button(icon: "keyboard", hint: L.text("preview.setAShortcutForThis"), size: 17)
     private let divider = Line()
     private var details: [(NSTextField, NSTextField)] = []
     private var task: Task<Void, Never>?
@@ -30,7 +30,7 @@ final class Preview: NSScrollView {
         art.radius = 11
         art.addSubview(imageView)
         imageView.imageScaling = .scaleProportionallyUpOrDown
-        setAccessibilityLabel("对象详情")
+        setAccessibilityLabel(L.text("preview.itemDetails"))
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -82,50 +82,60 @@ final class Preview: NSScrollView {
         case .local(let disk):
             location.stringValue = disk.url.path
             if disk.kind == .app {
-                rows.append(("应用状态", running ? "运行中" : "未运行"))
-                rows.append(("标识符", disk.bundleID ?? ""))
-                if let destination = item.object.destination { rows.append(("Tab", "在 \(destination.name) 中搜索")) }
+                rows.append((L.text("preview.appStatus"), running ? L.text("preview.running") : L.text("preview.notRunning")))
+                rows.append((L.text("preview.identifier"), disk.bundleID ?? ""))
+                if let destination = item.object.destination { rows.append(("Tab", L.text("preview.searchIn", destination.name))) }
             } else {
-                rows.append(("类型", disk.kind == .folder ? "文件夹" : disk.url.pathExtension.uppercased() + " 文件"))
-                if disk.isPlaceholder { rows.append(("iCloud", "仅云端 · 未下载")) }
-                if disk.kind == .file { rows.append(("大小", ByteCountFormatter.string(fromByteCount: disk.size, countStyle: .file))) }
-                if !disk.isSafeToOpen && !disk.isPlaceholder { rows.append(("打开限制", "请在访达中确认文件安全")) }
+                rows.append((L.text("preview.type"), disk.kind == .folder ? L.text("preview.folder") : L.text("preview.file", disk.url.pathExtension.uppercased())))
+                if disk.isPlaceholder { rows.append(("iCloud", L.text("preview.cloudOnlyNotDownloaded"))) }
+                if disk.kind == .file { rows.append((L.text("preview.size"), disk.size.formatted(.byteCount(style: .file).locale(L.locale)))) }
+                if !disk.isSafeToOpen && !disk.isPlaceholder { rows.append((L.text("preview.opening"), L.text("preview.verifyFileSafetyInFinder"))) }
             }
-            rows.append(("修改日期", disk.modified.formatted(date: .numeric, time: .shortened)))
+            rows.append((L.text("preview.modified"), disk.modified.formatted(Date.FormatStyle(date: .numeric, time: .shortened, locale: L.locale))))
         case .bookmark(let mark):
             location.stringValue = mark.address.original
-            rows = [("来源", mark.browser.rawValue + " · " + mark.profile), ("书签目录", mark.folder), ("实际主机", mark.address.host),
-                    ("打开方式", browser?.title ?? "系统默认浏览器")]
-            if mark.address.url.scheme?.lowercased() == "http" { rows.append(("连接", "HTTP · 未加密")) }
+            rows = [(L.text("preview.source"), mark.browser.rawValue + " · " + mark.profile), (L.text("preview.bookmarkFolder"), mark.folder), (L.text("preview.host"), mark.address.host),
+                    (L.text("preview.openWith"), browser?.title ?? L.text("preview.defaultBrowser"))]
+            if mark.address.url.scheme?.lowercased() == "http" { rows.append((L.text("preview.connection"), L.text("preview.httpUnencrypted"))) }
         case .tab(let tab):
             location.stringValue = tab.address.original
-            rows = [("浏览器", tab.browser.rawValue), ("配置", tab.profile), ("窗口", "\(tab.window)"), ("实际主机", tab.address.host)]
+            rows = [(L.text("preview.browser"), tab.browser.rawValue), (L.text("preview.profile"), tab.profile), (L.text("preview.window"), "\(tab.window)"), (L.text("preview.host"), tab.address.host)]
         case .address(let address, let app):
             location.stringValue = address.original
-            rows = [("实际主机", address.host), ("打开方式", app.title), ("账号", "由浏览器当前设置决定")]
+            rows = [(L.text("preview.host"), address.host), (L.text("preview.openWith"), app.title), (L.text("preview.account"), L.text("preview.usesCurrentBrowserSettings"))]
         case .project(let project):
             location.stringValue = project.target.url.path
-            rows = [("打开方式", project.group)]
-        case .calculation: break
+            rows = [(L.text("preview.openWith"), project.group)]
+        case .command(let command):
+            location.stringValue = L.text("preview.prefersANewTabIn")
+            rows = [(L.text("preview.terminal"), preferences.terminal.application.displayName), (L.text("preview.commandSource"), command.source.map { L.text("terminalCommands.history", $0.rawValue) } ?? L.text("terminalCommands.currentInput"))]
+            if command.source != nil { rows.append((L.text("actions.editCommand"), preferences.keyboardNavigation ? "⌃Tab" : "Tab")) }
+        case .calculation, .running: break
+        case .plugin(let command):
+            location.stringValue = command.displayDetail
+            rows = [(L.text("preview.command"), command.keywords[0]), (L.text("preview.openPanel"), "↩"), (L.text("preview.back"), "Esc")]
         case .entry(let category):
-            let activate = preferences.keyboardNavigation ? "⌃Tab 或 ↩" : "Tab 或 ↩"
-            let back = preferences.keyboardNavigation ? "Esc" : "⇧Tab 或 Esc"
+            let activate = preferences.keyboardNavigation ? L.text("preview.tabOr") : L.text("preview.tabOrLabel")
+            let back = preferences.keyboardNavigation ? "Esc" : L.text("preview.tabOrEsc")
             if category == .calculator {
-                location.stringValue = "支持四则运算、括号与中文全角符号。"
-                rows = [("进入", activate), ("复制结果", "↩ 或 ⌘C"), ("回填", "=  ·  ⌘Z 撤销"), ("处理方式", "本机计算，不保存算式")]
+                location.stringValue = L.text("preview.supportsArithmeticParenthesesAndFull")
+                rows = [(L.text("preview.enter"), activate), (L.text("actions.copyResult"), L.text("preview.orC")), (L.text("preview.reuse"), L.text("preview.zUndo")), (L.text("preview.processing"), L.text("preview.localOnlyExpressionsArenT"))]
+            } else if category == .clipboard {
+                location.stringValue = item.subtitle
+                rows = [(L.text("preview.openPanel"), activate), (L.text("preview.back"), back)]
             } else if category == .recentProjects {
-                location.stringValue = "在本机编辑器中查找，只在进入后读取。"
-                rows = [("搜索范围", "可用的本地项目"), ("筛选", "项目名、路径或编辑器"), ("进入", activate), ("返回", back)]
+                location.stringValue = L.text("preview.checksLocalEditorsOnlyAfter")
+                rows = [(L.text("navigation.searchScope"), L.text("preview.availableLocalProjects")), (L.text("preview.filter"), L.text("preview.projectNamePathOrEditor")), (L.text("preview.enter"), activate), (L.text("preview.back"), back)]
             } else {
-                location.stringValue = "只使用已开启的浏览器来源"
-                rows = [("搜索范围", category.rawValue), ("进入", activate), ("返回", back)]
+                location.stringValue = L.text("preview.usesEnabledBrowserSourcesOnly")
+                rows = [(L.text("navigation.searchScope"), category.displayName), (L.text("preview.enter"), activate), (L.text("preview.back"), back)]
             }
         }
         if let binding = preferences.bindings.first(where: { $0.target.id == item.id }) {
-            if let alias = binding.alias { rows.append(("别名", alias)) }
-            if let key = binding.shortcut { rows.append(("快捷键", key.display)) }
+            if let alias = binding.alias { rows.append((L.text("aliasEditor.alias"), alias)) }
+            if let key = binding.shortcut { rows.append((L.text("backupSettings.shortcuts"), key.display)) }
         }
-        if let index = preferences.pins.firstIndex(where: { $0.id == item.id }) { rows.append(("快捷访问", "固定 · 第 \(index + 1) 项")) }
+        if let index = preferences.pins.firstIndex(where: { $0.id == item.id }) { rows.append((L.text("pimTapController.quickAccess"), L.text("preview.pinnedPosition", index + 1))) }
         setDetails(rows)
         needsLayout = true
     }
@@ -184,9 +194,11 @@ final class Preview: NSScrollView {
         y += place(location, 21, y, width) + 12
         divider.place(21, y, width, 1)
         y += 12
+        let keyWidth = min(width * 0.43, max(75, ceil(details.map { $0.0.intrinsicContentSize.width }.max() ?? 0)))
         for (key, value) in details {
-            key.place(21, y, 75, 20)
-            y += max(20, place(value, 97, y, width - 76)) + 10
+            key.place(21, y, keyWidth, 20)
+            key.toolTip = key.stringValue
+            y += max(20, place(value, 29 + keyWidth, y, width - keyWidth - 8)) + 10
         }
         canvas.place(0, 0, contentSize.width, max(y + 10, contentSize.height))
     }

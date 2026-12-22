@@ -189,7 +189,7 @@ final class TabBridge {
                   !clients.values.contains(where: { $0.browser == browser && $0.profileID == profile }) else { remove(id); return }
             client.profileID = profile
             let name = (reply.name ?? "").components(separatedBy: .controlCharacters).joined().prefix(40)
-            client.profile = (name.isEmpty ? "本机配置" : String(name)) + " · " + profile.uuidString.prefix(6)
+            client.profile = (name.isEmpty ? L.text("tabBridge.localProfile") : String(name)) + " · " + profile.uuidString.prefix(6)
             client.timeout?.cancel()
             if demand.contains(browser) { query(client) }
             statusChanged?()
@@ -233,7 +233,7 @@ final class TabBridge {
                               seen.insert(page.number).inserted, let url = WebAddress(page.url) else { return nil }
                         let tab = Tab(browser: browser, session: id, profile: label, window: page.window, number: page.number, address: url)
                         return Item(.tab(tab), title: page.title.isEmpty ? url.host : String(page.title.prefix(512)),
-                                    subtitle: "\(browser.rawValue) · \(label) · 窗口 \(page.window)", keywords: [url.original])
+                                    subtitle: L.text("tabBridge.windowSubtitle", browser.rawValue, label, page.window), keywords: [url.original])
                     }
                 }.value
                 guard let self, let current = clients[id], current.pending == generation && demand.contains(browser) else { return }

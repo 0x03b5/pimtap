@@ -1,0 +1,5 @@
+"NSAppleEventsUsageDescription" = "Based on your settings, PimTap searches bookmark and regular tab titles and URLs, switches to tabs you select, or sends confirmed commands to your chosen terminal.";
+"NSDesktopFolderUsageDescription" = "PimTap searches and previews local files on your Desktop only after you select that folder.";
+"NSDocumentsFolderUsageDescription" = "PimTap searches and previews local files in Documents only after you select that folder.";
+"NSDownloadsFolderUsageDescription" = "PimTap searches and previews local files in Downloads only after you select that folder.";
+"NSRemovableVolumesUsageDescription" = "PimTap finds files on local volumes you explicitly select.";

@@ -39,17 +39,40 @@ enum PackagedStartup {
         defer { settings.keys.stop() }
         settings.render()
         let control = settings.loginSwitch
-        guard settings.panel.title == "PimTap 设置", control.accessibilityLabel() == "登录时自动启动 PimTap",
+        guard settings.panel.title == L.text("settings.pimtapSettings"), control.accessibilityLabel() == L.text("settings.startPimtapAtLogin"),
               control.isEnabled, control.state == .off, attempts == 0 else { return false }
         control.performClick(nil)
-        guard attempts == 1, control.state == .off, settings.note.stringValue.contains("未登记") else { return false }
+        guard attempts == 1, control.state == .off, settings.note.stringValue.contains(L.text("settings.thisCopyIsnTRegistered")),
+              control.accessibilityHelp() == settings.note.stringValue else { return false }
+        system = .notRegistered
+        settings.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification))
+        guard attempts == 1, control.isEnabled, control.state == .off,
+              !settings.note.stringValue.contains(L.text("settings.thisCopyIsnTRegistered")) else { return false }
         control.performClick(nil)
-        guard control.state == .on, settings.note.stringValue.contains("允许") else { return false }
+        guard control.state == .on, settings.note.stringValue.contains(L.text("settings.allowPimtapInSystemSettings")) else { return false }
         system = .enabled
         settings.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification))
-        guard settings.note.stringValue.contains("已开启") else { return false }
+        guard settings.note.stringValue.contains(L.text("loginItem.onStartsQuietlyInThe")) else { return false }
         control.performClick(nil)
         return control.state == .off && attempts == 2 && system == .notRegistered
+    }
+
+    private static func hasLocalizations(_ bundle: Bundle) -> Bool {
+        guard bundle.developmentLocalization == "en", let root = bundle.resourceURL else { return false }
+        for language in ["en", "zh-Hans"] {
+            let folder = root.appendingPathComponent(language + ".lproj")
+            func table(_ name: String) -> [String: String]? {
+                guard let data = try? Data(contentsOf: folder.appendingPathComponent(name + ".strings")) else { return nil }
+                return try? PropertyListDecoder().decode([String: String].self, from: data)
+            }
+            guard let strings = table("Localizable"), let privacy = table("InfoPlist"),
+                  strings["actions.open"] == (language == "en" ? "Open" : "打开"),
+                  let info = bundle.infoDictionary else { return false }
+            for key in info.keys where key.hasSuffix("UsageDescription") {
+                guard privacy[key]?.isEmpty == false else { return false }
+            }
+        }
+        return true
     }
 
     static func check(_ source: URL, in scratch: URL, configured: Bool, background: Bool = false,
@@ -62,7 +85,7 @@ enum PackagedStartup {
         let prefs = PreferenceStore(directory: support.appendingPathComponent(upgradeFrom ?? "PimTap", isDirectory: true))
         guard let bundle = Bundle(url: source), bundle.bundleIdentifier == "org.pimtap.app",
               bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String == "PimTap",
-              bundle.executableURL?.lastPathComponent == "PimTap", hasAppIcons(bundle),
+              bundle.executableURL?.lastPathComponent == "PimTap", hasAppIcons(bundle), hasLocalizations(bundle),
               (bundle.object(forInfoDictionaryKey: "NSAppleEventsUsageDescription") as? String)?.isEmpty == false,
               !fm.fileExists(atPath: source.appendingPathComponent("Contents/Resources/BrowserExtension").path) else {
             throw SmokeFailure("run ./scripts/package.sh before --packaged-startup")
@@ -89,7 +112,7 @@ enum PackagedStartup {
         configuration.promptsUserIfNeeded = false
         configuration.addsToRecentItems = false
         configuration.environment = ["HOME": home.path, "CFFIXED_USER_HOME": home.path]
-        if background { configuration.arguments = ["--background"] }
+        configuration.arguments = ["-AppleLanguages", "(\(L.language))"] + (background ? ["--background"] : [])
         let start = Date()
         let run = try await NSWorkspace.shared.openApplication(at: app, configuration: configuration)
         guard run.bundleIdentifier == id, run.bundleURL?.localPath == app.localPath,

@@ -1,7 +1,25 @@
 import AppKit
 
 enum SettingsPage: String, CaseIterable {
-    case general = "通用", keys = "快捷键", files = "文件", browsers = "浏览器来源", privacy = "排序与隐私", backup = "备份与恢复"
+    case general = "通用", keys = "快捷键", files = "文件", browsers = "书签与标签页", features = "功能", plugins = "插件", privacy = "排序与隐私", backup = "备份与诊断"
+    case terminal = "终端"
+
+    var displayName: String {
+        switch self {
+        case .general: L.text("pimTapController.general")
+        case .keys: L.text("backupSettings.shortcuts")
+        case .files: L.text("items.files")
+        case .browsers: L.text("pimTapController.bookmarksAndTabs")
+        case .features: L.text("pimTapController.features")
+        case .plugins: L.text("navigation.plugins")
+        case .privacy: L.text("pimTapController.rankingAndPrivacy")
+        case .backup: L.text("pimTapController.backupAndDiagnostics")
+        case .terminal: L.text("featureSettings.terminal")
+        }
+    }
+
+    static let tabs = allCases.filter { $0 != .terminal }
+    var tab: SettingsPage { self == .terminal ? .features : self }
 }
 
 @MainActor
@@ -22,13 +40,22 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     var verifyTab: ((Tab) async -> Bool)?
     var onOpen: ((Item, Query?) -> Void)?
     var didLaunch: ((NSRunningApplication) -> Void)?
+    var runTerminal: (TerminalApp, String) async throws -> Void = { try await $0.run($1) }
     var openProject: (URL, URL) async throws -> Void = PimTapController.openInIDE
     var openWebPage: (URL, URL?) async throws -> Void = PimTapController.openInBrowser
     var onEnd: (() -> Void)?
+    var openClips: (() -> Void)?
+    var contextSettings: SettingsPage {
+        if session.inTerminal { return .terminal }
+        if session.calculating { return .features }
+        if case .plugin = selected?.object { return .plugins }
+        return .general
+    }
     var showRanking: (() -> Void)?
     var pinned = false
     var suspended = false
     var executing = false
+    var pluginProcess: PluginProcess?
     var openDialog: NSPanel?
     var editing = false { didSet { view.setEditing(editing) } }
     var commandHeld = false
@@ -91,7 +118,10 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         view.clear.handler = { [weak self] in self?.navigate { self?.session.type("") } }
         view.back.handler = { [weak self] in self?.goBack() }
         view.favorite.handler = { [weak self] in self?.pinSelected() }
-        view.settings.handler = { [weak self] in self?.showSettings(.general) }
+        view.settings.handler = { [weak self] in
+            guard let self else { return }
+            showSettings(contextSettings)
+        }
         view.preview.shortcut.handler = { [weak self] in self?.showSettings(.keys, item: self?.selected) }
         view.projectPreview.shortcut.handler = view.preview.shortcut.handler
         view.projectPreview.expand.handler = { [weak self] in self?.enterSelection() }
@@ -101,8 +131,12 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
             if session.scope.projectEditor == host { chooseProjectFolder() }
         }
         view.projectPreview.list.onSelect = { [weak self] id, _ in
-            guard let self, hasSession, !suspended, !executing, !field.isComposing,
-                  let host = selected?.object.projectHost, session.projects.host == host,
+            guard let self, hasSession, !suspended, !executing, !field.isComposing else { return }
+            if selected?.object == .entry(.quitApps) {
+                navigate { session.enter(.category(.quitApps), select: .restore(id)) }
+                return
+            }
+            guard let host = selected?.object.projectHost, session.projects.host == host,
                   let item = session.projects.snapshot.items.first(where: { $0.id == id }) else { return }
             session.results.freeze()
             execute(item, action: .open)
@@ -125,6 +159,7 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     }
 
     func show() {
+        if let pluginProcess { pluginProcess.focus(); return }
         if hasSession { panel.focus(); return }
         previousApp = NSWorkspace.shared.frontmostApplication
         hasSession = true
@@ -148,6 +183,8 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     }
 
     func dismiss(restore: Bool) {
+        pluginProcess?.stop()
+        pluginProcess = nil
         guard hasSession else { return }
         hasSession = false
         if let outsideClickMonitor {
@@ -206,6 +243,11 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
 
     func showSettings(_ page: SettingsPage, item: Item? = nil) {
         guard let settings, !field.isComposing, !executing, !suspended else { return }
+        suspendPanel()
+        settings(page, item)
+    }
+
+    func suspendPanel() {
         savedSettings = (session.savePosition(), actions[safe: session.results.action], preferences.mode, preferences.expanded, field.selection)
         suspended = true
         panel.orderOut(nil)
@@ -215,7 +257,6 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         view.projectPreview.clear()
         view.calculation.clear()
         view.list.show(session.results, tags: [:])
-        settings(page, item)
     }
 
     func resume() {
@@ -251,12 +292,17 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
 
     func refreshFromKeyboard() {
         view.list.tabIcons?.clear()
-        if session.scope.inProjects, let refreshApplicationIndex {
-            refreshApplicationIndex()
-            view.notice("已请求刷新应用和最近项目")
+        if session.scope.inQuitApps || selected?.object == .entry(.quitApps) {
+            session.runningAppsChanged()
+            view.notice(L.text("pimTapController.runningAppsRefreshed"))
             return
         }
-        if !session.scope.inProjects && !session.calculating { refreshSources?() }
+        if session.scope.inProjects, let refreshApplicationIndex {
+            refreshApplicationIndex()
+            view.notice(L.text("pimTapController.refreshingAppsAndRecentProjects"))
+            return
+        }
+        if !session.scope.inProjects && !session.calculating && !session.inTerminal { refreshSources?() }
         refreshResults()
     }
 
@@ -264,6 +310,7 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     // action across both updates, including while the target is still pending.
     func refreshResults(sourceUpdated: Bool = false) {
         guard hasSession, !suspended else { return }
+        if sourceUpdated && session.inTerminal { return }
         if sourceUpdated && session.query.groupsBySource && session.results.followsFirst && session.address == nil {
             session.search()
             return
@@ -292,6 +339,7 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     }
 
     func running(_ item: Item) -> NSRunningApplication? {
+        if let app = item.object.runningApp { return app.resolve() }
         guard let disk = item.object.local, let bundleID = disk.bundleID else { return nil }
         return NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first {
             $0.bundleURL?.resolvingSymlinksInPath().path == disk.url.resolvingSymlinksInPath().path && !$0.isTerminated
@@ -351,28 +399,32 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         let pins = Set(preferences.pins.map(\.id))
         var tags = [String: String]()
         for hit in results.rows where !session.scope.inProjects {
-            if session.isQuick { tags[hit.id] = pins.contains(hit.id) ? "★  固定" : "最近打开" }
-            else if results.added.contains(hit.id) { tags[hit.id] = "新增 · " + hit.item.kind.rawValue }
-            else if hit.item.object.projectHost != nil { tags[hit.id] = preferences.keyboardNavigation ? "最近项目  ⌃Tab" : "最近项目  Tab" }
-            else if hit.item.object.destination != nil { tags[hit.id] = hit.item.kind.rawValue + "  ⇥" }
-            else if hit.rank == 0 && !session.text.isEmpty && preferences.aliases[session.query.normalized] == hit.id { tags[hit.id] = "别名" }
+            if session.isQuick { tags[hit.id] = pins.contains(hit.id) ? L.text("pimTapController.pinned") : L.text("pimTapController.recentlyOpened") }
+            else if case .command(let command) = hit.item.object { tags[hit.id] = command.source == nil ? L.text("pimTapController.run") : L.text("pimTapController.history") }
+            else if results.added.contains(hit.id) { tags[hit.id] = L.text("pimTapController.new", hit.item.kind.displayName) }
+            else if hit.item.object.projectHost != nil { tags[hit.id] = preferences.keyboardNavigation ? L.text("pimTapController.projectsTab") : L.text("pimTapController.projectsTabLabel") }
+            else if hit.item.object.destination != nil { tags[hit.id] = hit.item.kind.displayName + "  ⇥" }
+            else if hit.rank == 0 && !session.text.isEmpty && preferences.aliases[session.query.normalized] == hit.id { tags[hit.id] = L.text("aliasEditor.alias") }
         }
         view.list.show(results, tags: tags, restore: session.restoreOffset, reveal: reveal, inlineEditor: session.scope.combinesEditors)
         if !results.rows.isEmpty { session.restoreOffset = nil }
-        let countTitle = session.scope.inProjects ? "最近项目" : session.isQuick ? "快捷访问" : "搜索结果"
-        view.count.stringValue = countTitle + "  \(results.rows.count)"
+        let countTitle = session.inTerminal ? L.text("items.terminalCommand") : session.scope.inQuitApps ? L.text("pimTapController.runningApps") : session.scope.inProjects ? L.text("actions.recentProjects") : session.isQuick ? L.text("pimTapController.quickAccess") : L.text("pimTapController.searchResults")
+        view.count.stringValue = countTitle + "  \(results.rows.count.formatted(.number.locale(L.locale)))"
         let empty = results.rows.isEmpty
         view.emptyBody.isHidden = !empty
         view.emptyTitle.isHidden = !empty
         view.emptyButton.isHidden = !empty || session.pending || (session.isQuick && session.indexing)
         view.favorite.isHidden = true
         view.blankPreview.isHidden = selected != nil || view.slim || session.scope.inProjects
-        view.blankPreview.stringValue = empty ? "选中后在这里预览" : "按 ↑ ↓ 选择要操作的对象"
-        if session.scope.inProjects || session.calculating {
+        view.blankPreview.stringValue = empty ? L.text("pimTapController.selectAnItemToPreview") : L.text("pimTapController.useToSelectAnItem")
+        if session.scope.inProjects || session.scope.inQuitApps || session.calculating {
             view.projectPreview.clear()
             view.preview.clear()
         } else if let item = selected {
-            if let app = item.object.projectHost {
+            if item.object == .entry(.quitApps) {
+                view.preview.clear()
+                view.projectPreview.showRunningApps(session.runningPreview, keyboardNavigation: preferences.keyboardNavigation)
+            } else if let app = item.object.projectHost {
                 view.preview.clear()
                 view.projectPreview.show(app, catalog: session.projects, keyboardNavigation: preferences.keyboardNavigation, canBind: canBind(item))
             } else {
@@ -381,7 +433,7 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
                                   shortcutAllowed: canBind(item), browser: session.preferredBrowser)
             }
             view.favorite.isHidden = item.object.local == nil || !canSave(item)
-            view.favorite.title = pins.contains(item.id) ? "取消固定" : "固定"
+            view.favorite.title = pins.contains(item.id) ? L.text("pimTapController.unpin") : L.text("pimTapController.pin")
             view.favorite.image = Style.icon(pins.contains(item.id) ? "star.fill" : "star", size: 12)
         } else { view.preview.clear(); view.projectPreview.clear() }
         updateStatus()

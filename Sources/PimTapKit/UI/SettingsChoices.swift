@@ -4,34 +4,63 @@ import AppKit
 final class SettingsChoices: Canvas {
     enum Layout { case tabs, modes, previews }
     let layoutStyle: Layout
+    private let navigation: SettingsNavigation?
+    var sidebar = false {
+        didSet {
+            guard oldValue != sidebar else { return }
+            navigation?.isHidden = !sidebar
+            fill = sidebar ? nil : Style.soft
+            for (page, button) in zip(SettingsPage.tabs, options) {
+                button.title = sidebar ? page.displayName : page.tabTitle
+                button.toolTip = page.heading
+                button.setAccessibilityLabel(page.heading)
+                (button as? Choice)?.sidebarIcon = sidebar ? Style.icon(page.symbol, size: 15) : nil
+                button.needsDisplay = true
+            }
+            needsLayout = true
+        }
+    }
     private(set) var options: [Button] = []
+    var previewGlass = GlassAppearance(nil) {
+        didSet {
+            for case let choice as Choice in options {
+                choice.glass = previewGlass
+                choice.needsDisplay = true
+            }
+        }
+    }
     var change: ((Int) -> Bool)?
     var selectedSegment = 0 {
         didSet {
             for (index, button) in options.enumerated() {
                 button.currentlySelected = index == selectedSegment
                 button.setAccessibilitySelected(button.currentlySelected)
-                button.setAccessibilityValue(button.currentlySelected ? "已选中" : "未选中")
+                button.setAccessibilityValue(button.currentlySelected ? L.text("settingsChoices.selected") : L.text("settingsChoices.notSelected"))
             }
         }
     }
 
     init(_ labels: [String], layout: Layout, name: String) {
         layoutStyle = layout
+        navigation = layout == .tabs ? SettingsNavigation() : nil
         super.init(frame: .zero)
         setAccessibilityLabel(name)
-        radius = 9
-        if layout != .previews {
-            fill = NSColor(name: nil) { appearance in
-                appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-                    ? .white.withAlphaComponent(0.07) : .black.withAlphaComponent(0.05)
-            }
+        radius = layout == .tabs ? 12 : 9
+        if layout != .previews { fill = Style.soft }
+        if let navigation {
+            navigation.isHidden = true
+            addSubview(navigation)
         }
         for (index, label) in labels.enumerated() {
-            let button = Choice(label)
+            let button = Choice(label, isTab: layout == .tabs)
             button.handler = { [weak self] in self?.choose(index) }
+            if layout == .tabs {
+                let page = SettingsPage.tabs[index]
+                button.toolTip = page.heading
+                button.setAccessibilityLabel(page.heading)
+            }
             if layout == .previews {
-                button.detail = index == 0 ? "只显示输入框" : "展开快捷访问"
+                button.detail = index == 0 ? L.text("settingsChoices.searchFieldOnly") : L.text("settingsChoices.quickAccess")
                 button.setAccessibilityHelp(button.detail)
                 button.expanded = index == 1
             }
@@ -44,9 +73,16 @@ final class SettingsChoices: Canvas {
 
     override func layout() {
         super.layout()
+        if sidebar, let navigation {
+            navigation.frame = bounds
+            navigation.arrange(options)
+            return
+        }
         let inset: CGFloat = layoutStyle == .previews ? 0 : 3
         let gap: CGFloat = layoutStyle == .previews ? 10 : 2
-        let base = layoutStyle == .tabs ? options.map { CGFloat($0.title.count) * 12 } : options.map { _ in CGFloat.zero }
+        let base = layoutStyle == .tabs ? options.map {
+            ceil(($0.title as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12.5, weight: .semibold)]).width)
+        } : options.map { _ in CGFloat.zero }
         let extra = (bounds.width - inset * 2 - base.reduce(0, +) - gap * CGFloat(options.count - 1)) / CGFloat(options.count)
         var x = inset
         for (button, width) in zip(options, base) {
@@ -69,17 +105,61 @@ final class SettingsChoices: Canvas {
     }
 
     private final class Choice: Button {
+        var sidebarIcon: NSImage?
         var detail: String?
         var expanded = false
+        var glass = GlassAppearance(nil)
+        private let isTab: Bool
+        private var keyboardFocus = false { didSet { needsDisplay = true } }
         override var isFlipped: Bool { true }
         override var acceptsFirstResponder: Bool { currentlySelected && isEnabled }
 
+        init(_ label: String, isTab: Bool) {
+            self.isTab = isTab
+            super.init(label)
+            if isTab { focusRingType = .none }
+        }
+        required init?(coder: NSCoder) { fatalError() }
+
+        override func becomeFirstResponder() -> Bool {
+            guard super.becomeFirstResponder() else { return false }
+            keyboardFocus = isTab && (window?.keyViewSelectionDirection != .directSelection || NSApp.currentEvent?.type == .keyDown)
+            return true
+        }
+
+        override func resignFirstResponder() -> Bool {
+            guard super.resignFirstResponder() else { return false }
+            keyboardFocus = false
+            return true
+        }
+
         override func draw(_ dirtyRect: NSRect) {
             let selected = currentlySelected
-            let rect = bounds.insetBy(dx: 0.75, dy: 0.75)
-            let radius: CGFloat = detail == nil ? 6 : 10
+            let rect = isTab ? bounds : bounds.insetBy(dx: 0.75, dy: 0.75)
+            let radius: CGFloat = detail != nil ? 10 : (isTab ? 9 : 6)
             let path = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
-            if let detail {
+            if let icon = sidebarIcon {
+                if selected || hover || isHighlighted {
+                    (selected ? Style.tint : Style.soft).setFill()
+                    path.fill()
+                }
+                let color: NSColor = selected ? Style.blue : Style.toolLabel
+                let symbol = icon.withSymbolConfiguration(.init(paletteColors: [color])) ?? icon
+                let box = NSRect(x: floor(23 - symbol.size.width / 2), y: floor(rect.midY - symbol.size.height / 2),
+                                 width: symbol.size.width, height: symbol.size.height)
+                symbol.draw(in: box, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+                drawText(title, at: NSPoint(x: 43, y: rect.midY - 9), size: 13.5,
+                         weight: selected ? .semibold : .regular, color: .labelColor)
+                if selected {
+                    drawText("✓", at: NSPoint(x: rect.width - 23, y: rect.midY - 9), size: 13, weight: .bold, color: color)
+                    if keyboardFocus || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast {
+                        NSColor.keyboardFocusIndicatorColor.setStroke()
+                        let ring = NSBezierPath(roundedRect: rect.insetBy(dx: 1, dy: 1), xRadius: radius, yRadius: radius)
+                        ring.lineWidth = 2
+                        ring.stroke()
+                    }
+                }
+            } else if let detail {
                 (selected ? Style.tint : hover || isHighlighted ? Style.soft : .clear).setFill()
                 path.fill()
                 (selected ? Style.blue : Style.line).setStroke()
@@ -103,25 +183,23 @@ final class SettingsChoices: Canvas {
                     tick.stroke()
                 }
             } else {
+                let color: NSColor = selected || hover ? .labelColor : Style.muted
                 if selected {
-                    NSGraphicsContext.saveGraphicsState()
-                    let shadow = NSShadow()
-                    shadow.shadowColor = NSColor.black.withAlphaComponent(0.15)
-                    shadow.shadowBlurRadius = 3
-                    shadow.shadowOffset = NSSize(width: 0, height: -1)
-                    shadow.set()
-                    let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-                    (dark ? NSColor(white: 0.33, alpha: 1) : .white).setFill()
+                    NSColor.controlBackgroundColor.setFill()
                     path.fill()
-                    NSGraphicsContext.restoreGraphicsState()
-                    Style.line.setStroke()
-                    path.lineWidth = 0.5
+                    (NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast ? NSColor.labelColor : Style.line).setStroke()
+                    path.lineWidth = 1
                     path.stroke()
                 } else if hover || isHighlighted {
                     Style.soft.setFill()
                     path.fill()
                 }
-                drawText(title, size: 12.5, weight: selected ? .semibold : .medium, color: selected || hover ? .labelColor : Style.muted)
+                drawText(title, size: 12.5, weight: selected ? .semibold : .medium, color: color)
+                if selected && keyboardFocus {
+                    color.setFill()
+                    let mark = NSRect(x: bounds.midX - 6, y: bounds.maxY - 4, width: 12, height: 2)
+                    NSBezierPath(roundedRect: mark, xRadius: 1, yRadius: 1).fill()
+                }
             }
         }
 
@@ -136,14 +214,25 @@ final class SettingsChoices: Canvas {
             }
             let teal = NSColor(srgbRed: 0.23, green: 0.82, blue: 0.78, alpha: 1)
             NSGradient(colors: [teal, .systemBlue, .systemIndigo])?.draw(in: box(11, 9, 70, 42, 7), angle: 36)
-            NSColor.white.setFill()
-            box(18, 16, 56, expanded ? 28 : 13, 3).fill()
-            NSColor.gray.setStroke()
+            let shape = box(18, 16, 56, expanded ? 28 : 13, 3)
+            NSGraphicsContext.saveGraphicsState()
+            shape.addClip()
+            // Approximate the system material over the sample wallpaper, without reading the desktop.
+            NSColor.windowBackgroundColor.withAlphaComponent(0.6).setFill()
+            shape.fill()
+            NSColor.windowBackgroundColor.withAlphaComponent(glass.headerAlpha).setFill()
+            NSRect(x: 18, y: 16, width: 56, height: 13).fill()
+            if expanded {
+                NSColor.textBackgroundColor.withAlphaComponent(glass.contentAlpha).setFill()
+                NSRect(x: 18, y: 29, width: 56, height: 15).fill()
+            }
+            NSGraphicsContext.restoreGraphicsState()
+            NSColor.labelColor.setStroke()
             let lens = box(22, 19.5, 5, 5, 2.5)
             lens.move(to: NSPoint(x: 26, y: 24))
             lens.line(to: NSPoint(x: 28.5, y: 26.5))
             lens.stroke()
-            NSColor.lightGray.withAlphaComponent(0.55).setFill()
+            NSColor.secondaryLabelColor.setFill()
             box(32, 21, 26, 2, 1).fill()
             if expanded {
                 box(18, 28.5, 56, 0.5, 0).fill()

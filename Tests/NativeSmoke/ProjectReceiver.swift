@@ -10,8 +10,33 @@ final class ProjectReceiver: NSObject, NSApplicationDelegate {
     private static let directory = "合成项目 空格 & #1"
     private static let flag = "project-received"
 
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        guard CommandLine.arguments.contains("--minimize-window") else { return }
+        let parent = Bundle.main.bundleURL.deletingLastPathComponent()
+        guard parent.lastPathComponent.hasPrefix("PimTapSmoke-"),
+              parent.isInside(FileManager.default.temporaryDirectory) else { exit(3) }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 240, height: 120),
+                              styleMask: [.titled, .miniaturizable], backing: .buffered, defer: false)
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        window.miniaturize(nil)
+        Task { @MainActor in
+            do {
+                while !window.isMiniaturized { try await Task.sleep(for: .milliseconds(20)) }
+                try Data().write(to: parent.appendingPathComponent("minimized"))
+                while window.isMiniaturized || !window.isKeyWindow || !window.occlusionState.contains(.visible) {
+                    try await Task.sleep(for: .milliseconds(20))
+                }
+                try Data().write(to: parent.appendingPathComponent("restored"))
+            } catch { exit(4) }
+        }
+    }
+
     static func serveIfRequested(_ application: NSApplication) {
         guard Bundle.main.bundleIdentifier?.hasPrefix(prefix) == true else { return }
+        if Bundle.main.object(forInfoDictionaryKey: "LSUIElement") as? Bool == false {
+            application.setActivationPolicy(.regular)
+        }
         let receiver = ProjectReceiver()
         application.delegate = receiver
         Task { @MainActor in
@@ -33,18 +58,16 @@ final class ProjectReceiver: NSObject, NSApplicationDelegate {
         } catch { exit(4) }
     }
 
-    static func check(in root: URL) async throws -> Bool {
+    static func make(in root: URL, regular: Bool) throws -> (app: URL, id: String) {
         let manager = FileManager.default
         let app = root.appendingPathComponent("Receiver.app", isDirectory: true)
         let contents = app.appendingPathComponent("Contents", isDirectory: true)
         let binaries = contents.appendingPathComponent("MacOS", isDirectory: true)
-        let folder = root.appendingPathComponent(directory, isDirectory: true)
         try manager.createDirectory(at: binaries, withIntermediateDirectories: true)
-        try manager.createDirectory(at: folder, withIntermediateDirectories: true)
-        guard let executable = Bundle.main.executableURL else { return false }
+        guard let executable = Bundle.main.executableURL else { throw SmokeFailure("receiver executable") }
         try manager.copyItem(at: executable, to: binaries.appendingPathComponent("Receiver"))
         let id = prefix + UUID().uuidString
-        let info: [String: Any] = ["CFBundleIdentifier": id, "CFBundleName": "PimTap Receiver Test", "LSUIElement": true,
+        let info: [String: Any] = ["CFBundleIdentifier": id, "CFBundleName": "PimTap Receiver Test", "LSUIElement": !regular,
                                    "CFBundlePackageType": "APPL", "CFBundleVersion": "1", "CFBundleExecutable": "Receiver"]
         try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
             .write(to: contents.appendingPathComponent("Info.plist"))
@@ -54,7 +77,15 @@ final class ProjectReceiver: NSObject, NSApplicationDelegate {
         sign.standardError = FileHandle.nullDevice
         try sign.run()
         sign.waitUntilExit()
-        guard sign.terminationStatus == 0 else { return false }
+        guard sign.terminationStatus == 0 else { throw SmokeFailure("receiver signing") }
+        return (app, id)
+    }
+
+    static func check(in root: URL) async throws -> Bool {
+        let manager = FileManager.default
+        let folder = root.appendingPathComponent(directory, isDirectory: true)
+        try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+        let (app, id) = try make(in: root, regular: false)
         try await PimTapController.openInIDE(folder, app)
         let until = ContinuousClock.now.advanced(by: .seconds(6))
         while ContinuousClock.now < until {

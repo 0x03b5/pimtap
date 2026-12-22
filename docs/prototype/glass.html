@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PimTap · 玻璃外观样稿</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; color: var(--foreground, CanvasText); font: 13px/1.45 var(--font-sans, -apple-system, system-ui, sans-serif) }
+main { max-width: 960px; margin: 0 auto; container-type: inline-size }
+button { cursor: pointer; background: none; border: 0; font: inherit; color: inherit; padding: 0 }
+button:focus-visible { outline: 2px solid var(--ring, Highlight); outline-offset: -2px }
+nav, .modes, label, header, .tools, .row, .meta, footer { display: flex; align-items: center }
+nav { gap: 10px 16px; flex-wrap: wrap; margin: 8px 0 14px }
+.modes { background: var(--secondary, #8882); padding: 3px; border-radius: 10px; margin-right: auto }
+.modes button { padding: 5px 13px; border-radius: 7px; white-space: nowrap }
+.modes button[aria-pressed=true] { background: var(--popover, Canvas); box-shadow: 0 1px 4px #0002, inset 0 0 0 1px color-mix(in srgb, currentColor 28%, transparent); font-weight: 600 }
+label { gap: 5px; cursor: pointer; white-space: nowrap }
+input { margin: 0 }
+.scene {
+  --ink: #17212c; --sub: #4a5462; --line: #17263b22; --accent: #0764cd; --on: white;
+  --pane: #f6f9ffe3; --glass: #f4f8ff90; --hover: #1621440c; --edge: #ffffffbf;
+  position: relative; isolation: isolate; overflow: hidden; border-radius: var(--radius, 16px);
+  padding: clamp(24px, 5cqw, 52px) 16px; color: var(--ink); background: #97b9ea;
+}
+.scene.dark {
+  --ink: #f6f9ff; --sub: #c5cbd6; --line: #ecf1ff30; --accent: #6cb4ff; --on: #071d34;
+  --pane: #1c202af2; --glass: #151d31a6; --hover: #ffffff10; --edge: #ffffff48;
+}
+.scene.solid { --glass: #e7edf5; --pane: #f8f9fb; --line: #23304850 }
+.scene.dark.solid { --glass: #262e3a; --pane: #1c202a; --line: #ffffff48 }
+.landscape { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; min-height: 550px }
+.dark .landscape { filter: brightness(.56) saturate(1.3) }
+.panel, .compact header {
+  margin: 0 auto; max-width: 854px; overflow: hidden; border-radius: clamp(17px, 2.7cqw, 23px);
+  background: var(--glass); backdrop-filter: blur(26px) saturate(145%); -webkit-backdrop-filter: blur(26px) saturate(145%);
+  box-shadow: 0 15px 40px -7px #0c193f59, 0 3px 9px #0613311c; border: 1px solid var(--edge);
+}
+.compact .panel, .solid .panel, .solid header { backdrop-filter: none; -webkit-backdrop-filter: none }
+.compact .panel { border-color: transparent; background: none; box-shadow: none; overflow: visible }
+.compact header { margin: 0; border: none; outline: 1px solid var(--edge); border-radius: inherit }
+header { height: clamp(58px, 8.6cqw, 74px); padding: 0 clamp(14px, 2.5cqw, 22px); gap: 13px }
+svg.icon { width: 19px; height: 19px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
+header > svg.icon { width: 23px; height: 23px }
+.query { font-size: clamp(19px, 3cqw, 25px); line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-right: auto }
+.query::after, .compact .query::before { content: ''; display: inline-block; vertical-align: -.12em; border-right: 2px solid var(--accent); height: 1.05em; margin-left: 2px }
+.tools { gap: 17px; font-weight: 500; flex: none }
+.tools span { border-right: 1px solid var(--line); padding-right: 16px }
+.content { background: var(--pane); border-top: 1px solid var(--line) }
+.compact .content { visibility: hidden }
+.compact .query { color: var(--sub) }
+.compact .query::after { display: none }
+.compact .query::before { margin: 0 2px 0 0 }
+.columns { display: grid; grid-template-columns: 55% 45% }
+.list { min-width: 0; padding: 0 8px 9px }
+.meta { height: 34px; justify-content: space-between; font-size: 12px; color: var(--sub); padding: 0 9px }
+.row { text-align: left; width: 100%; gap: 10px; height: clamp(53px, 7.3cqw, 60px); border-radius: 10px; padding: 0 12px; position: relative }
+.row:hover { background: var(--hover) }
+.name { flex: 1; min-width: 0; font-size: clamp(14px, 2cqw, 16px); font-weight: 550 }
+.name, small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+small, .type { color: var(--sub); font-size: 12px; font-weight: 400 }
+.row[aria-pressed=true], .acting .active { color: var(--on); background: var(--accent) }
+.row[aria-pressed=true] :is(small, .type) { color: inherit }
+.acting .row[aria-pressed=true] { color: var(--ink); background: color-mix(in srgb, var(--accent) 13%, transparent) }
+.acting .row[aria-pressed=true]::before { content: ''; position: absolute; left: 3px; height: 22px; width: 3px; border-radius: 3px; background: var(--accent) }
+.file { display: grid; place-items: end center; background: #fff; border-radius: 3px; width: 27px; height: 34px; box-shadow: 0 1px 3px #12285030; padding-bottom: 4px; position: relative; margin: 0 4px }
+.file::before { content: ''; position: absolute; inset: 6px 5px auto; height: 7px; background: repeating-linear-gradient(#9aa4b7 0 1px,transparent 1px 3px) }
+.file::after { content: 'PDF'; color: white; background: #d73737; font: bold 9px/1.3 system-ui; border-radius: 2px; padding: 0 4px; margin-left: -6px }
+aside { border-left: 1px solid var(--line); text-align: center; min-width: 0; padding: 14px; display: grid; align-content: center; justify-items: center; gap: 4px }
+.cover { width: 119px; height: 147px; background: #fffdf6; color: #18263c; padding: 13px 11px; box-shadow: 0 2px 6px #10244025; margin-bottom: 10px; text-align: left; position: relative; overflow: hidden }
+.cover b { font-size: 14px; letter-spacing: 1px }
+.cover span { display: block; font-size: 10px; margin-top: 3px }
+.cover svg { position: absolute; inset: auto 0 0; width: 100% }
+aside strong { font-size: 15px }
+aside small { white-space: normal; overflow-wrap: anywhere }
+footer { border-top: 1px solid var(--line); padding: 7px 8px; gap: 3px; justify-content: space-evenly }
+.action { flex: 1; min-height: 54px; font-size: 12px; display: grid; justify-items: center; align-content: center; gap: 4px; border-radius: 12px; white-space: nowrap; color: var(--sub) }
+.active { font-weight: 600; color: var(--accent); background: var(--hover) }
+.action.active span::after { content: ' ↩' }
+.hint { font-size: 12px; margin: 10px 0; line-height: 1.6 }
+#details, .more { display: none }
+@container (max-width: 620px) {
+  .columns { display: block }
+  aside, .detail .row, .detail .meta span, .tools span { display: none }
+  .detail aside { display: grid; border: none }
+  #details { display: block; color: var(--accent); margin-left: auto; padding: 5px }
+  footer .action:nth-child(n+5) { display: none }
+  .more { display: block; padding: 6px }
+  .tools { gap: 11px }
+  .modes button { padding: 5px 9px }
+}
+@container (max-width: 440px) {
+  nav { gap: 9px 14px } .modes { width: 100% } .modes button { flex: 1 }
+  .scene { padding: 24px 12px } .tools, footer .action:nth-child(3) { display: none }
+  .action { font-size: 11px } header { gap: 8px } .type { display: none }
+}
+@media (prefers-contrast: more) { .panel, .row[aria-pressed=true], .active { outline: 2px solid currentColor; outline-offset: -2px } }
+</style>
+<main>
+  <nav aria-label="外观样稿切换">
+    <div class="modes" role="group" aria-label="界面状态">
+      <button data-mode="compact">简约</button><button data-mode="list">选行</button><button data-mode="acting">选动作</button>
+    </div>
+    <label><input type="checkbox" id="dark">深色</label>
+    <label><input type="checkbox" id="solid">降低透明度</label>
+  </nav>
+  <section class="scene" aria-label="搜索窗口示意">
+    <svg class="landscape" viewBox="0 0 900 480" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="sky" x2=".25" y2="1"><stop stop-color="#799ff0"/><stop offset=".5" stop-color="#f4c4cc"/><stop offset="1" stop-color="#ffdc97"/></linearGradient>
+        <linearGradient id="far" x2=".8" y2=".6"><stop stop-color="#807fda"/><stop offset="1" stop-color="#ee91a6"/></linearGradient>
+        <linearGradient id="near" x2="1" y2=".25"><stop stop-color="#313a90"/><stop offset=".6" stop-color="#4387e6"/><stop offset="1" stop-color="#77dfdc"/></linearGradient>
+      </defs>
+      <path fill="url(#sky)" d="M0 0H900V480H0Z"/>
+      <path fill="url(#far)" d="M0 65Q180 234 375 164T900 37V480H0Z"/>
+      <path fill="#5f64ba" d="M0 380C350 389 620 61 900 113V480H0Z"/>
+      <path fill="url(#near)" d="M0 173C221 261 388 490 900 270V480H0Z"/>
+      <path fill="#253c8e" opacity=".58" d="M0 341Q380 568 900 383V480H0Z"/>
+    </svg>
+    <div class="panel">
+      <header>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="m16 16 6 6"/></svg>
+        <div class="query">评审纪要</div>
+        <div class="tools"><span>全部来源 ﹀</span>
+          <svg class="icon" viewBox="0 0 24 24" aria-label="置顶"><path d="m14 3 7 7-4 1-4 5-1 4-8-8 4-1 5-4zM8 16l-6 6"/></svg>
+          <svg class="icon" viewBox="0 0 24 24" aria-label="设置"><path d="M3 5h11m4 0h3M3 12h3m4 0h11M3 19h10m4 0h4"/><circle cx="16" cy="5" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="15" cy="19" r="2"/></svg>
+        </div>
+      </header>
+      <div class="content">
+        <div class="columns">
+          <div class="list"><div class="meta"><span>4 个结果</span><button id="details">查看详情</button></div></div>
+          <aside aria-live="polite">
+            <div class="cover" aria-hidden="true"><b>评审纪要</b><span></span>
+              <svg viewBox="0 0 120 90"><circle fill="#ffaf67" cx="80" cy="26" r="16"/><path fill="#afbdea" d="M0 45Q30 4 70 38T120 41V90H0Z"/><path fill="#5d7fd4" d="M0 60Q55 66 120 15V90H0Z"/><path fill="#243f89" d="M0 40Q65 89 120 60V90H0Z"/></svg>
+            </div>
+            <strong></strong><small class="path"></small><small class="date"></small>
+          </aside>
+        </div>
+        <footer aria-label="动作示意"></footer>
+      </div>
+    </div>
+  </section>
+  <p class="hint">点选文件或切换上方状态，比较选中行与回车动作。样稿仅演示外观，不会打开文件或写入剪贴板。</p>
+</main>
+<script>
+const find = selector => document.querySelector(selector);
+const scene = find('.scene');
+const files = [
+  ['评审纪要.pdf', '交付版', '12 月 21 日', '2.4 MB'],
+  ['评审纪要.pdf', '春季版', '3 月 16 日', '1.8 MB'],
+  ['评审纪要附录.pdf', '交付版', '12 月 20 日', '634 KB'],
+  ['评审纪要模板.pdf', '公共资料', '2 月 12 日', '86 KB']
+];
+const actions = [
+  ['打开','M14 4h6v6m0-6-10 10m0-9H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5'],
+  ['快速查看','M2 12Q12-4 22 12Q12 28 2 12ZM15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0'],
+  ['访达中显示','M3 10a7 7 0 1 0 14 0a7 7 0 1 0-14 0M15 15l7 7'],
+  ['复制路径','M8 8h13v13H8zM5 16H3V3h13v2'],
+  ['打开方式…','M12 14V2m-4 4 4-4 4 4M7 9H4v12h16V9h-3'],
+  ['复制文件','M6 17H3V3h11v2M9 8h7l5 5v8H9zM16 8v5h5'],
+  ['设置别名','M3 3h9l10 10-9 9L3 12zM8 7a1 1 0 1 0 0 2a1 1 0 1 0 0-2']
+];
+const rows = files.map(([name, folder, date], index) => {
+  const row = document.createElement('button');
+  row.className = 'row';
+  row.innerHTML = '<span class="file" aria-hidden="true"></span><span class="name">'+name+'<small>文稿 / '+folder+' · '+date+'</small></span><span class="type">文件</span>';
+  row.onclick = () => { current = index; show('list') };
+  find('.list').append(row);
+  return row;
+});
+const items = actions.map(([name, path]) => {
+  const item = document.createElement('div');
+  item.className = 'action';
+  item.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg><span>'+name+'</span>';
+  find('footer').append(item);
+  return item;
+});
+find('footer').insertAdjacentHTML('beforeend','<span class="more">更多</span>');
+let current = 1;
+function show(mode) {
+  const [name, folder, date, size] = files[current];
+  scene.classList.toggle('compact', mode === 'compact');
+  scene.classList.toggle('acting', mode === 'acting');
+  if (mode === 'compact') detail(false);
+  for (const button of document.querySelectorAll('[data-mode]')) button.setAttribute('aria-pressed', button.dataset.mode === mode);
+  find('.query').textContent = mode === 'compact' ? '搜索应用、文件或网页' : '评审纪要';
+  rows.forEach((row,i) => row.setAttribute('aria-pressed', i === current));
+  items.forEach((item,i) => item.classList.toggle('active', i === (mode === 'acting' ? 3 : 0)));
+  find('.cover b').textContent = name.slice(0,-4);
+  find('.cover span').textContent = folder;
+  find('.cover svg').style.filter = 'hue-rotate(' + [35,0,60,135][current] + 'deg)';
+  find('aside strong').textContent = name;
+  find('.path').textContent = '~/文稿/'+folder+'/'+name;
+  find('.date').textContent = date+' 修改 · '+size;
+}
+function detail(open) {
+  scene.classList.toggle('detail', open);
+  find('#details').textContent = open ? '返回列表' : '查看详情';
+}
+find('#details').onclick = () => detail(!scene.classList.contains('detail'));
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && scene.classList.contains('detail')) detail(false);
+});
+for (const button of document.querySelectorAll('[data-mode]')) button.onclick = () => show(button.dataset.mode);
+for (const [id, preference] of [['dark','color-scheme: dark'],['solid','reduced-transparency: reduce']]) {
+  const control = find('#'+id);
+  control.checked = matchMedia('(prefers-'+preference+')').matches;
+  control.onchange = () => scene.classList.toggle(id, control.checked);
+  control.onchange();
+}
+show('list');
+</script>
+</html>

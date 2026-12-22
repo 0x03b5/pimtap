@@ -15,8 +15,41 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  compatibility:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [15, 26]
+    runs-on: macos-${{ matrix.os }}-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test Swift and AppKit on older systems
+        shell: bash
+        run: |
+          if [[ "$RUNNER_MAJOR" == 15 ]]; then
+            export DEVELOPER_DIR=/Applications/Xcode_16.4.app/Contents/Developer
+            test -d "$DEVELOPER_DIR"
+          fi
+          sw_vers
+          swift --version
+          source scripts/macos-sdk.sh
+          verify_macos_runner "$RUNNER_MAJOR"
+          verify_macos_target
+          swift test "${macos_flags[@]}" --no-parallel --disable-xctest
+          ./scripts/plugins.sh
+          for language in en zh-Hans; do
+            PIMTAP_TEST_MARKET="$PWD/build/PluginMarket" swift run "${macos_flags[@]}" NativeSmoke --offscreen -AppleLanguages "($language)"
+          done
+          ./scripts/package.sh
+        env:
+          RUNNER_MAJOR: ${{ matrix.os }}
+
   macos:
-    runs-on: macos-26
+    needs: compatibility
+    runs-on: ${{ vars.PIMTAP_MACOS_27_RUNNER || 'xcode-27' }}
     timeout-minutes: 25
     defaults:
       run:
@@ -34,6 +67,9 @@ jobs:
           sw_vers
           swift --version
           node --version
+          source scripts/macos-sdk.sh
+          verify_macos_runner 27
+          verify_macos_target
       - name: Test browser extension
         run: node --test Tests/BrowserExtension/*.test.mjs
       - name: Test offline prototype
@@ -41,12 +77,42 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/qa" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
           NODE_PATH="$RUNNER_TEMP/qa/node_modules" node Tests/Prototype/run.mjs
       - name: Test Swift package including benchmarks
-        run: PIMTAP_BENCHMARK=1 swift test -c release --no-parallel --disable-xctest
-      - name: Exercise AppKit offscreen
-        run: swift run NativeSmoke --offscreen
-      - name: Package and verify app
         run: |
+          source scripts/macos-sdk.sh
+          PIMTAP_BENCHMARK=1 swift test "${macos_flags[@]}" -c release --no-parallel --disable-xctest
+      - name: Build plugins with a disposable market key
+        run: ./scripts/plugins.sh
+      - name: Verify GitHub market export
+        run: ./Tests/Plugins/github.sh
+      - name: Check plugin privacy and cancellation
+        run: ./Tests/Plugins/run.sh
+      - name: Exercise AppKit offscreen
+        run: |
+          source scripts/macos-sdk.sh
+          for language in en zh-Hans; do
+            PIMTAP_TEST_MARKET="$PWD/build/PluginMarket" swift run "${macos_flags[@]}" NativeSmoke --offscreen -AppleLanguages "($language)"
+          done
+      - name: Test signed updates with a disposable key
+        run: ./Tests/Updates/run.sh
+      - name: Package and verify app
+        id: package
+        env:
+          PIMTAP_MARKET_PUBLIC_KEY: ${{ vars.PIMTAP_MARKET_PUBLIC_KEY }}
+          PIMTAP_MARKET_URL: ${{ vars.PIMTAP_MARKET_URL }}
+          PIMTAP_UPDATE_PUBLIC_KEY: ${{ vars.PIMTAP_UPDATE_PUBLIC_KEY }}
+        run: |
+          if [[ -n "$PIMTAP_UPDATE_PUBLIC_KEY" ]]; then
+            export PIMTAP_UPDATE_REPOSITORY="$GITHUB_REPOSITORY"
+          fi
+          PIMTAP_DSYM_DIR=$(mktemp -d "$RUNNER_TEMP/PimTap-symbols.XXXXXXXX")
+          export PIMTAP_DSYM_DIR
           ./scripts/package.sh
+          symbols=("$PIMTAP_DSYM_DIR"/PimTap-*/PimTap.dSYM)
+          test "${#symbols[@]}" -eq 1 && test -d "${symbols[0]}" || exit 1
+          echo "symbols=${symbols[0]}" >> "$GITHUB_OUTPUT"
+          ./Tests/Updates/symbols.sh "${symbols[0]}"
+          test -z "$(find build/PimTap.app -name '*.dSYM' -print)"
+          test -z "$(find build/PimTap.app -name '*.pimtapplugin' -print)"
           cmp LICENSE build/PimTap.app/Contents/Resources/LICENSE
           codesign --verify --deep --strict build/PimTap.app
       - name: Archive test build and corresponding source
@@ -64,8 +130,38 @@ jobs:
           base="PimTap-$version-${GITHUB_SHA:0:12}"
           ditto -c -k --keepParent "$app" "build/dist/$base-$(uname -m)-adhoc.zip"
           git archive --format=zip --prefix="$base/" -o "build/dist/$base-source.zip" HEAD
-          cd build/dist
-          shasum -a 256 ./*.zip > SHA256SUMS
+      # Actions artifacts can be downloaded by readers of a public repository.
+      # Only upload ciphertext, separately from the distributable release files.
+      - name: Encrypt matching release symbols
+        id: symbols
+        if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+        env:
+          SYMBOLS: ${{ steps.package.outputs.symbols }}
+        run: |
+          folder=$(dirname "$SYMBOLS")
+          name=$(basename "$folder").dSYM
+          /usr/bin/aa archive -D "$folder" -recipient-pub .github/dsym-recipient.pem -o "$folder.dSYM.aea"
+          echo "file=$folder.dSYM.aea" >> "$GITHUB_OUTPUT"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      - name: Retain encrypted dSYM
+        if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.symbols.outputs.name }}-${{ github.run_attempt }}
+          path: ${{ steps.symbols.outputs.file }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 90
+      - name: Sign stable update feed
+        if: github.event_name == 'push' && github.ref_type == 'tag' && !contains(github.ref_name, '-') && vars.PIMTAP_UPDATE_PUBLIC_KEY != ''
+        env:
+          PIMTAP_UPDATE_REPOSITORY: ${{ github.repository }}
+          PIMTAP_UPDATE_PRIVATE_KEY: ${{ secrets.PIMTAP_UPDATE_PRIVATE_KEY }}
+        run: ./scripts/update-feed.sh "$GITHUB_REF_NAME" build/dist/*-adhoc.zip
+      - name: Checksum release assets
+        if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+        working-directory: build/dist
+        run: shasum -a 256 ./* > SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
         with:

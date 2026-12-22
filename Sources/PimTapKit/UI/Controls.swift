@@ -3,27 +3,27 @@ import UniformTypeIdentifiers
 
 @MainActor
 enum Style {
-    static let blue = NSColor(name: nil) { appearance in
-        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            ? NSColor(srgbRed: 0.46, green: 0.75, blue: 1, alpha: 1)
-            : NSColor(srgbRed: 0.02, green: 0.39, blue: 0.82, alpha: 1)
-    }
-    static let selected = NSColor(srgbRed: 0.025, green: 0.405, blue: 0.84, alpha: 1)
-    static let muted = NSColor(name: nil) { appearance in
-        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            ? NSColor(srgbRed: 0.68, green: 0.71, blue: 0.76, alpha: 1)
-            : NSColor(srgbRed: 0.33, green: 0.36, blue: 0.41, alpha: 1)
-    }
+    static let blue = NSColor.controlAccentColor
+    static let selected = NSColor.selectedContentBackgroundColor
+    static let selectedText = NSColor.alternateSelectedControlTextColor
+    static let muted = NSColor.secondaryLabelColor
+    // Applying alpha eagerly resolves the semantic color in the first window's appearance.
+    static let toolLabel = NSColor(name: nil) { _ in NSColor.labelColor.withAlphaComponent(0.8) }
     static let line = NSColor.separatorColor
-    static let soft = NSColor.labelColor.withAlphaComponent(0.046)
-    static let tint = blue.withAlphaComponent(0.10)
+    static let soft = NSColor(name: nil) { _ in NSColor.labelColor.withAlphaComponent(0.055) }
+    static let tint = NSColor(name: nil) { _ in NSColor.controlAccentColor.withAlphaComponent(0.13) }
+    static let panelRadius: CGFloat = 19
+    static let selectionRadius: CGFloat = 10
     static let headingHeight: CGFloat = 74
     static let footerHeight: CGFloat = 78
     static let rowHeight: CGFloat = 60
     static let fullSize = NSSize(width: 854, height: headingHeight + 38 + 6 * rowHeight + footerHeight)
 
-    static func icon(_ name: String, size: CGFloat = 15, weight: NSFont.Weight = .medium) -> NSImage? {
-        NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: size, weight: weight))
+    static func icon(_ name: String, size: CGFloat = 15, weight: NSFont.Weight = .medium,
+                     fallback: String = "questionmark.circle") -> NSImage? {
+        let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)
+            ?? NSImage(systemSymbolName: fallback, accessibilityDescription: nil)
+        return image?.withSymbolConfiguration(.init(pointSize: size, weight: weight)) ?? image
     }
 
     static func menuIcon(in bundle: Bundle = .main) -> NSImage? {
@@ -49,7 +49,7 @@ enum Style {
         let field = NSTextField(wrappingLabelWithString: value)
         field.textColor = color
         field.font = .systemFont(ofSize: size, weight: weight)
-        field.lineBreakMode = .byCharWrapping
+        field.lineBreakMode = .byWordWrapping
         return field
     }
 }
@@ -79,6 +79,8 @@ class Button: NSButton {
     private var tracking: NSTrackingArea?
     var plainColor: NSColor = .secondaryLabelColor { didSet { updateStyle() } }
     var currentlySelected = false { didSet { updateStyle() } }
+    var prominent = false { didSet { needsDisplay = true } }
+    var keyHint = "" { didSet { needsDisplay = true } }
 
     init(_ text: String = "", icon: String? = nil, hint: String? = nil, size: CGFloat = 15, handler: (() -> Void)? = nil) {
         super.init(frame: .zero)
@@ -118,18 +120,22 @@ class Button: NSButton {
         needsDisplay = true
     }
     override func draw(_ dirtyRect: NSRect) {
-        let outline = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.75, dy: 0.75), xRadius: 9, yRadius: 9)
+        let outline = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: Style.selectionRadius, yRadius: Style.selectionRadius)
         if currentlySelected || hover || soft {
-            (currentlySelected ? Style.tint : Style.soft).setFill()
+            (prominent ? Style.selected : currentlySelected ? Style.tint : Style.soft).setFill()
             outline.fill()
         }
-        if currentlySelected && imagePosition == .imageAbove {
-            Style.blue.setStroke()
-            outline.lineWidth = 1
+        if currentlySelected && NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast {
+            NSColor.labelColor.setStroke()
+            outline.lineWidth = 2
             outline.stroke()
         }
         guard imagePosition == .imageAbove, let image else { super.draw(dirtyRect); return }
-        let color = isEnabled ? (currentlySelected || useTint ? Style.blue : plainColor) : NSColor.disabledControlTextColor
+        let color: NSColor
+        if !isEnabled { color = .disabledControlTextColor }
+        else if prominent { color = Style.selectedText }
+        else if currentlySelected || useTint { color = Style.blue }
+        else { color = plainColor }
         let symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 18, weight: .medium).applying(.init(paletteColors: [color]))
         let symbol = image.withSymbolConfiguration(symbolConfiguration) ?? image
         let text = NSAttributedString(string: title, attributes: [.font: font ?? NSFont.systemFont(ofSize: 13), .foregroundColor: color])
@@ -138,25 +144,32 @@ class Button: NSButton {
         let y = floor((bounds.height - iconSize.height - labelSize.height - 4) / 2)
         let iconY = isFlipped ? y : bounds.height - y - iconSize.height
         let textY = isFlipped ? bounds.height - y - labelSize.height : y
-        let rect = NSRect(x: floor((bounds.width - iconSize.width) / 2), y: iconY, width: iconSize.width, height: iconSize.height)
+        let hint = NSAttributedString(string: keyHint, attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: color])
+        let iconX = floor((bounds.width - iconSize.width - (keyHint.isEmpty ? 0 : hint.size().width + 5)) / 2)
+        let rect = NSRect(x: iconX, y: iconY, width: iconSize.width, height: iconSize.height)
         symbol.draw(in: rect, from: .zero, operation: .sourceOver, fraction: isHighlighted ? 0.6 : 1, respectFlipped: true, hints: nil)
+        hint.draw(at: NSPoint(x: rect.maxX + 5, y: floor(rect.midY - hint.size().height / 2)))
         text.draw(at: NSPoint(x: floor((bounds.width - labelSize.width) / 2), y: textY))
     }
 }
 
 final class MenuItem: NSMenuItem {
     let handler: () -> Void
-    @MainActor init(_ title: String, key: String = "", icon: String? = nil, checked: Bool = false, action: @escaping () -> Void) {
+    @MainActor init(_ title: String, key: String = "", icon: String? = nil, checked: Bool = false,
+                    hint: String? = nil, action: @escaping () -> Void) {
         self.handler = action
         super.init(title: title, action: #selector(clicked), keyEquivalent: key)
         target = self
         if checked { state = .on }
+        // A launcher chord or search keyword is informational, never a new menu shortcut.
+        if let hint, !hint.isEmpty { badge = NSMenuItemBadge(string: hint) }
         if let icon { image = Style.icon(icon, size: 13) }
     }
     @objc private func clicked() { handler() }
     required init(coder: NSCoder) { fatalError() }
 }
 
+#if !PIMTAP_PLUGIN
 @MainActor
 final class Icons {
     static let shared = Icons()
@@ -179,11 +192,14 @@ final class Icons {
     }
 
     func browserIcon(_ browser: Browser) -> NSImage {
-        let key = browser.bundleID as NSString
-        if let existing = cache.object(forKey: key) { return existing }
         let workspace = NSWorkspace.shared
-        let icon = workspace.urlForApplication(withBundleIdentifier: browser.bundleID).map { workspace.icon(forFile: $0.path) }
-            ?? workspace.icon(for: .url)
+        guard let url = workspace.urlForApplication(withBundleIdentifier: browser.bundleID) else {
+            // A tab can outlive its browser. Never cache a document icon as the app icon.
+            return Style.icon("globe", size: 32) ?? workspace.icon(for: .application)
+        }
+        let key = ("browser:" + url.path) as NSString
+        if let existing = cache.object(forKey: key) { return existing }
+        let icon = workspace.icon(forFile: url.path)
         cache.setObject(icon, forKey: key, cost: 128 * 128 * 4)
         return icon
     }
@@ -191,16 +207,28 @@ final class Icons {
     func image(for item: Item) -> NSImage? {
         switch item.object {
         case let .local(disk): return image(for: disk)
+        case let .running(app): return NSWorkspace.shared.icon(forFile: app.url.path)
         case let .address(_, app): return image(for: app)
         case let .project(project): return image(for: project.editor.app)
         case .bookmark: return Style.icon("bookmark.circle.fill", size: 44)
         case .tab(let tab): return browserIcon(tab.browser)
+        case .command: return Style.icon("terminal.fill", size: 36)
         case .calculation, .entry(.calculator): return Style.icon("plus.forwardslash.minus", size: 36)
         case .entry(.recentProjects): return Style.icon("clock.arrow.circlepath", size: 40)
+        case .plugin(let command): return command.icon(size: 36)
+        case .entry(.clipboard): return Style.icon("doc.on.clipboard", size: 36)
+        case .entry(.quitApps): return Style.icon("xmark.octagon.fill", size: 36)
         case .entry: return Style.icon("square.grid.2x2.fill", size: 40)
         }
     }
 }
+
+extension PluginCommand {
+    @MainActor func icon(size: CGFloat) -> NSImage? {
+        Style.icon(symbol, size: size, fallback: "puzzlepiece.extension")
+    }
+}
+#endif
 
 extension NSView {
     func place(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat) {

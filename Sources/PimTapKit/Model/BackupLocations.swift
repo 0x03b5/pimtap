@@ -8,10 +8,10 @@ struct BackupLocation: Codable, Hashable, Sendable {
 
     var label: String {
         switch kind {
-        case .search: "搜索目录"
-        case .file: "固定文件"
-        case .folder: "固定文件夹"
-        case .app: "固定应用"
+        case .search: L.text("backupLocations.searchFolder")
+        case .file: L.text("backupLocations.pinnedFile")
+        case .folder: L.text("backupLocations.pinnedFolder")
+        case .app: L.text("backupLocations.pinnedApp")
         }
     }
 
@@ -99,7 +99,7 @@ struct LocationRestore {
             guard let choice = mappings[entry.value] ?? existing.flatMap(Self.folder),
                   let disk = Self.folder(choice.url), disk.identity == choice.identity,
                   !(local.chosenRoots ?? []).contains(where: { $0.url == disk.url && $0.identity != disk.identity }) else {
-                skipped.append("未选择或不可用 · " + entry.value); continue
+                skipped.append(L.text("backupLocations.unselectedOrUnavailable", entry.value)); continue
             }
             resolved[entry.value] = disk
             if !proposed.fileRoots.contains(where: { $0.localPath == disk.url.localPath }) {
@@ -127,7 +127,7 @@ struct LocationRestore {
             }
             guard let disk = target, disk.canRemember, seen.insert(disk.id).inserted,
                   !local.pins.contains(where: { $0.url == disk.url && $0.id != disk.id }) else {
-                skipped.append("固定项不可用、重复或超出搜索范围 · " + entry.value); continue
+                skipped.append(L.text("backupLocations.pinUnavailableDuplicatedOrOut", entry.value)); continue
             }
             rows.append(Row(entry: entry, disk: disk, mappedRoot: root))
         }

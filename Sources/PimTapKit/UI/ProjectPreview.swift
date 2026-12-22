@@ -3,9 +3,9 @@ import AppKit
 final class ProjectPreview: Canvas {
     let list = ResultList(compact: true)
     let heading = Style.label(size: 18, weight: .semibold)
-    let expand = Button("Tab", icon: "arrow.up.left.and.arrow.down.right", hint: "展开并搜索最近项目", size: 12)
-    let shortcut = Button(icon: "keyboard", hint: "为应用设置快捷键", size: 16)
-    let pick = Button("选择项目文件夹…", icon: "folder.badge.plus", size: 14)
+    let expand = Button("Tab", icon: "arrow.up.left.and.arrow.down.right", hint: L.text("projectPreview.expandAndSearchRecentProjects"), size: 12)
+    let shortcut = Button(icon: "keyboard", hint: L.text("projectPreview.setAppShortcut"), size: 16)
+    let pick = Button(L.text("navigation.chooseFolder"), icon: "folder.badge.plus", size: 14)
     let message = Style.paragraph(size: 13)
     private let rule = Line()
     private var token: UUID?
@@ -21,7 +21,6 @@ final class ProjectPreview: Canvas {
         pick.soft = true
         pick.isHidden = true
         message.alignment = .center
-        list.setAccessibilityLabel("最近项目，点击用对应的编辑器打开")
         install(heading, shortcut, expand, rule, list, message, pick)
         isHidden = true
     }
@@ -39,11 +38,12 @@ final class ProjectPreview: Canvas {
 
     func show(_ app: DiskObject, catalog: ProjectCatalog, keyboardNavigation: Bool, canBind: Bool) {
         isHidden = false
+        list.setAccessibilityLabel(L.text("projectPreview.recentProjectsClickToOpen"))
         heading.stringValue = app.title
         heading.toolTip = app.url.path
         shortcut.isHidden = !canBind
         expand.title = keyboardNavigation ? "⌃Tab" : "Tab"
-        expand.toolTip = "搜索最近项目  " + expand.title
+        expand.toolTip = L.text("projectPreview.searchRecentProjects", expand.title)
         let ready = !catalog.loading
         if token != catalog.token || showingResults != ready {
             var results = Results()
@@ -52,13 +52,31 @@ final class ProjectPreview: Canvas {
             list.show(results, tags: [:])
             message.isHidden = !results.rows.isEmpty
             pick.isHidden = !ready || ProjectProvider.isAggregate(app) || catalog.snapshot.editorCount == 0
-            pick.title = message.isHidden ? "" : "选择项目文件夹…"
+            pick.title = message.isHidden ? "" : L.text("navigation.chooseFolder")
             pick.imagePosition = message.isHidden ? .imageOnly : .imageLeading
-            pick.toolTip = "选择项目文件夹…"
-            pick.setAccessibilityLabel("选择项目文件夹")
-            message.stringValue = ready ? catalog.snapshot.message : "正在读取最近项目…"
+            pick.toolTip = L.text("navigation.chooseFolder")
+            pick.setAccessibilityLabel(L.text("projectPreview.chooseProjectFolder"))
+            message.stringValue = ready ? catalog.snapshot.message : L.text("navigation.loadingRecentProjects")
             token = catalog.token
             showingResults = ready
+        }
+        needsLayout = true
+    }
+
+    func showRunningApps(_ results: Results, keyboardNavigation: Bool) {
+        isHidden = false
+        heading.stringValue = L.text("projectPreview.runningApps", results.rows.count)
+        heading.toolTip = nil
+        shortcut.isHidden = true
+        pick.isHidden = true
+        expand.title = keyboardNavigation ? "⌃Tab" : "Tab"
+        expand.toolTip = L.text("projectPreview.chooseAnAppToQuit", expand.title)
+        list.setAccessibilityLabel(L.text("projectPreview.runningAppsClickToChoose"))
+        if token != results.generation {
+            token = results.generation
+            list.show(results, tags: [:])
+            message.isHidden = !results.rows.isEmpty
+            message.stringValue = L.text("navigation.noMatchingRunningApps")
         }
         needsLayout = true
     }

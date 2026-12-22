@@ -9,15 +9,15 @@ struct BackupExclusion: Codable, Equatable, Sendable {
 
     var title: String {
         switch kind {
-        case .directory: "排除目录"
-        case .suffixes: "排除文件后缀"
-        case .folders: "排除目录名称"
+        case .directory: L.text("backupExclusions.excludedFolder")
+        case .suffixes: L.text("backupExclusions.excludedExtensions")
+        case .folders: L.text("backupExclusions.excludedFolderNames")
         }
     }
 
     static func display(_ text: String) -> String {
-        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "无" }
-        return text.components(separatedBy: .newlines).joined(separator: "，")
+        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return L.text("backupExclusions.none") }
+        return text.components(separatedBy: .newlines).joined(separator: L.text("clipDialogs.comma"))
     }
 
     var valid: Bool {
@@ -100,10 +100,10 @@ extension LocationRestore {
         var isEmpty: Bool { pins.isEmpty && recents.isEmpty && bindings.isEmpty }
         var warning: String {
             var items = [String]()
-            if !pins.isEmpty { items.append("\(pins.count) 个固定项") }
-            if !recents.isEmpty { items.append("\(recents.count) 个最近项") }
-            if !bindings.isEmpty { items.append("\(bindings.count) 条别名或快捷键绑定") }
-            return "将移除" + items.joined(separator: "、") + "。不会删除文件。"
+            if !pins.isEmpty { items.append(L.text("backupExclusions.pins", pins.count)) }
+            if !recents.isEmpty { items.append(L.text("backupExclusions.recentItems", recents.count)) }
+            if !bindings.isEmpty { items.append(L.text("backupExclusions.aliasOrShortcutBindings", bindings.count)) }
+            return L.text("backupExclusions.thisRemovesFilesWillBe", items.formatted(.list(type: .and).locale(L.locale)))
         }
 
         init(_ prefs: Preferences) {

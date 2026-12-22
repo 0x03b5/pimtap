@@ -9,6 +9,9 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
     private let store: PreferenceStore
     private let keys: HotKeys
     let launcher: PimTapController
+    private var clipMonitor: ClipMonitor?
+    private var clips: ClipController?
+    private var managingClips = false
     let settings: Settings
     private let bookmarks = Bookmarks(support: AppLocations.current.support)
     private let automation = BrowserAutomation()
@@ -21,31 +24,68 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
     private var session: SearchSession { launcher.session }
 
     public override init() {
-        let prefs = PreferenceStore()
+        let library = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
+        let diagnostics = DiagnosticLog(directory: library.appendingPathComponent("Logs/PimTap", isDirectory: true))
+        diagnostics.record(.started)
+        let prefs = PreferenceStore(diagnostics: diagnostics)
         let hotKeys = HotKeys()
+        hotKeys.diagnostics = diagnostics
         store = prefs
         keys = hotKeys
         launcher = PimTapController(store: prefs)
         settings = Settings(store: prefs, keys: hotKeys)
         super.init()
+        automation.diagnostics = diagnostics
     }
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         makeMenu()
         connectSettings()
+        settings.updates.onChange = { [weak self] in self?.updateMenu() }
+        settings.updates.start()
         connectLearning()
+        launcher.openClips = { [weak self] in
+            guard let self else { return }
+            toggleClips(allowPaste: true, initial: session.query.clipFeature == .snippets ? .snippets : .all)
+        }
+        if store.value.pluginAutoImport == true {
+            do { try store.plugins.watchInbox(true) }
+            catch { settings.pluginStatus = L.text("pimTapDelegate.canTEnableAutoImport") }
+        }
+        settings.openClips = { [weak self] feature in
+            guard let self, store.value.enabled(feature) else { return }
+            settings.panel.orderOut(nil)
+            managingClips = true
+            let controller = clipController()
+            controller.show(allowPaste: false, initial: feature == .clipboard ? .history : .snippets)
+            if feature == .clipboard { controller.configure() }
+        }
+        settings.didChangeFeature = { [weak self] feature in
+            guard let self, feature == .clipboard || feature == .snippets else { return }
+            clipMonitor?.stop()
+            clips = nil
+            clipMonitor = nil
+            startRecording()
+            registerClipKey()
+            updateMenu()
+        }
+        startRecording()
         connectBookmarks()
         connectTabs()
         keys.onPress = { [weak self] target in self?.trigger(target) }
         let presentSetup = settings.loginItem.shouldPresentSetup(configured: store.value.configured,
                                                                  event: NSAppleEventManager.shared().currentAppleEvent)
         _ = keys.replace(.launcher, with: store.value.shortcut)
+        registerClipKey()
         updateMenu()
         scanApps()
         observeApplications()
         NotificationCenter.default.addObserver(self, selector: #selector(displayChanged),
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
         let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
+            center.addObserver(self, selector: #selector(wake), name: name, object: nil)
+        }
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             center.addObserver(self, selector: #selector(appsChanged), name: name, object: nil)
         }
@@ -57,12 +97,17 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
     }
 
     public func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if settings.isOpen { settings.focus() }
+        if let panel = launcher.openDialog { panel.makeKeyAndOrderFront(nil) }
+        else if let clips, clips.panel.isVisible { (clips.dialog ?? clips.panel).makeKeyAndOrderFront(nil) }
+        else if settings.isOpen { settings.focus() }
         else { launcher.show() }
         return true
     }
 
     public func applicationWillTerminate(_ notification: Notification) {
+        clipMonitor?.stop()
+        try? store.plugins.watchInbox(false)
+        if let clips, clips.panel.isVisible { clips.close(resume: false) }
         keys.stop()
         bookmarks.stop()
         automation.stop()
@@ -72,6 +117,8 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         launcher.dismiss(restore: false)
         menuRabbit?.detach()
         if let status { NSStatusBar.system.removeStatusItem(status) }
+        store.diagnostics.record(.terminated)
+        store.diagnostics.flush()
     }
 
     @objc private func displayChanged() {
@@ -79,14 +126,19 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         if launcher.hasSession {
             launcher.panel.position(mouseScreen: store.value.mouseScreen, expanded: session.visible)
         }
+        if let clips, clips.panel.isVisible { clips.position() }
         if settings.isOpen { settings.panel.center() }
     }
 
     @objc private func appsChanged() {
         automation.applicationsChanged()
-        launcher.render()
+        session.runningAppsChanged()
     }
+    @objc private func wake() { startRecording() }
+
     @objc private func sleep() {
+        clipMonitor?.stop()
+        if let clips, clips.panel.isVisible { clips.close(resume: false) }
         menuRabbit?.reset()
         launcher.dismiss(restore: false)
         automation.request([])
@@ -97,73 +149,160 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         let main = NSMenu()
         let app = NSMenuItem()
         let applicationMenu = NSMenu(title: "PimTap")
-        applicationMenu.addItem(MenuItem("退出 PimTap", key: "q") { NSApp.terminate(nil) })
+        applicationMenu.addItem(MenuItem(L.text("pimTapDelegate.quitPimtap"), key: "q") { NSApp.terminate(nil) })
         app.submenu = applicationMenu
         main.addItem(app)
         let edit = NSMenuItem()
-        let submenu = NSMenu(title: "编辑")
-        for (name, action, key) in [("剪切", #selector(NSText.cut(_:)), "x"), ("复制", #selector(NSText.copy(_:)), "c"),
-                                    ("粘贴", #selector(NSText.paste(_:)), "v"), ("全选", #selector(NSText.selectAll(_:)), "a")] {
+        let submenu = NSMenu(title: L.text("pimTapDelegate.edit"))
+        for (name, action, key) in [(L.text("pimTapDelegate.cut"), #selector(NSText.cut(_:)), "x"), (L.text("pimTapDelegate.copy"), #selector(NSText.copy(_:)), "c"),
+                                    (L.text("pimTapDelegate.paste"), #selector(NSText.paste(_:)), "v"), (L.text("pimTapDelegate.selectAll"), #selector(NSText.selectAll(_:)), "a")] {
             submenu.addItem(withTitle: name, action: action, keyEquivalent: key)
         }
         edit.submenu = submenu
         main.addItem(edit)
         NSApp.mainMenu = main
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        if let status, let image = Style.menuIcon() {
-            menuRabbit = MenuRabbit(item: status, image: image)
-        } else {
-            // A bare SwiftPM executable has no app resource bundle.
-            status?.button?.image = Style.icon("hare.fill", size: 17)
-        }
+        if let status { menuRabbit = MenuRabbit(item: status, image: Style.menuIcon()) }
         status?.button?.setAccessibilityLabel("PimTap")
     }
 
     func updateMenu() {
         let missingShortcut = store.value.shortcut != nil && keys.active(.launcher) == nil
-        let key = keys.active(.launcher)?.display ?? (missingShortcut ? "唤起键不可用" : "仅用菜单栏")
+        let key = keys.active(.launcher)?.display ?? (missingShortcut ? L.text("pimTapDelegate.launcherShortcutUnavailable") : L.text("pimTapDelegate.menuBarOnly"))
         let title = version.map { "PimTap " + $0 } ?? "PimTap"
-        status?.button?.toolTip = title + " · " + key
+        menuRabbit?.hint = title + " · " + key
         let menu = NSMenu(title: "PimTap")
         menu.addItem(.sectionHeader(title: title))
-        menu.addItem(MenuItem("显示启动器      " + key, icon: "magnifyingglass") { [weak self] in
+        menu.addItem(MenuItem(L.text("pimTapDelegate.showLauncher"), icon: "magnifyingglass", hint: key) { [weak self] in
             guard let self else { return }
             if settings.isOpen { settings.focus() }
             else if let dialog = launcher.openDialog { dialog.makeKeyAndOrderFront(nil) }
-            else { launcher.show() }
+            else if releaseClips() { launcher.show() }
         })
-        menu.addItem(MenuItem("快速上手…      ⌘/", icon: "questionmark.circle") { [weak self] in
+        if store.value.hasClips {
+            let clipKey = keys.active(.clipboard)?.display ?? (store.value.clips.shortcut == nil ? "" : L.text("pimTapDelegate.shortcutInactive"))
+            let clipState = store.value.clips.recording ? (clipMonitor?.needsPermission == true ? L.text("pimTapDelegate.needsAccess") : L.text("pimTapDelegate.recording")) : ""
+            menu.addItem(MenuItem(store.value.clipTitle + clipState, icon: "doc.on.clipboard", hint: clipKey) { [weak self] in
+                self?.toggleClips(allowPaste: false)
+            })
+        }
+        menu.addItem(MenuItem(L.text("pimTapDelegate.quickStart"), icon: "questionmark.circle", hint: "⌘/") { [weak self] in
             guard let self else { return }
             if settings.isOpen { settings.focus(); return }
             if let dialog = launcher.openDialog { dialog.makeKeyAndOrderFront(nil); return }
+            guard releaseClips() else { return }
             launcher.show()
             launcher.showGuide()
         })
         if missingShortcut {
-            menu.addItem(MenuItem("唤起键已被占用或不可用，重新设置…", icon: "exclamationmark.triangle") { [weak self] in
+            menu.addItem(MenuItem(L.text("pimTapDelegate.launcherShortcutUnavailableSetAnother"), icon: "exclamationmark.triangle") { [weak self] in
                 self?.openSettings(.keys)
             })
         }
-        menu.addItem(.separator())
-        for (page, icon) in [(SettingsPage.general, "slider.horizontal.3"), (.keys, "keyboard"), (.files, "folder"),
-                             (.browsers, "globe"), (.privacy, "hand.raised"), (.backup, "icloud")] {
-            let name = page == .general ? "搜索设置…" : page.rawValue + "…"
-            menu.addItem(MenuItem(name, icon: icon) { [weak self] in self?.openSettings(page) })
+        for page in SettingsPage.tabs {
+            if let section = page.section { menu.addItem(.sectionHeader(title: section)) }
+            let name = switch page {
+            case .general: L.text("pimTapDelegate.searchSettings")
+            case .features: L.text("pimTapDelegate.features")
+            case .plugins: L.text("pimTapDelegate.pluginCenter")
+            default: page.displayName + "…"
+            }
+            menu.addItem(MenuItem(name, icon: page.symbol) { [weak self] in self?.openSettings(page) })
         }
         menu.addItem(.separator())
-        menu.addItem(MenuItem("刷新应用与书签", icon: "arrow.clockwise") { [weak self] in self?.refresh() })
-        menu.addItem(MenuItem("退出 PimTap", key: "q", icon: "power") { NSApp.terminate(nil) })
+        menu.addItem(MenuItem(L.text("pimTapDelegate.refreshAppsAndBookmarks"), icon: "arrow.clockwise") { [weak self] in self?.refresh() })
+        let updateTitle = settings.updates.pendingVersion.map { L.text("pimTapDelegate.versionAvailable", $0) } ?? L.text("pimTapDelegate.checkForUpdates")
+        menu.addItem(MenuItem(updateTitle, icon: "arrow.down.circle") { [weak self] in
+            guard let self, releaseClips() else { return }
+            if let dialog = settings.presentedDialog ?? launcher.openDialog { dialog.makeKeyAndOrderFront(nil); return }
+            settings.updates.check()
+        })
+        menu.addItem(MenuItem(L.text("pimTapDelegate.quitPimtap"), key: "q", icon: "power") { NSApp.terminate(nil) })
         status?.menu = menu
     }
 
+    private func clipController() -> ClipController {
+        if let clips { return clips }
+        let monitor = clipMonitor ?? ClipMonitor(store: store, board: .general)
+        if clipMonitor == nil { monitor.start(); clipMonitor = monitor }
+        let controller = ClipController(store: store, monitor: monitor)
+        controller.onChange = { [weak self] in self?.updateMenu() }
+        controller.onClose = { [weak self] resume in
+            guard let self else { return }
+            let fromSettings = managingClips
+            managingClips = false
+            // A failed paste can immediately reopen this panel. Wait for the
+            // action to finish before releasing the UI and the snippet snapshot.
+            Task { @MainActor [weak self] in
+                guard let self, let clips, !clips.panel.isVisible else { return }
+                clips.library.unloadSnippets()
+                self.clips = nil
+                if !store.value.clips.recording && clips.library.history.isEmpty {
+                    clipMonitor?.stop()
+                    clipMonitor = nil
+                }
+            }
+            if fromSettings && resume { settings.show(.features) }
+            else if launcher.suspended {
+                if resume { launcher.resume() } else { launcher.dismiss(restore: false) }
+            }
+        }
+        clips = controller
+        return controller
+    }
+
+    private func startRecording() {
+        guard store.value.enabled(.clipboard) else { return }
+        if clipMonitor == nil && (store.value.clips.recording || ClipLibrary.hasHistory(in: store.directory)) {
+            clipMonitor = ClipMonitor(store: store, board: .general)
+        }
+        clipMonitor?.start()
+    }
+
+    private func registerClipKey() {
+        guard store.value.hasClips else { _ = keys.replace(.clipboard, with: nil); return }
+        // Never take over a pre-existing object binding on upgrade.
+        guard let key = store.value.clips.shortcut, !store.value.bindings.contains(where: { $0.shortcut == key }) else { return }
+        _ = keys.replace(.clipboard, with: key)
+    }
+
+    private func releaseClips() -> Bool {
+        guard let clips, clips.panel.isVisible else { return true }
+        if let dialog = clips.dialog ?? clips.panel.attachedSheet { dialog.makeKeyAndOrderFront(nil); return false }
+        guard !clips.view.input.isComposing else { return false }
+        clips.close(resume: false)
+        return true
+    }
+
+    private func toggleClips(allowPaste: Bool, initial: ClipScope = .all) {
+        if let plugin = launcher.pluginProcess { plugin.focus(); return }
+        guard store.value.hasClips else { return }
+        if settings.isOpen { settings.focus(); return }
+        if let dialog = launcher.openDialog { dialog.makeKeyAndOrderFront(nil); return }
+        guard !launcher.executing, !launcher.field.isComposing else { return }
+        let clips = clipController()
+        guard !clips.view.input.isComposing else { return }
+        if let dialog = clips.dialog ?? clips.panel.attachedSheet { dialog.makeKeyAndOrderFront(nil); return }
+        if clips.panel.isVisible { clips.close(resume: true); return }
+        if launcher.hasSession { launcher.suspendPanel() }
+        clips.show(allowPaste: allowPaste, initial: initial)
+    }
+
     private func openSettings(_ page: SettingsPage) {
+        if let plugin = launcher.pluginProcess { plugin.focus(); return }
+        guard releaseClips() else { return }
         if let dialog = launcher.openDialog { dialog.makeKeyAndOrderFront(nil); return }
         if launcher.hasSession && !settings.isOpen { launcher.showSettings(page) }
         else { settings.show(page) }
     }
 
     private func connectSettings() {
-        launcher.settings = { [weak self] page, object in self?.settings.show(page, object: object) }
+        launcher.settings = { [weak self] page, object in
+            guard let self else { return }
+            if page == .browsers, case .browser(let browser) = session.scope {
+                settings.show(page, object: object, browser: browser)
+            } else { settings.show(page, object: object) }
+        }
         launcher.refreshSources = { [weak self] in self?.refresh() }
         launcher.refreshApplicationIndex = { [weak self] in self?.scanApps() }
         settings.onClose = { [weak self] trial in
@@ -198,19 +337,22 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
 
     private func trigger(_ target: HotTarget) {
         if settings.isOpen {
-            if settings.recording, let key = keys.active(target) { settings.select(key) }
-            else { settings.focus() }
+            settings.handleRegisteredShortcut(keys.active(target))
             return
         }
+        if let plugin = launcher.pluginProcess { plugin.focus(); return }
         guard launcher.openDialog == nil, !launcher.field.isComposing else { return }
+        if target != .clipboard, !releaseClips() { return }
         switch target {
+        case .clipboard: toggleClips(allowPaste: true)
         case .launcher: launcher.toggle()
         case .item(let id):
             guard let binding = store.value.bindings.first(where: { $0.target.id == id }),
                   let item = resolve(binding.target), canDirect(item) else {
                 _ = keys.replace(target, with: nil)
+                store.diagnostics.record(.shortcutTargetUnavailable)
                 openSettings(.keys)
-                settings.message("目标不可用，该快捷键已暂停。", error: true)
+                settings.message(L.text("pimTapDelegate.targetUnavailableShortcutPaused"), error: true)
                 return
             }
             launcher.execute(item, action: .open, direct: true)
@@ -223,7 +365,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
     }
 
     func reconcileKeys() {
-        var wanted = Set<HotTarget>([.launcher])
+        var wanted = Set<HotTarget>([.launcher, .clipboard])
         for binding in store.value.bindings {
             let target = HotTarget.item(binding.target.id)
             guard let key = binding.shortcut, let item = resolve(binding.target), canDirect(item) else { continue }
@@ -287,26 +429,27 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
 
     private func bookmarkSummary(_ browser: Browser) -> String {
         guard store.value.bookmarks[browser, default: .off] != .off else { return "" }
-        if bookmarks.loading { return "正在读取书签文件…" }
+        if bookmarks.loading { return L.text("pimTapDelegate.readingBookmarkFiles") }
         let sources = bookmarks.sources.filter { $0.browser == browser }
         let automatic = store.value.discoversBookmarks(browser)
-        if sources.isEmpty && !automatic { return "尚未选择书签文件。" }
+        if sources.isEmpty && !automatic { return L.text("pimTapDelegate.noBookmarkFilesSelected") }
         let count = bookmarks.items.reduce(0) { sum, item in
             if case .bookmark(let mark) = item.object, mark.browser == browser { return sum + 1 }
             return sum
         }
         let unavailable = sources.filter { bookmarks.failures.contains($0.id) }.count
         if bookmarks.restricted.contains(browser) {
-            if automatic { return "本机书签 \(count) 条。" + automation.bookmarkSummary(browser) }
-            return "本机书签 \(count) 条。系统限制了已选文件的访问，请重新选择文件或检查完全磁盘访问权限。"
+            if automatic { return L.text("pimTapDelegate.localBookmarks", count, automation.bookmarkSummary(browser)) }
+            return L.text("pimTapDelegate.localBookmarksAccessRestrictedReselect", count)
         }
         if bookmarks.needsAutomation(browser) {
-            let local = count > 0 ? "本机 \(count) 条书签，部分文件不可用。" : ""
-            return local + automation.bookmarkSummary(browser)
+            let status = automation.bookmarkSummary(browser)
+            return count > 0 ? L.text("pimTapDelegate.localBookmarksSomeFilesAre", count, status) : status
         }
         let accounts = sources.contains { $0.location.lastPathComponent == "AccountBookmarks" && !bookmarks.failures.contains($0.id) }
-        let summary = (automatic ? "自动加载 " : "已加载 ") + "\(count) 条书签" + (accounts ? "（含账号文件）" : "")
-        return summary + (unavailable > 0 ? " · \(unavailable) 个文件不可用，请检查格式或访问权限。" : "")
+        let summary = automatic ? L.text("pimTapDelegate.automaticallyLoaded", count) : L.text("pimTapDelegate.loaded", count)
+        let detail = accounts ? L.text("pimTapDelegate.includingAccountFiles", summary) : summary
+        return unavailable > 0 ? L.text("pimTapDelegate.unavailableFilesCheckFormatOr", detail, unavailable) : detail
     }
 
     private func connectBookmarks() {
@@ -332,17 +475,14 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
             }
             session.bookmarks = bookmarks.items
             reconcileKeys()
-            if !session.isQuick && !session.scope.inProjects && !session.calculating { launcher.refreshResults(sourceUpdated: true) }
+            if !session.isQuick && !session.scope.inProjects && !session.scope.inQuitApps && !session.calculating { launcher.refreshResults(sourceUpdated: true) }
             if settings.isOpen && settings.page == .browsers { settings.render(keepScroll: true) }
         }
         settings.needsBookmarkAccess = { [weak self] browser in
             self?.bookmarks.restricted.contains(browser) == true
         }
-        settings.browserSummary = { [weak self] browser in
-            guard let self else { return "" }
-            let marks = bookmarkSummary(browser), tabs = automation.summary(browser)
-            return [marks, tabs == marks ? "" : tabs].filter { !$0.isEmpty }.joined(separator: "　")
-        }
+        settings.bookmarkSummary = { [weak self] in self?.bookmarkSummary($0) ?? "" }
+        settings.browserSummary = { [weak self] in self?.automation.summary($0) ?? "" }
         bookmarks.update(store.value)
     }
 
@@ -360,12 +500,14 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
             let apps = await job.value
             guard let self, requested == token, !job.isCancelled else { return }
             scan = nil
+            if apps.isEmpty { store.diagnostics.record(.appIndexEmpty) }
+            if firstScan { store.diagnostics.record(.ready) }
             session.applications = apps
             session.indexing = false
             settings.backup.schedule()
             session.browserApps = WebBrowsers.installed()
             reconcileKeys()
-            if launcher.hasSession && !launcher.suspended {
+            if launcher.hasSession && !launcher.suspended && !session.scope.inQuitApps {
                 if session.results.rows.isEmpty && firstScan { session.search() }
                 else if !session.calculating { launcher.refreshResults(sourceUpdated: true) }
             }
@@ -378,7 +520,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         watchers = []
         for root in store.value.applicationPolicy.verified().roots {
             let fd = open(root.path, O_EVTONLY | O_CLOEXEC | O_NOFOLLOW | O_DIRECTORY)
-            guard fd >= 0 else { continue }
+            guard fd >= 0 else { store.diagnostics.record(.appWatchFailed, code: Int(errno)); continue }
             let watcher = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .rename, .delete], queue: .main)
             watcher.setCancelHandler { close(fd) }
             watcher.setEventHandler { [weak self] in
@@ -416,35 +558,38 @@ extension PimTapDelegate {
         let menu = NSMenu()
         if let index = session.results.selectedIndex {
             let hit = session.results.rows[index]
-            let labels = ["精确别名", "完整名称", "名称、拼音或首字母开头", "标题词首", "名称或拼音包含", "路径、网址或其他信息"]
-            let reason = if session.scope.isSingleLevel { "本层按名称排列" }
-                else if session.address != nil { hit.item.kind == .address ? "可用浏览器" : "网址完全匹配" }
-                else if session.query.isPath { "指定路径" }
-                else if session.query.fullText { "Spotlight 全文匹配" }
-                else { labels[safe: hit.rank] ?? "来源顺序" }
-            menu.addItem(withTitle: reason + " · " + session.mode.rawValue, action: nil, keyEquivalent: "")
+            let labels = [L.text("pimTapDelegate.exactAlias"), L.text("pimTapDelegate.fullName"), L.text("pimTapDelegate.namePinyinOrInitialsPrefix"), L.text("pimTapDelegate.titleWordPrefix"), L.text("pimTapDelegate.nameOrPinyinContainsQuery"), L.text("pimTapDelegate.pathUrlOrOtherInfo")]
+            let reason = if session.scope.isSingleLevel { L.text("pimTapDelegate.sortedByNameInThis") }
+                else if session.address != nil { hit.item.kind == .address ? L.text("pimTapDelegate.availableBrowsers") : L.text("pimTapDelegate.exactUrlMatch") }
+                else if session.query.isPath { L.text("pimTapDelegate.specifiedPath") }
+                else if session.query.fullText { L.text("pimTapDelegate.spotlightFullTextMatch") }
+                else { labels[safe: hit.rank] ?? L.text("pimTapDelegate.sourceOrder") }
+            menu.addItem(.sectionHeader(title: reason + " · " + session.mode.displayName))
             let query = session.query
             if query.groupsBySource && session.address == nil {
-                menu.addItem(withTitle: "次数相同 · 已开标签 → 书签 → 应用 → 目录 → 文件", action: nil, keyEquivalent: "")
+                let rule = query.scope.category == .all
+                    ? L.text("pimTapDelegate.appNameMatchesFirstRanked")
+                    : L.text("pimTapDelegate.equalCountsOpenTabsBefore")
+                menu.addItem(withTitle: rule, action: nil, keyEquivalent: "")
             }
             if let count = session.ranking?(query)?.counts(in: [hit])[hit.id] {
-                let verb = hit.item.kind == .tab ? "切换" : "打开"
-                menu.addItem(withTitle: "累计\(verb) \(count) 次", action: nil, keyEquivalent: "")
-                menu.addItem(MenuItem("清除此项的累计次数") { [weak self] in
+                let verb = hit.item.kind == .tab ? L.text("pimTapDelegate.switch") : L.text("actions.open")
+                menu.addItem(withTitle: L.text("pimTapDelegate.actionCount", verb, count), action: nil, keyEquivalent: "")
+                menu.addItem(MenuItem(L.text("pimTapDelegate.resetCountForThisItem"), icon: "minus.circle") { [weak self] in
                     self?.learning.removeObjects([hit.id])
                     self?.session.refresh()
                 })
             }
         }
-        menu.addItem(.separator())
-        menu.addItem(MenuItem("本次暂停学习", checked: learning.privateSession) { [weak self] in
+        if menu.numberOfItems > 0 { menu.addItem(.separator()) }
+        menu.addItem(MenuItem(L.text("pimTapDelegate.pauseLearningThisSession"), icon: "pause.circle", checked: learning.privateSession) { [weak self] in
             self?.learning.privateSession.toggle()
             self?.session.refresh()
         })
         if learning.canUndo {
-            menu.addItem(MenuItem("撤销上次学习") { [weak self] in self?.learning.undo(); self?.session.refresh() })
+            menu.addItem(MenuItem(L.text("pimTapDelegate.undoLastLearnedChoice"), icon: "arrow.uturn.backward") { [weak self] in self?.learning.undo(); self?.session.refresh() })
         }
-        menu.addItem(MenuItem("排序与隐私…") { [weak self] in self?.launcher.showSettings(.privacy) })
+        menu.addItem(MenuItem(L.text("pimTapDelegate.rankingPrivacy"), icon: SettingsPage.privacy.symbol) { [weak self] in self?.launcher.showSettings(.privacy) })
         let button = launcher.view.status
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY), in: button)
     }

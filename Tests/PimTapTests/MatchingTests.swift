@@ -26,6 +26,26 @@ import Testing
     }
 }
 
+@Test func mixedSearchPromotesAppNamesButNotMetadata() throws {
+    let fixture = try Fixture()
+    defer { fixture.remove() }
+    func app(_ title: String, keywords: [String] = []) throws -> Item {
+        let folder = try fixture.folder(title + ".app")
+        let disk = try #require(DiskObject.read(folder.url, appID: "test." + title, name: title))
+        return Item(disk, keywords: keywords)
+    }
+    let first = try app("云图"), frequent = try app("云台"), other = try app("工具", keywords: ["yt"])
+    let file = Item(try #require(DiskObject.read(fixture.file("yt.txt"))))
+    let query = Query("yt")
+    let hits = [other, file, first, frequent].compactMap { query.match($0) }
+    let counts = [file.id: 50, other.id: 20, frequent.id: 3]
+    for scope in [Scope.root, .category(.all)] {
+        let ordered = Query("yt", scope: scope).ordered(hits, counts: counts)
+        #expect(ordered.map { $0.id } == [frequent.id, first.id, file.id, other.id])
+    }
+    #expect(Query("yt", mode: .files).ordered(hits).first?.id == file.id)
+}
+
 @Test func preferenceIsIndependentOfDeliveryOrder() throws {
     let app = try #require(AppCatalog.application(at: AppCatalog.finder))
     let fileURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".txt")

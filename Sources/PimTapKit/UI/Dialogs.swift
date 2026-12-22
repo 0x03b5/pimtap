@@ -2,6 +2,7 @@ import AppKit
 import Quartz
 
 private final class DialogButton: Button {
+    override var title: String { didSet { setAccessibilityLabel(title) } }
     override var acceptsFirstResponder: Bool { isEnabled }
     override func becomeFirstResponder() -> Bool { currentlySelected = true; return true }
     override func resignFirstResponder() -> Bool { currentlySelected = false; return true }
@@ -9,12 +10,14 @@ private final class DialogButton: Button {
 
 final class Dialog: KeyPanel, NSWindowDelegate {
     let surface = Canvas()
-    let ok: Button = DialogButton("确定")
-    let cancel: Button = DialogButton("取消")
+    let ok: Button = DialogButton(L.text("dialogs.ok"))
+    let cancel: Button = DialogButton(L.text("dialogs.cancel"))
     var completion: ((Bool) -> Void)?
     var handleKey: ((NSEvent) -> Bool)?
     var validate: (() -> Bool)?
     var defaultOK = false
+    var onResignKey: (() -> Void)?
+    func windowDidResignKey(_ notification: Notification) { onResignKey?() }
 
     init(_ title: String, size: NSSize, confirm: String? = nil) {
         super.init(title: title, size: size)
@@ -25,11 +28,14 @@ final class Dialog: KeyPanel, NSWindowDelegate {
         contentView = surface
         if let confirm {
             ok.title = confirm
+            cancel.plainColor = .labelColor
+            cancel.soft = true
             ok.useTint = true
             ok.soft = true
             surface.install(cancel, ok)
-            cancel.place(size.width - 221, size.height - 51, 82, 32)
-            ok.place(size.width - 129, size.height - 51, 108, 32)
+            let width = min(max(108, ceil(ok.intrinsicContentSize.width) + 22), size.width - 134)
+            cancel.place(size.width - width - 113, size.height - 51, 82, 32)
+            ok.place(size.width - width - 21, size.height - 51, width, 32)
             cancel.handler = { [weak self] in self?.end(false) }
             ok.handler = { [weak self] in self?.end(true) }
         }
@@ -91,6 +97,7 @@ final class Dialog: KeyPanel, NSWindowDelegate {
     }
 }
 
+#if !PIMTAP_PLUGIN
 extension PimTapController {
     func chooseProjectFolder(using picker: NSOpenPanel = NSOpenPanel()) {
         guard hasSession, !suspended, !executing, !field.isComposing, openDialog == nil,
@@ -100,8 +107,8 @@ extension PimTapController {
         picker.allowsMultipleSelection = false
         picker.resolvesAliases = false
         picker.canCreateDirectories = false
-        picker.message = "选择一个本地项目文件夹，用 \(editor.title) 打开。"
-        picker.prompt = "打开项目"
+        picker.message = L.text("dialogs.chooseALocalProjectFolder", editor.title)
+        picker.prompt = L.text("dialogs.openProject")
         suspended = true
         openDialog = picker
         let request = sessionID
@@ -145,7 +152,7 @@ extension PimTapController {
             return item.kind == .bookmark && session.bookmarks.contains { $0.object == item.object }
         }
         present(editor.dialog, responder: editor.input) { [weak self] saved in
-            if saved { self?.view.notice("已更新别名") }
+            if saved { self?.view.notice(L.text("dialogs.aliasUpdated")) }
         }
         editor.input.selectText(nil)
     }
@@ -179,14 +186,14 @@ extension PimTapController {
 
     func inspect(_ file: DiskObject) {
         guard let current = preferences.filePolicy.verifiedFile(file), current.isSafeToOpen, current.kind == .file else {
-            view.notice("此文件暂时无法预览。")
+            view.notice(L.text("dialogs.previewUnavailableForThisFile"))
             return
         }
         let area = panel.screen?.visibleFrame.size ?? Style.fullSize
         let size = NSSize(width: min(area.width - 40, 820), height: min(area.height - 70, 580))
         let dialog = Dialog(file.title, size: size)
         guard let quickLook = QLPreviewView(frame: NSRect(origin: .zero, size: size), style: .normal) else {
-            view.notice("快速查看不可用。")
+            view.notice(L.text("dialogs.quickLookUnavailable"))
             return
         }
         dialog.surface.addSubview(quickLook)
@@ -219,7 +226,7 @@ extension PimTapController {
                       select: @escaping (DiskObject) -> Void) -> Dialog {
         let recent = Set(session.projects.snapshot.items.compactMap(\.object.project)
             .filter { $0.target.id == folder.id }.map(\.editor.app.id))
-        let title = switching ? "用其他编辑器打开" : "用编辑器打开文件夹"
+        let title = switching ? L.text("dialogs.openInAnotherEditor") : L.text("dialogs.openFolderInEditor")
         let height = CGFloat(54 * min(6, editors.count))
         let dialog = Dialog(title, size: NSSize(width: 550, height: 145 + height))
         _ = dialog.note(title, y: 13, height: 28, size: 18, title: true)
@@ -235,14 +242,14 @@ extension PimTapController {
         let rows = Canvas(frame: NSRect(x: 0, y: 0, width: 526, height: CGFloat(54 * editors.count)))
         for (index, editor) in editors.enumerated() {
             let button = GuideButton(editor.title, detail: (editor.url.path as NSString).abbreviatingWithTildeInPath,
-                                     trailing: recent.contains(editor.id) ? "最近用过" : "", image: Icons.shared.image(for: editor))
+                                     trailing: recent.contains(editor.id) ? L.text("dialogs.recentlyUsed") : "", image: Icons.shared.image(for: editor))
             button.handler = { [weak dialog] in select(editor); dialog?.end(true) }
             rows.addSubview(button)
             button.place(0, CGFloat(index * 54), 518, 52)
         }
         scroll.documentView = rows
         dialog.surface.addSubview(scroll)
-        _ = dialog.note("↑ ↓ 选择，回车仅用它打开这一次。", y: height + 97, height: 23)
+        _ = dialog.note(L.text("dialogs.selectReturnOpensOnceWith"), y: height + 97, height: 23)
         dialog.surface.addSubview(dialog.cancel)
         dialog.cancel.place(444, height + 93, 82, 32)
         dialog.cancel.soft = true
@@ -254,11 +261,11 @@ extension PimTapController {
     func openWith(_ item: Item) {
         let project = item.object.project
         guard let url = project?.target.url ?? item.object.local?.url ?? item.object.webAddress?.url else { return }
-        if let disk = item.object.local, !isCurrent(disk) { view.notice("目标已变化，请重新选择。"); return }
+        if let disk = item.object.local, !isCurrent(disk) { view.notice(L.text("dialogs.targetChangedSelectAgain")); return }
         let folder = project?.target ?? (item.kind == .folder ? item.object.local : nil)
         let list = folder.map { alternateEditors(for: $0, excluding: project?.editor.app) }
             ?? (item.object.webAddress == nil ? Self.handlers(url) : WebBrowsers.ordered(WebBrowsers.installed(), preferredID: preferences.webBrowserID))
-        guard !list.isEmpty else { view.notice(folder == nil ? "没有找到合适的应用。" : "没有找到其他兼容的编辑器。"); return }
+        guard !list.isEmpty else { view.notice(folder == nil ? L.text("dialogs.noSuitableAppsFound") : L.text("dialogs.noOtherCompatibleEditorsFound")); return }
         if let folder {
             var chosen: DiskObject?
             let dialog = editorDialog(for: folder, editors: list, switching: project != nil) { chosen = $0 }
@@ -267,7 +274,7 @@ extension PimTapController {
             }
             return
         }
-        let dialog = Dialog("仅这次打开", size: NSSize(width: 480, height: 280), confirm: item.object.webAddress == nil ? "继续" : "打开")
+        let dialog = Dialog(L.text("dialogs.openOnce"), size: NSSize(width: 480, height: 280), confirm: item.object.webAddress == nil ? L.text("dialogs.continue") : L.text("actions.open"))
         _ = dialog.note(item.title, y: 17, height: 25, size: 17, title: true)
         _ = dialog.note(item.object.local?.url.path ?? item.object.webAddress?.original ?? "", y: 48, height: 62)
         let chooser = NSPopUpButton(frame: NSRect(x: 20, y: 115, width: 440, height: 34))
@@ -277,7 +284,7 @@ extension PimTapController {
         }
         chooser.selectItem(at: 0)
         dialog.surface.addSubview(chooser)
-        _ = dialog.note("只对本次操作生效，不改变系统默认应用。", y: 165, height: 44)
+        _ = dialog.note(L.text("dialogs.appliesOnlyThisTimeYour"), y: 165, height: 44)
         dialog.defaultOK = item.object.webAddress == nil
         dialog.handleKey = { [weak dialog] event in
             guard event.keyCode == 125 || event.keyCode == 126 else { return false }
@@ -304,3 +311,4 @@ extension PimTapController {
         }
     }
 }
+#endif

@@ -5,15 +5,16 @@ import ServiceManagement
 @MainActor
 struct LoginItem {
     enum State: Equatable {
-        case off, enabled, requiresApproval, unavailable
+        case off, notFound, enabled, requiresApproval, unavailable
 
         var registered: Bool { self == .enabled || self == .requiresApproval }
         var statusText: String {
             switch self {
-            case .off: "登录后静默驻留菜单栏"
-            case .enabled: "已开启 · 静默驻留菜单栏"
-            case .requiresApproval: "已登记 · 需在系统设置中允许"
-            case .unavailable: "请使用已签名的 PimTap.app"
+            case .off: L.text("loginItem.startQuietlyInTheMenu")
+            case .notFound: L.text("loginItem.noLoginItemForThis")
+            case .enabled: L.text("loginItem.onStartsQuietlyInThe")
+            case .requiresApproval: L.text("loginItem.registeredAllowInSystemSettings")
+            case .unavailable: L.text("loginItem.useASignedCopyOf")
             }
         }
     }
@@ -25,9 +26,10 @@ struct LoginItem {
 
     static func state(for status: SMAppService.Status) -> State {
         switch status {
-        // A freshly signed app can be unknown to Service Management until
-        // the first explicit registration. Keep the switch usable in that case.
-        case .notFound, .notRegistered: .off
+        // A fresh install and an older registration with a different ad-hoc
+        // signature can both yield notFound. Allow an explicit first attempt.
+        case .notFound: .notFound
+        case .notRegistered: .off
         case .enabled: .enabled
         case .requiresApproval: .requiresApproval
         @unknown default: .unavailable

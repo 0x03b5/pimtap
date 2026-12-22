@@ -2,8 +2,8 @@ import AppKit
 
 @MainActor
 final class Settings: NSObject, NSWindowDelegate {
-    static let defaultSize = NSSize(width: 544, height: 626)
-    let panel = KeyPanel(title: "PimTap 设置", size: Settings.defaultSize, floating: true)
+    static let defaultSize = NSSize(width: 738, height: 650)
+    let panel = KeyPanel(title: L.text("settings.pimtapSettings"), size: Settings.defaultSize, floating: true)
     let store: PreferenceStore
     let backup: BackupController
     var includeBackupLocations = true
@@ -11,6 +11,7 @@ final class Settings: NSObject, NSWindowDelegate {
     let backupStatus = Style.label(size: 13, color: .secondaryLabelColor)
     let keys: HotKeys
     let loginItem: LoginItem
+    let updates = AppUpdates()
     let loginSwitch = PreferenceSwitch()
     private let loginStatus = Style.label(size: 11.5, color: .secondaryLabelColor)
     private var loginSettings: Button?
@@ -18,14 +19,30 @@ final class Settings: NSObject, NSWindowDelegate {
     let surface = Canvas()
     let scroll = NSScrollView()
     let form = SettingsForm()
-    let tabs = SettingsChoices(SettingsPage.allCases.map(\.rawValue), layout: .tabs, name: "设置页签")
+    let tabs = SettingsChoices(SettingsPage.tabs.map(\.tabTitle), layout: .tabs, name: L.text("settings.settingsNavigation"))
+    private let heading = Style.label(size: 19, weight: .semibold)
+    private let back = SettingsAction(icon: "chevron.backward", hint: L.text("settings.backToFeatures"), size: 14)
+    private let closeButton = SettingsAction(icon: "xmark", hint: L.text("settings.closeSettings"), size: 13)
+    private let topRule = Line()
+    private let bottomRule = Line()
     let note = Style.paragraph(size: 11.5, color: Style.muted)
-    let done = SettingsAction("完成")
+    let done = SettingsAction(L.text("settings.done"))
     var onClose: ((Bool) -> Void)?
     var onRefresh: (() -> Void)?
     var didChangeSource: (() -> Void)?
+    var didChangeFeature: ((Builtin) -> Void)?
+    var openClips: ((Builtin) -> Void)?
+    var showInstalledPlugins = false
+    var pluginStatus: String?
+    var marketTask: Task<Void, Never>?
+    var marketQuery = ""
     var didChangeShortcuts: (() -> Void)?
     var browserSummary: ((Browser) -> String)?
+    var bookmarkSummary: ((Browser) -> String)?
+    let browserDirectory = BrowserDirectory()
+    var installedBrowsers: @MainActor () -> [DiskObject] = WebBrowsers.installed
+    var selectedBrowser: Browser?
+    var showBrowserHelp = false
     var needsBookmarkAccess: (Browser) -> Bool = { _ in false }
     var checkTabAccess: ((Browser) -> Void)?
     var openDiskAccess: () -> Bool = {
@@ -34,6 +51,7 @@ final class Settings: NSObject, NSWindowDelegate {
     }
     private var refreshAfterDiskAccess = false
     var helpDialog: Dialog?
+    weak var appEditor: AppBindingEditor?
     var onClearLearning: (() -> Void)?
     var onUndo: (() -> Void)?
     var learningCount: (() -> Int)?
@@ -50,7 +68,8 @@ final class Settings: NSObject, NSWindowDelegate {
     var recorder: Button?
     var saveButton: Button?
     var defaults: Preferences { store.value }
-    var target: HotTarget { object.map { .item($0.id) } ?? .launcher }
+    var editingClips = false
+    var target: HotTarget { editingClips ? .clipboard : object.map { .item($0.id) } ?? .launcher }
     var effective: Shortcut? { keys.active(target) }
     var isOpen: Bool { panel.isVisible }
     // AppKit attaches the system sheet asynchronously. Its parent must not
@@ -67,41 +86,40 @@ final class Settings: NSObject, NSWindowDelegate {
         backup = BackupController(store: store)
         self.keys = keys
         super.init()
+        store.plugins.onImport = { [weak self] message in
+            guard let self else { return }
+            pluginStatus = message
+            if isOpen && page == .plugins && presentedDialog == nil { refreshPluginList() }
+        }
         backup.applicationIndex = { [weak self] in self?.applicationIndex() }
         backup.onStatus = { [weak self] in self?.updateBackupStatus() }
         panel.delegate = self
         loginSwitch.target = self
         loginSwitch.action = #selector(changeLoginItem)
-        loginSwitch.setAccessibilityLabel("登录时自动启动 PimTap")
+        loginSwitch.setAccessibilityLabel(L.text("settings.startPimtapAtLogin"))
         panel.isMovableByWindowBackground = true
         panel.setAccessibilityLabel(panel.title)
         surface.fill = .textBackgroundColor
-        surface.radius = 19
+        surface.radius = Style.panelRadius
         panel.contentView = surface
-        let heading = Style.label("PimTap 设置", size: 17, weight: .semibold)
-        let closeButton = SettingsAction(icon: "xmark", hint: "关闭设置", size: 13) { [weak self] in self?.close() }
-        let bottomRule = Line()
-        surface.install(heading, closeButton, tabs, scroll, bottomRule, note, done)
-        heading.place(24, 15, 360, 26)
-        closeButton.place(494, 12, 30, 30)
+        closeButton.handler = { [weak self] in self?.close() }
+        back.handler = { [weak self] in
+            guard let self else { return }
+            if page == .browsers { returnToBrowsers() } else { show(.features) }
+        }
+        back.soft = true
+        surface.install(tabs, back, heading, closeButton, topRule, scroll, bottomRule, note, done)
         tabs.change = { [weak self] index in
             guard let self, presentedDialog == nil else { return false }
             tabs.selectedSegment = index
             switchTab()
             return true
         }
-        tabs.place(24, 51, form.width, 35)
-        scroll.place(24, 88, form.width + 16, 484)
-        scroll.autoresizingMask = [.height]
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.scrollerStyle = .overlay
         scroll.documentView = form
-        bottomRule.place(24, 572, form.width, 1)
-        note.place(24, 591, 392, 20)
-        done.place(426, 583, 94, 33)
-        for item in [bottomRule, note, done] { item.autoresizingMask = [.minYMargin] }
         done.primary = true
         done.handler = { [weak self] in self?.close() }
         panel.intercept = { [weak self] in self?.key($0) ?? false }
@@ -110,18 +128,26 @@ final class Settings: NSObject, NSWindowDelegate {
     func windowDidResignKey(_ notification: Notification) {
         guard page == .keys, recording || hasCandidate else { return }
         resetCandidate()
-        message("失焦后已停止录制。请重新选择快捷键。")
+        message(L.text("settings.recordingStoppedWhenFocusChanged"))
     }
 
-    func show(_ page: SettingsPage, object: Item? = nil, firstRun: Bool = false) {
+    func show(_ page: SettingsPage, object: Item? = nil, firstRun: Bool = false, clips: Bool = false, browser: Browser? = nil) {
         guard presentedDialog == nil else { focus(); return }
+        selectedBrowser = browser
+        browserDirectory.search.stringValue = ""
+        browserDirectory.savedOffset = .zero
+        showBrowserHelp = false
+        editingClips = clips && defaults.hasClips
         self.page = page
         self.object = object
         self.firstRun = firstRun
         resetCandidate()
         if !panel.isVisible {
             var size = Self.defaultSize
-            if let screen = NSScreen.main { size.height = min(size.height, screen.visibleFrame.height - 24) }
+            if let screen = NSScreen.main {
+                size.height = min(size.height, screen.visibleFrame.height - 24)
+                if screen.visibleFrame.width < size.width + 24 || size.height < 472 { size.width = form.width + 48 }
+            }
             panel.setContentSize(size)
             panel.center()
         }
@@ -131,23 +157,63 @@ final class Settings: NSObject, NSWindowDelegate {
         if firstRun { select(.suggested) }
     }
 
+    private func layoutPage() {
+        let bounds = surface.bounds
+        let sidebar = bounds.width >= Self.defaultSize.width && bounds.height >= 472
+        let x = bounds.width - form.width - 24
+        let top: CGFloat = sidebar ? 60 : 94
+        tabs.sidebar = sidebar
+        if sidebar { tabs.place(10, 10, x - 32, bounds.height - 20) }
+        else { tabs.place(24, 49, form.width, 36) }
+        let detail = page == .browsers ? selectedBrowser : nil
+        back.isHidden = page != .terminal && detail == nil
+        back.toolTip = detail == nil ? L.text("settings.backToFeatures") : L.text("browserDirectory.back")
+        back.setAccessibilityLabel(back.toolTip)
+        back.place(x, 13, 32, 32)
+        heading.stringValue = detail?.rawValue ?? (sidebar ? page.heading : L.text("settings.pimtapSettingsLabel", page.heading))
+        heading.place(x + (back.isHidden ? 0 : 42), 15, 400, 28)
+        closeButton.place(bounds.width - 51, 13, 32, 32)
+        topRule.isHidden = !sidebar
+        topRule.place(x, top - 1, form.width, 1)
+        let bottom = bounds.height - 58
+        scroll.place(x, top, form.width + 16, max(1, bottom - top))
+        bottomRule.place(x, bottom, form.width, 1)
+        done.place(bounds.width - 118, bottom + 12, 94, 34)
+    }
+
     func render(keepScroll: Bool = false) {
+        let browserApps = page == .browsers ? installedBrowsers() : []
+        if let selectedBrowser, !browserApps.contains(where: { $0.bundleID == selectedBrowser.bundleID }) {
+            self.selectedBrowser = nil
+            showBrowserHelp = false
+        }
+        if keepScroll, page == .browsers, selectedBrowser == nil, browserDirectory.search.currentEditor() != nil {
+            updateBrowserDirectory(browserApps)
+            return
+        }
         let offset = keepScroll ? scroll.contentView.bounds.origin : .zero
-        done.title = firstRun ? "稍后设置" : "完成"
-        done.currentlySelected = !firstRun
-        done.soft = firstRun
+        let switchID = keepScroll ? (panel.firstResponder as? PreferenceSwitch)?.identifier : nil
+        let browserFocus = keepScroll && page == .browsers ? focusedBrowserControl : nil
+        layoutPage()
+        done.title = firstRun ? L.text("settings.setUpLater") : L.text("settings.done")
+        done.currentlySelected = !firstRun && page != .files && page != .keys
+        done.soft = !done.currentlySelected
+        done.plainColor = .labelColor
         done.setAccessibilityLabel(done.title)
-        tabs.selectedSegment = SettingsPage.allCases.firstIndex(of: page) ?? 0
+        tabs.selectedSegment = SettingsPage.tabs.firstIndex(of: page.tab) ?? 0
         form.reset()
         recorder = nil
         saveButton = nil
-        let status = defaults.cloudBackup == nil ? "仅保存在这台 Mac。按 Esc 返回。" : "已开启 iCloud 云盘备份。按 Esc 返回。"
-        message(store.readOnly ? "设置文件无法读取，已保护原文件。" : status, error: store.readOnly)
+        let status = defaults.cloudBackup == nil ? L.text("settings.savedOnThisMacOnly") : L.text("settings.icloudDriveBackupEnabledEsc")
+        message(store.readOnly ? L.text("settings.settingsUnreadableOriginalFileProtected") : status, error: store.readOnly)
         switch page {
         case .general: general()
         case .keys: keyboard()
         case .files: files()
-        case .browsers: browsers()
+        case .browsers: browsers(browserApps)
+        case .features: features()
+        case .plugins: plugins()
+        case .terminal: terminal()
         case .privacy: privacy()
         case .backup: backupControls()
         }
@@ -155,15 +221,23 @@ final class Settings: NSObject, NSWindowDelegate {
         scroll.contentView.scroll(to: offset)
         scroll.reflectScrolledClipView(scroll.contentView)
         panel.recalculateKeyViewLoop()
+        if let switchID, presentedDialog == nil,
+           let target = form.subviews.first(where: { $0 is PreferenceSwitch && $0.identifier == switchID && $0.acceptsFirstResponder }) {
+            panel.makeFirstResponder(target)
+        }
+        if let browserFocus { restoreBrowserFocus(browserFocus) }
     }
 
     @objc func switchTab() {
         guard presentedDialog == nil else {
-            tabs.selectedSegment = SettingsPage.allCases.firstIndex(of: page) ?? 0
+            tabs.selectedSegment = SettingsPage.tabs.firstIndex(of: page.tab) ?? 0
             focus()
             return
         }
-        guard let next = SettingsPage.allCases[safe: tabs.selectedSegment] else { return }
+        guard let next = SettingsPage.tabs[safe: tabs.selectedSegment] else { return }
+        editingClips = false
+        selectedBrowser = nil
+        browserDirectory.search.stringValue = ""
         page = next
         object = nil
         resetCandidate()
@@ -174,7 +248,7 @@ final class Settings: NSObject, NSWindowDelegate {
         note.stringValue = text
         let contentHeight = note.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: 392, height: 1000)).height ?? 16
         let height = min(44, ceil(contentHeight) + 2)
-        note.place(24, surface.bounds.height - 26 - height / 2, 392, height)
+        note.place(scroll.frame.minX, done.frame.midY - height / 2, 392, height)
         note.toolTip = text
         note.textColor = error ? .systemRed : Style.muted
     }
@@ -185,6 +259,7 @@ final class Settings: NSObject, NSWindowDelegate {
     }
 
     func close(trial: Bool = false) {
+        cancelMarketTask()
         let picker = preferencePicker
         preferencePicker = nil
         picker?.cancel(nil)
@@ -200,13 +275,25 @@ final class Settings: NSObject, NSWindowDelegate {
         return false
     }
 
+    func handleRegisteredShortcut(_ key: Shortcut?) {
+        if let key, let editor = appEditor, editor.recording, editor.dialog.isKeyWindow,
+           editor.dialog.firstResponder === editor.recorder {
+            editor.select(key)
+        } else if let key, recording { select(key) }
+        else { focus() }
+    }
+
     func key(_ event: NSEvent) -> Bool {
         guard presentedDialog == nil else { return false }
         if (panel.firstResponder as? NSTextView)?.hasMarkedText() == true { return false }
         let code = event.keyCode
         let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if page == .browsers, selectedBrowser == nil, browserDirectory.handle(code, flags: flags) { return true }
         if code == 53 && flags.isEmpty {
-            if recording { resetCandidate(); message("已取消录制。") } else { close() }
+            if recording { resetCandidate(); message(L.text("settings.recordingCanceled")) }
+            else if page == .browsers && selectedBrowser != nil { returnToBrowsers() }
+            else if page == .terminal { show(.features) }
+            else { close() }
             return true
         }
         if !recording && flags == .command && code == 13 { close(); return true }
@@ -216,10 +303,21 @@ final class Settings: NSObject, NSWindowDelegate {
         }
         if flags == .command && (panel.firstResponder as? NSTextView) != nil { return false }
         if flags.isEmpty && [36, 76].contains(code) {
+            if let control = panel.firstResponder as? PreferenceSwitch {
+                if !event.isARepeat { control.performClick(nil) }
+                return true
+            }
             if let button = panel.firstResponder as? NSButton { button.performClick(nil); return true }
             if page == .keys && hasCandidate { saveKey(); return true }
         }
+        if flags.isEmpty && tabs.sidebar && [125, 126].contains(code),
+           (panel.firstResponder as? NSView)?.superview === tabs {
+            tabs.move(code == 126 ? -1 : 1)
+            return true
+        }
         if flags.isEmpty && [123, 124].contains(code) && !(panel.firstResponder is NSTextView) {
+            if panel.firstResponder is NSSwitch { return true }
+            if panel.firstResponder is NSSlider { return false }
             let group = (panel.firstResponder as? NSView)?.superview as? SettingsChoices
             (group ?? tabs).move(code == 123 ? -1 : 1)
             return true
@@ -235,7 +333,7 @@ final class Settings: NSObject, NSWindowDelegate {
         guard page == .general else { return }
         let state = loginItem.status()
         if let lastLoginState, lastLoginState != state {
-            message(state == .off ? "已关闭登录时启动。" : state.statusText)
+            message(state == .off ? L.text("settings.startAtLoginDisabled") : state.statusText)
         }
         syncLoginItem(state)
     }
@@ -254,30 +352,39 @@ final class Settings: NSObject, NSWindowDelegate {
         let requested = loginSwitch.state == .on
         let result = loginItem.setRegistered(requested)
         syncLoginItem(result)
-        if result.registered != requested || result == .unavailable {
-            message(requested ? "系统未登记。可在“系统登录项…”中添加 PimTap.app。" : "未能移除。请在“系统登录项…”中检查 PimTap。", error: true)
+        if result.registered != requested || result == .unavailable || result == .notFound {
+            store.diagnostics.record(.loginItemFailed)
+            let help: String
+            if requested && result == .notFound {
+                help = L.text("settings.thisCopyIsnTRegistered")
+            } else {
+                help = requested ? L.text("settings.notRegisteredAddPimtapApp") : L.text("settings.removalFailedCheckPimtapUnder")
+            }
+            loginSwitch.setAccessibilityHelp(help)
+            message(help, error: true)
         } else if result == .requiresApproval {
-            message("请在系统设置的“登录项与扩展”中允许 PimTap。")
+            message(L.text("settings.allowPimtapInSystemSettings"))
         } else {
-            message(requested ? "已开启登录时启动，启动后只显示菜单栏图标。" : "已关闭登录时启动，当前应用仍在运行。")
+            message(requested ? L.text("settings.startsAtLoginWithOnly") : L.text("settings.startAtLoginOffPimtap"))
         }
     }
 
     func general() {
-        form.title("唤起时", small: true)
-        let size = SettingsChoices(["简约", "完整"], layout: .previews, name: "唤起时")
+        form.title(L.text("settings.onLaunch"), small: true)
+        let size = SettingsChoices([L.text("settings.compact"), L.text("settings.expanded")], layout: .previews, name: L.text("settings.onLaunch"))
         size.selectedSegment = defaults.expanded ? 1 : 0
         size.change = { [weak self] index in self?.store.update { $0.expanded = index == 1 } ?? false }
         form.add(size, height: 60, advance: 74)
+        GlassSlider(store: store, previews: size).add(to: form)
 
-        form.title("默认搜索模式", small: true)
-        let modes = SettingsChoices(Mode.allCases.map(\.rawValue), layout: .modes, name: "默认搜索模式")
+        form.title(L.text("preferenceImport.defaultSearchMode"), small: true)
+        let modes = SettingsChoices(Mode.allCases.map(\.displayName), layout: .modes, name: L.text("preferenceImport.defaultSearchMode"))
         let hint = Style.label(size: 11.5, color: Style.muted)
         func explanation(_ mode: Mode) -> String {
             switch mode {
-            case .mixed: "同时搜索网页、应用和文档。精确别名优先，其余按打开次数排序。"
-            case .apps: "匹配程度相同时，优先显示应用。空框按空格可临时换模式。"
-            case .files: "匹配程度相同时，优先显示目录和文件。空框按空格可临时换模式。"
+            case .mixed: L.text("settings.appsMatchingNamesOrPinyin")
+            case .apps: L.text("settings.appsWinTiesPressSpace")
+            case .files: L.text("settings.foldersAndFilesWinTies")
             }
         }
         modes.selectedSegment = Mode.allCases.firstIndex(of: defaults.mode) ?? 0
@@ -290,93 +397,95 @@ final class Settings: NSObject, NSWindowDelegate {
         }
         form.add(modes, height: 33, advance: 38)
         form.add(hint, height: 18, advance: 25)
-        loginSettings = form.button("系统登录项…", icon: "arrow.up.forward.square", x: 320, width: 118, advance: 0) { [weak self] in
+        loginSettings = form.button(L.text("settings.loginItems"), icon: "arrow.up.forward.square", x: 320, width: 118, advance: 0) { [weak self] in
             self?.loginItem.showSystemSettings()
         }
-        form.switchRow("登录时自动启动", detail: loginStatus, control: loginSwitch, link: loginSettings)
+        form.switchRow(L.text("settings.startAtLogin"), detail: loginStatus, control: loginSwitch, link: loginSettings)
         syncLoginItem(loginItem.status())
-        form.toggle("跟随鼠标所在屏幕", detail: "连接多台显示器时，在鼠标所在屏幕唤起。", value: defaults.mouseScreen) { [weak self] value in
+        form.toggle(L.text("settings.followThePointer"), detail: L.text("settings.onMultipleDisplaysOpenOn"), value: defaults.mouseScreen) { [weak self] value in
             self?.store.update { $0.mouseScreen = value } ?? false
         }
-        form.toggle("Tab 用于键盘导航", detail: "开启后用 ⌃Tab 进入范围，Esc 返回。", value: defaults.keyboardNavigation) { [weak self] value in
+        form.toggle(L.text("preferenceImport.useTabForKeyboardNavigation"), detail: L.text("settings.useTabToEnterA"), value: defaults.keyboardNavigation) { [weak self] value in
             self?.store.update { $0.keyboardNavigation = value } ?? false
         }
-        form.toggle("主框直接计算", detail: "关闭时输入 calc 或“计算”，再进入计算范围。", value: defaults.directCalculation == true) { [weak self] value in
-            self?.store.update { $0.directCalculation = value } ?? false
-        }
-        form.toggle("最近打开", detail: "最多显示 5 个本地项目，关闭即清空。", value: defaults.recentEnabled) { [weak self] value in
+        form.toggle(L.text("pimTapController.recentlyOpened"), detail: L.text("settings.showsUpTo5Local"), value: defaults.recentEnabled) { [weak self] value in
             self?.store.update { $0.recentEnabled = value } ?? false
         }
         form.add(Line(), height: 1, advance: 5)
-        form.button("设置唤起键", icon: "keyboard", width: 104, advance: 0) { [weak self] in self?.show(.keys) }
-        form.button("添加搜索目录", icon: "folder.badge.plus", x: 116, width: 114, advance: 0) { [weak self] in self?.show(.files) }
-        form.button("排序与学习", icon: "slider.horizontal.3", x: 242, width: 106) { [weak self] in self?.show(.privacy) }
+        form.button(L.text("settings.setLauncherKey"), icon: "keyboard", width: 149, advance: 0) { [weak self] in self?.show(.keys) }
+        form.button(L.text("settings.addFolder"), icon: "folder.badge.plus", x: 160, width: 130, advance: 0) { [weak self] in self?.show(.files) }
+        form.button(L.text("settings.rankingLearning"), icon: "slider.horizontal.3", x: 300, width: 190) { [weak self] in self?.show(.privacy) }
     }
 
     func keyboard() {
-        form.title(object != nil ? "对象快捷键" : firstRun ? "选择你的唤起键" : "全局快捷键")
+        form.title(editingClips ? defaults.clipTitle : object != nil ? L.text("settings.itemShortcut") : firstRun ? L.text("settings.chooseALauncherShortcut") : L.text("appBindingEditor.globalShortcut"))
         if let object {
             form.paragraph(object.title + "\n" + (object.object.local?.url.path ?? object.object.webAddress?.original ?? ""))
         } else {
-            form.paragraph("选一个常用组合，或录制自己的快捷键。保存时会检查冲突，原有快捷键不受影响。")
+            form.paragraph(L.text("settings.pickAPresetOrRecord"))
         }
-        let current = effective?.display ?? (object == nil ? "仅用菜单栏" : "未绑定")
-        form.label("当前生效  " + current, width: 292)
-        recorder = form.button("录制快捷键", icon: "keyboard", x: 301, width: 195, advance: 44) { [weak self] in
+        let current = effective?.display ?? (object == nil ? L.text("pimTapDelegate.menuBarOnly") : L.text("featureSettings.unassigned"))
+        form.label(L.text("settings.active", current), width: 292)
+        recorder = form.button(L.text("appBindingEditor.recordShortcut"), icon: "keyboard", x: 301, width: 195, advance: 44) { [weak self] in
             guard let self else { return }
             recording = true
             hasCandidate = false
             candidate = nil
             updateRecorder()
             panel.makeFirstResponder(nil)
-            message("按下包含 ⌃、⌥ 或 ⌘ 的组合键，Esc 取消。")
+            message(L.text("settings.pressAShortcutWithOr"))
         }
-        let choices = object == nil ? [Shortcut.suggested, .alternate, .space] : []
+        let choices = editingClips ? [Shortcut.clipboard] : object == nil ? [Shortcut.suggested, .alternate, .space, .commandGrave] : []
+        let step = 378 / CGFloat(max(3, choices.count))
         for (i, choice) in choices.enumerated() {
-            form.button(choice.display, x: CGFloat(i) * 126, width: 118, advance: 0) { [weak self] in self?.select(choice) }
+            let label = choice == .commandGrave ? choice.display + L.text("settings.backtick") : choice.display
+            form.button(label, x: CGFloat(i) * step, width: step - 8, advance: 0) { [weak self] in self?.select(choice) }
         }
-        form.button(object == nil ? "仅用菜单栏" : "移除快捷键", x: object == nil ? 378 : 0, width: 118, advance: 49) { [weak self] in self?.select(nil) }
-        form.button("重新录制", icon: "pencil", advance: 0) { [weak self] in self?.recorder?.performClick(nil) }
-        saveButton = form.button(firstRun ? "保存并试用" : "保存快捷键", icon: "checkmark.circle", x: 350, width: 146,
+        form.button(object == nil ? L.text("pimTapDelegate.menuBarOnly") : L.text("settings.clearShortcut"), x: object == nil ? 378 : 0, width: 118, advance: 49) { [weak self] in self?.select(nil) }
+        form.button(L.text("settings.recordAgain"), icon: "pencil", advance: 0) { [weak self] in self?.recorder?.performClick(nil) }
+        saveButton = form.button(firstRun ? L.text("settings.saveTry") : L.text("settings.saveShortcut"), icon: "checkmark.circle", x: 350, width: 146,
                                  emphasis: true) { [weak self] in self?.saveKey() }
         updateRecorder()
         form.rule()
-        if object != nil {
-            form.button("返回全部快捷键", icon: "chevron.left", width: 156) { [weak self] in self?.show(.keys) }
+        if object != nil || editingClips {
+            form.button(L.text("settings.allShortcuts"), icon: "chevron.left", width: 156) { [weak self] in self?.show(.keys) }
         } else {
-            form.title("别名与对象快捷键", small: true)
-            if defaults.bindings.isEmpty {
-                form.paragraph("选中搜索结果，用底部动作设置别名，或点预览标题旁的键盘图标，绑定独立快捷键。")
+            if defaults.hasClips { clipShortcut() }
+            applicationBindings()
+            let others = defaults.bindings.filter { $0.target.disk?.kind != .app }
+            if !others.isEmpty {
+                form.rule()
+                form.title(L.text("settings.filesFoldersBookmarks"), small: true)
             }
-            for binding in defaults.bindings {
+            for binding in others {
                 let item = resolve?(binding.target)
-                let status = keys.active(.item(binding.target.id)) == nil && binding.shortcut != nil ? " · 未生效" : ""
+                let status = keys.active(.item(binding.target.id)) == nil && binding.shortcut != nil ? L.text("appBindings.inactive") : ""
                 let summary = [binding.alias, binding.shortcut?.display].compactMap { $0 }.joined(separator: "  ·  ") + status
                 let name = item?.title ?? binding.target.title
                 form.label(name, width: 132)
-                let alias = form.button(binding.alias ?? "设别名", icon: "tag", x: 136, width: 116, advance: 0) { [weak self] in
+                let alias = form.button(binding.alias ?? L.text("appBindings.setAlias"), icon: "tag", x: 136, width: 116, advance: 0) { [weak self] in
                     if let item { self?.editBindingAlias(item) }
                 }
-                alias.toolTip = "修改别名 · " + name + " · " + (binding.alias ?? "未设置")
+                alias.toolTip = L.text("settings.editAlias", name, binding.alias ?? L.text("preferenceTransfer.unset"))
                 alias.setAccessibilityLabel(alias.toolTip)
                 alias.isEnabled = item != nil && !store.readOnly
-                let key = form.button((binding.shortcut?.display ?? "改键") + status, icon: "keyboard", x: 257, width: 158, advance: 0) { [weak self] in
+                let key = form.button((binding.shortcut?.display ?? L.text("settings.change")) + status, icon: "keyboard", x: 257, width: 158, advance: 0) { [weak self] in
                     if let item { self?.show(.keys, object: item) }
                 }
                 key.isEnabled = item != nil && !store.readOnly
-                key.toolTip = "更改快捷键 · " + name + " · " + summary
+                key.toolTip = L.text("settings.changeShortcut", name, summary)
                 key.setAccessibilityLabel(key.toolTip)
-                let remove = form.button("移除…", x: 420, width: 76) { [weak self] in self?.confirmRemoval(binding) }
+                let remove = form.button(L.text("appBindings.remove"), x: 420, width: 76, destructive: true) { [weak self] in self?.confirmRemoval(binding) }
                 remove.isEnabled = !store.readOnly
-                remove.setAccessibilityLabel("移除绑定 · " + name)
+                remove.setAccessibilityLabel(L.text("appBindings.removeBinding", name))
             }
             form.rule()
-            form.title("常用操作", small: true)
-            let shortcuts = [("↑ ↓", "选择对象"), ("← →", "切换动作"), ("↩", "执行动作"), ("⌘ 数字", "打开可见项"),
-                             ("⌥ 数字", "选择动作"), (defaults.keyboardNavigation ? "⌃Tab" : "Tab", "进入范围"),
-                             (defaults.keyboardNavigation ? "Esc" : "⇧Tab", "返回上层"), ("⌃↩", "切换搜索深度"),
-                             ("⌘D", "固定项目"), ("⌘/", "快速上手"), ("⌘C", "复制路径或网址"), ("⌘↩", "访达定位"),
-                             ("⌘O", "打开方式或另选文件夹"), ("⇧⌘O", "更换项目编辑器"), ("⌘R", "刷新"), ("⌘,", "设置")]
+            form.title(L.text("settings.commonActions"), small: true)
+            let shortcuts = [("↑ ↓", L.text("settings.selectItem")), ("← →", L.text("settings.switchAction")), ("↩", L.text("settings.runAction")), (L.text("settings.number"), L.text("settings.openVisibleItem")),
+                             (L.text("settings.numberLabel"), L.text("settings.selectAction")), (defaults.keyboardNavigation ? "⌃Tab" : "Tab", L.text("actions.enterScope")),
+                             (defaults.keyboardNavigation ? "Esc" : "⇧Tab", L.text("settings.goBack")), ("⌃↩", L.text("settings.searchDepth")),
+                             ("⌘D", L.text("settings.pinItem")), ("⌘/", L.text("settings.quickStart")), ("⌘C", L.text("settings.copyPathOrUrl")), ("⌘↩", L.text("settings.showInFinder")),
+                             ("⌘O", L.text("settings.openWithOrPickFolder")), ("⇧⌘O", L.text("settings.changeEditor")), ("⌘R", L.text("browserSettings.refresh")), ("⌘,", L.text("quickGuide.settings"))]
             for (index, pair) in shortcuts.enumerated() {
                 let x = CGFloat(index % 2) * 249
                 form.label(pair.0, x: x, width: 69)
@@ -389,7 +498,7 @@ final class Settings: NSObject, NSWindowDelegate {
 
 extension Settings {
     func updateRecorder() {
-        recorder?.title = recording ? "请按下组合键…" : hasCandidate ? (candidate?.display ?? (object == nil ? "仅用菜单栏" : "移除快捷键")) : "录制快捷键"
+        recorder?.title = recording ? L.text("appBindingEditor.pressShortcut") : hasCandidate ? (candidate?.display ?? (object == nil ? L.text("pimTapDelegate.menuBarOnly") : L.text("settings.clearShortcut"))) : L.text("appBindingEditor.recordShortcut")
         recorder?.setAccessibilityLabel(recorder?.title)
         recorder?.soft = true
         recorder?.currentlySelected = hasCandidate || recording
@@ -413,20 +522,20 @@ extension Settings {
         hasCandidate = true
         updateRecorder()
         panel.makeFirstResponder(nil)
-        message("保存时检查系统占用。冲突时保留原键。")
+        message(L.text("settings.savingChecksAvailabilityConflictsKeep"))
     }
 
     func saveKey() {
-        guard hasCandidate, !recording else { return }
+        guard hasCandidate, !recording, !editingClips || defaults.hasClips else { return }
         if let object, candidate != nil {
             guard let current = resolve?(SavedTarget(object)), current.object == object.object,
                   current.object.local?.refreshed() != nil || current.kind == .bookmark else {
-                message("目标已变化或未获授权，请重新选择。", error: true)
+                message(L.text("settings.targetChangedOrAccessDenied"), error: true)
                 return
             }
             if case .bookmark(let mark) = current.object,
                defaults.bookmarks[mark.browser] != .direct || mark.address.needsConfirmation {
-                message("仅能绑定可直搜的 HTTPS 书签。", error: true)
+                message(L.text("settings.onlyHttpsBookmarksEnabledFor"), error: true)
                 return
             }
         }
@@ -434,6 +543,7 @@ extension Settings {
         let error = keys.replace(target, with: candidate) {
             store.update { prefs in
                 if let object { prefs.editBinding(for: object) { $0.shortcut = candidate } }
+                else if editingClips { prefs.clips.shortcut = candidate }
                 else { prefs.configured = true; prefs.shortcut = candidate }
             }
         }
@@ -442,55 +552,54 @@ extension Settings {
         if firstRun { close(trial: true); return }
         resetCandidate()
         render()
-        message("已保存，当前设置已生效。")
+        message(L.text("settings.savedAndApplied"))
     }
 
     func files() {
-        form.title("文件与目录")
-        form.paragraph("用 Spotlight 搜名称。英文单引号查正文，逗号只看目录。")
-        form.toggle("搜索个人目录", detail: "只搜索无需额外授权的位置。", value: defaults.searchHome) { [weak self] value in
+        form.paragraph(L.text("settings.spotlightSearchesNamesStartWith"))
+        form.toggle(L.text("settings.searchHomeFolder"), detail: L.text("settings.onlyLocationsRequiringNoExtra"), value: defaults.searchHome) { [weak self] value in
             guard let self, store.update({ $0.searchHome = value }) else { return false }
             didChangeSource?()
             return true
         }
-        form.toggle("显示缩略图", detail: "仅加载已下载到本机的图片和 PDF。", value: defaults.showThumbnails) { [weak self] value in
+        form.toggle(L.text("preferenceImport.showThumbnails"), detail: L.text("settings.onlyDownloadedImagesAndPdfs"), value: defaults.showThumbnails) { [weak self] value in
             self?.store.update { $0.showThumbnails = value } ?? false
         }
         form.y += 6
-        form.paragraph("默认跳过桌面、文稿、下载、图片、音乐、影片及资源库，可单独添加。")
-        folderList("搜索目录", path: \.fileRoots)
-        folderList("排除目录", path: \.excludedPaths)
+        form.paragraph(L.text("settings.desktopDocumentsDownloadsPicturesMusic"))
+        folderList(L.text("backupLocations.searchFolder"), path: \.fileRoots)
+        folderList(L.text("backupExclusions.excludedFolder"), path: \.excludedPaths)
         form.rule()
-        form.title("排除规则", small: true)
+        form.title(L.text("settings.exclusions"), small: true)
         func field(_ title: String, _ value: String) -> NSTextField {
             form.label(title, width: 115)
             let input = NSTextField(string: value)
-            input.placeholderString = "用逗号分隔"
+            input.placeholderString = L.text("settings.separateWithCommas")
             input.setAccessibilityLabel(title)
             input.bezelStyle = .roundedBezel
             form.add(input, x: 116, width: 378, height: 27, advance: 34)
             return input
         }
-        let suffixes = field("文件后缀", defaults.excludedSuffixes)
-        let folders = field("目录名称", defaults.excludedFolders)
-        form.button("保存排除规则", x: 360, emphasis: true) { [weak self] in
+        let suffixes = field(L.text("settings.extensions"), defaults.excludedSuffixes)
+        let folders = field(L.text("settings.folderNames"), defaults.excludedFolders)
+        form.button(L.text("settings.saveExclusions"), x: 360, emphasis: true) { [weak self] in
             guard let self else { return }
             if store.update({ $0.excludedFolders = folders.stringValue; $0.excludedSuffixes = suffixes.stringValue }) {
                 didChangeSource?()
-                message("已更新排除规则。")
+                message(L.text("settings.exclusionsUpdated"))
             }
         }
         form.rule()
-        form.button("重新扫描应用", icon: "arrow.clockwise", x: 245, width: 144, advance: 0) { [weak self] in
+        form.button(L.text("settings.rescanApps"), icon: "arrow.clockwise", x: 245, width: 144, advance: 0) { [weak self] in
             self?.onRefresh?()
-            self?.message("已请求重新扫描。")
+            self?.message(L.text("settings.rescanRequested"))
         }
-        folderList("其他应用目录", path: \.appRoots)
+        folderList(L.text("settings.additionalAppFolders"), path: \.appRoots)
     }
 
     func folderList(_ title: String, path: WritableKeyPath<Preferences, [URL]>) {
         form.label(title, width: 170)
-        let add = form.button("添加…", icon: "plus", x: 400, width: 96) { [weak self] in
+        let add = form.button(L.text("settings.add"), icon: "plus", x: 400, width: 96) { [weak self] in
             guard let self else { return }
             chooseLocation { [weak self] url in
                 guard let self, let disk = DiskObject.read(url) else { return }
@@ -500,10 +609,10 @@ extension Settings {
                 render(keepScroll: true)
             }
         }
-        add.setAccessibilityLabel("添加" + title)
+        add.setAccessibilityLabel(L.text("settings.addLabel", title))
         for url in defaults[keyPath: path] {
             form.label(url.path, x: 12, width: 380, detail: true)
-            form.button("移除", x: 400, width: 96) { [weak self] in
+            form.button(L.text("browserSettings.remove"), x: 400, width: 96) { [weak self] in
                 guard let self else { return }
                 if store.update({ $0[keyPath: path].removeAll { $0 == url } }) {
                     didChangeSource?()
@@ -522,18 +631,18 @@ extension Settings {
         picker.canCreateDirectories = false
         picker.allowsMultipleSelection = false
         picker.resolvesAliases = false
-        picker.prompt = authorizeRoot ? "允许读取" : "添加"
+        picker.prompt = authorizeRoot ? L.text("settings.allowAccess") : L.text("settings.addLabelHint")
         if let browser {
             if let root = BookmarkSource.profileRoot(browser, support: AppLocations.current.support) {
                 picker.directoryURL = root
                 if authorizeRoot {
-                    picker.title = "授权读取 \(browser.rawValue) 书签"
-                    picker.message = "保留当前的「\(root.lastPathComponent)」文件夹，直接点「允许读取」。PimTap 将在各个普通配置中读取书签和已启用的标签图标。"
+                    picker.title = L.text("settings.readBookmarks", browser.rawValue)
+                    picker.message = L.text("settings.keepTheFolderSelectedAnd", root.lastPathComponent)
                 } else {
-                    picker.message = "选择配置目录（例如 Default 或 Profile 1），同时添加其中的 Bookmarks 和 AccountBookmarks。也可以只选单个书签文件或导出的 HTML。"
+                    picker.message = L.text("settings.chooseAProfileEG")
                 }
-            } else { picker.message = "选择 Safari Bookmarks.plist 或导出的 HTML 书签。" }
-        } else { picker.message = "选择要使用的本地目录" }
+            } else { picker.message = L.text("settings.chooseSafariBookmarksPlistOr") }
+        } else { picker.message = L.text("settings.chooseALocalFolder") }
         preferencePicker = picker
         picker.beginSheetModal(for: panel) { [weak self] response in
             guard let self, preferencePicker === picker else { return }
@@ -541,7 +650,7 @@ extension Settings {
             guard response == .OK, let url = picker.url else { return }
             guard let disk = DiskObject.read(url), disk.kind == .folder ? picker.canChooseDirectories : picker.canChooseFiles, !disk.isPlaceholder,
                   url.resolvingSymlinksInPath().localPath == url.localPath else {
-                message("请选择已下载的本地对象，暂不支持网络卷、占位项目或符号链接。", error: true)
+                message(L.text("settings.chooseADownloadedLocalItem"), error: true)
                 return
             }
             completion(url)
@@ -549,200 +658,84 @@ extension Settings {
     }
 
     func privacy() {
-        form.title("排序与学习")
-        form.paragraph("混合搜索中，打开次数越多越靠前。次数相同时，依次显示已开标签、书签、应用、目录和文件。")
-        form.toggle("根据选择调整排序", detail: "只在这台 Mac 上学习。暂停后不再读取或写入。", value: defaults.learning) { [weak self] value in
+        form.title(L.text("settings.rankingLearning"))
+        form.paragraph(L.text("settings.mixedSearchPrioritizesAppsMatching"))
+        form.toggle(L.text("settings.learnFromSelections"), detail: L.text("settings.localOnlyPausingStopsReads"), value: defaults.learning) { [weak self] value in
             self?.store.update { $0.learning = value } ?? false
         }
-        form.paragraph("每项累计打开次数，换关键词、模式或范围都沿用同一计数。标签切换次数只留在内存中。精确别名和范围指令始终优先。")
-        form.label("本机已记录  \(learningCount?() ?? 0) 项", width: 206)
-        form.button("撤销上次学习", x: 219, width: 133, advance: 0) { [weak self] in self?.onUndo?(); self?.render() }
-        form.button("清空学习记录", x: 362, width: 134) { [weak self] in self?.onClearLearning?(); self?.render() }
+        form.paragraph(L.text("settings.openCountsFollowItemsAcross"))
+        form.label(L.text("settings.localEntries", learningCount?() ?? 0), width: 206)
+        form.button(L.text("pimTapDelegate.undoLastLearnedChoice"), x: 219, width: 133, advance: 0) { [weak self] in self?.onUndo?(); self?.render() }
+        form.button(L.text("settings.clearHistory"), x: 362, width: 134, destructive: true) { [weak self] in self?.onClearLearning?(); self?.render() }
         form.rule()
         transferControls()
         form.rule()
-        form.title("此 Mac 上的数据", small: true)
-        form.paragraph("可在“备份与恢复”中选择是否将配置、搜索目录、排除设置和固定项备份到 iCloud 云盘。书签来源和最近项留在本机。")
-        form.paragraph("默认不请求辅助功能、屏幕录制、自动化或完全磁盘访问。每个浏览器的数据来源都可单独关闭。")
-        form.button("查看设置目录", icon: "folder", width: 155) { [weak self] in
+        form.title(L.text("settings.softwareUpdate"), small: true)
+        if let reason = updates.unavailable {
+            form.paragraph(reason)
+        } else {
+            form.toggle(L.text("settings.checkDailyForUpdates"), detail: L.text("settings.checksGithubReleasesDownloadsAnd"), value: updates.automatic) { [weak self] value in
+                self?.updates.setAutomatic(value) ?? false
+            }
+            form.button(L.text("pimTapDelegate.checkForUpdates"), icon: "arrow.down.circle", width: 192) { [weak self] in self?.updates.check() }
+        }
+        form.rule()
+        form.title(L.text("settings.dataOnThisMac"), small: true)
+        form.paragraph(L.text("settings.underBackupDiagnosticsChooseWhether"))
+        form.paragraph(L.text("settings.byDefaultPimtapDoesnT"))
+        form.button(L.text("settings.showSettingsFiles"), icon: "folder", width: 155) { [weak self] in
             guard let self else { return }
-            if !NSWorkspace.shared.selectFile(store.file.path, inFileViewerRootedAtPath: "") { message("暂未生成设置文件。") }
+            if !NSWorkspace.shared.selectFile(store.file.path, inFileViewerRootedAtPath: "") { message(L.text("settings.noSettingsFileYet")) }
         }
     }
 }
 
 extension Settings {
-    private func browserPicker() {
-        let apps = WebBrowsers.installed()
-        let selected = apps.firstIndex { $0.bundleID == defaults.webBrowserID }.map { $0 + 1 } ?? 0
-        let picker = Picker(["跟随系统默认浏览器"] + apps.map(\.title), selected: selected) { [weak self] index in
-            guard let self else { return }
-            let app = apps[safe: index - 1]
-            if index != 0 && (app == nil || app?.refreshed() == nil) {
+    func terminal() {
+        let settings = defaults.terminal
+        form.paragraph(L.text("settings.typePwdAndPressReturn", settings.trigger.rawValue))
+
+        @discardableResult
+        func choice<T: CaseIterable & RawRepresentable & Equatable>(_ label: String, _ key: WritableKeyPath<TerminalSettings, T>) -> Picker where T.RawValue == String {
+            let options = Array(T.allCases)
+            let picker = Picker(options.map { ($0 as? TerminalApp)?.displayName ?? $0.rawValue }, selected: options.firstIndex(of: settings[keyPath: key]) ?? 0) { [weak self] index in
+                guard let self, let option = options[safe: index] else { return }
+                store.update { $0.terminal[keyPath: key] = option }
                 render(keepScroll: true)
-                message("所选浏览器已不可用，请重新选择。", error: true)
-                return
             }
-            if !store.update({ $0.webBrowserID = app?.bundleID }) { render(keepScroll: true); return }
+            picker.setAccessibilityLabel(label)
+            form.label(label, width: 192)
+            form.add(picker, x: 278, width: 218, height: 29, advance: 42)
+            return picker
+        }
+        choice(L.text("settings.trigger"), \.trigger)
+        let picker = choice(L.text("preview.terminal"), \.application)
+        picker.autoenablesItems = false
+        for (index, app) in TerminalApp.allCases.enumerated() {
+            guard let url = app.installedURL else {
+                picker.item(at: index)?.title += L.text("settings.notInstalled")
+                picker.item(at: index)?.isEnabled = false
+                continue
+            }
+            let icon = NSWorkspace.shared.icon(forFile: url.path)
+            icon.size = NSSize(width: 16, height: 16)
+            picker.item(at: index)?.image = icon
+        }
+        form.toggle(L.text("settings.searchHistory"), detail: L.text("settings.readOnlyInCommandMode"), value: settings.searchHistory, id: "terminal.history") { [weak self] enabled in
+            guard let self, store.update({ $0.terminal.searchHistory = enabled }) else { return false }
             render(keepScroll: true)
+            return true
         }
-        picker.setAccessibilityLabel("打开网页时使用")
-        picker.item(at: 0)?.image = Style.icon("globe", size: 14)
-        for (index, app) in apps.enumerated() {
-            let icon = Icons.shared.image(for: app).copy() as? NSImage
-            icon?.size = NSSize(width: 16, height: 16)
-            picker.item(at: index + 1)?.image = icon
-            picker.item(at: index + 1)?.toolTip = app.url.path
-        }
-        form.label("打开网页时使用", width: 126)
-        form.add(picker, x: 128, width: 238, height: 28, advance: 33)
-        if defaults.webBrowserID != nil && selected == 0 {
-            form.paragraph("原先选择的浏览器未安装，当前使用系统默认浏览器。")
-        } else {
-            form.paragraph("适用于书签和新网址。已开标签仍切回原窗口，⌘O 可临时换浏览器。")
-        }
-    }
-
-    func browsers() {
-        browserPicker()
-        form.label("浏览器", width: 110, detail: true)
-        form.label("书签", x: 160, width: 118, detail: true)
-        form.label("已开标签", x: 336, width: 118, detail: true)
-        form.y += 31
-        for browser in Browser.allCases {
-            let blocked = defaults.discoversBookmarks(browser) && needsBookmarkAccess(browser)
-            form.add(Line(), height: 1, advance: 8)
-            let icon = NSImageView(image: Icons.shared.browserIcon(browser))
-            icon.imageScaling = .scaleProportionallyUpOrDown
-            form.add(icon, width: 28, height: 28, advance: 0)
-            form.label(browser.rawValue, x: 35, width: 115)
-            for (index, path) in [\Preferences.bookmarks, \Preferences.tabs].enumerated() {
-                let value = defaults[keyPath: path][browser, default: .off]
-                let picker = Picker(Visibility.allCases.map(\.rawValue), selected: Visibility.allCases.firstIndex(of: value) ?? 0) { [weak self] choice in
-                    guard let self else { return }
-                    if store.update({ $0[keyPath: path][browser] = Visibility.allCases[choice] }) {
-                        didChangeSource?()
-                        render(keepScroll: true)
-                    }
-                }
-                if browser == .safari && index == 1 { picker.isEnabled = false; picker.toolTip = "无法可靠排除隐私窗口，暂不读取。" }
-                picker.setAccessibilityLabel(browser.rawValue + (index == 0 ? " 书签" : " 已开标签"))
-                form.add(picker, x: index == 0 ? 156 : 332, width: 163, height: 28, advance: 0)
-            }
-            form.y += 30
-            form.button("选择书签…", icon: "plus", width: 104, advance: 0) { [weak self] in self?.addBookmarks(browser) }
-            if browser != .safari {
-                let check = form.button("自动化权限", icon: "lock", x: 112, width: 112, advance: 0) { [weak self] in
-                    self?.checkTabAccess?(browser)
-                }
-                check.toolTip = "检查控制浏览器的权限。读取本机书签文件需要单独授权。"
-                check.isEnabled = defaults.tabs[browser, default: .off] != .off || defaults.discoversBookmarks(browser)
-                check.setAccessibilityLabel("检查" + browser.rawValue + "自动化权限")
-            }
-            form.y += 32
-            if let summary = browserSummary?(browser), !summary.isEmpty {
-                form.paragraph(summary)
-            }
-            if blocked {
-                let retry = defaults.browserFolderGrants?[browser] != nil
-                form.paragraph(retry ? "系统仍限制书签目录。请检查「完全磁盘访问权限」中的 PimTap，并按提示重启。" :
-                               "书签目录访问受限。点「授权书签目录…」，在系统窗口中点「允许读取」。", color: .labelColor)
-                form.button("授权书签目录…", icon: "folder.badge.plus", width: 157, advance: 0, emphasis: !retry) { [weak self] in
-                    self?.authorizeBookmarkFolder(browser)
-                }
-                form.button("完全磁盘访问…", icon: "lock.shield", x: 168, width: 152, emphasis: retry) { [weak self] in
-                    self?.showDiskAccess()
-                }
-            }
-            for source in defaults.bookmarkSources.filter({ $0.browser == browser }) {
-                form.label(source.profile + "  ·  " + source.location.path, x: 12, width: 382, detail: true)
-                form.button("移除", x: 406, width: 90) { [weak self] in
-                    guard let self else { return }
-                    if store.update({ $0.bookmarkSources.removeAll { $0 == source } }) {
-                        didChangeSource?()
-                        render(keepScroll: true)
-                    }
-                }
-            }
-        }
+        form.y += 10
+        choice(L.text("settings.searchSources"), \.source).isEnabled = settings.searchHistory
+        form.paragraph(L.text("settings.readsBashHistoryOrZsh", defaults.keyboardNavigation ? "⌃Tab" : "Tab"))
         form.rule()
-        form.button("刷新来源", icon: "arrow.clockwise", width: 126, advance: 0) { [weak self] in
-            self?.didChangeSource?()
-            self?.message("正在刷新已启用的来源。")
-        }
-        let hasInlineAccess = Browser.allCases.contains { defaults.discoversBookmarks($0) && needsBookmarkAccess($0) }
-        if !hasInlineAccess {
-            form.button("完全磁盘访问…", icon: "lock.shield", x: 137, width: 152, advance: 0) { [weak self] in
-                self?.showDiskAccess()
-            }
-        }
-        form.button("在访达中显示 PimTap", icon: "folder", x: hasInlineAccess ? 137 : 300, width: 192) {
-            NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
-        }
-        form.paragraph("若缺少书签，可先点「选择书签…」指定配置目录。若系统限制文件访问，也可在「完全磁盘访问权限」中添加并开启 PimTap。这会允许访问其他受保护的数据。按系统提示重启后生效。")
-        form.paragraph("主框输入 bmk 或 tabs 后按 \(defaults.keyboardNavigation ? "⌃Tab" : "Tab") 进入相应范围。Safari 无法可靠区分隐私标签，暂不读取。登录账号由打开网页的浏览器决定。")
-        form.paragraph("手动选择书签文件后，只搜索该浏览器已选的文件。移除全部文件后恢复自动查找。关闭书签会清除该来源的缓存、别名和快捷键。")
+        form.title(L.text("settings.permissionsPrivacy"), small: true)
+        form.paragraph(L.text("settings.macosAsksToLetPimtap"))
     }
 
-    private func showDiskAccess() {
+    func showDiskAccess() {
         refreshAfterDiskAccess = openDiskAccess()
-        if !refreshAfterDiskAccess { message("请打开系统设置 → 隐私与安全性 → 完全磁盘访问权限。", error: true) }
-    }
-
-    private func authorizeBookmarkFolder(_ browser: Browser) {
-        guard defaults.discoversBookmarks(browser) else { return }
-        chooseLocation(bookmarks: browser, authorizeRoot: true) { [weak self] url in
-            self?.saveFolderAccess(url, browser: browser, support: AppLocations.current.support)
-        }
-    }
-
-    func saveFolderAccess(_ url: URL, browser: Browser, support: URL) {
-        guard defaults.discoversBookmarks(browser) else { return }
-        do {
-            let grant = try BrowserFolderAccess.grant(for: url, browser: browser, support: support)
-            if store.update({ prefs in
-                var grants = prefs.browserFolderGrants ?? [:]
-                grants[browser] = grant
-                prefs.browserFolderGrants = grants
-            }) { didChangeSource?() }
-        } catch BookmarkError.wrongSource {
-            message("请保留系统窗口打开的浏览器根目录，无需进入 Default 或 Profile 子目录。", error: true)
-        } catch {
-            didChangeSource?()
-            message("无法保存目录授权，已尝试重新读取。若仍受限，请检查完全磁盘访问权限。", error: true)
-        }
-    }
-
-    func addBookmarks(_ browser: Browser) {
-        chooseLocation(bookmarks: browser) { [weak self] url in
-            guard let self else { return }
-            let sources: [BookmarkSource]
-            if DiskObject.read(url)?.kind == .folder {
-                if defaults.discoversBookmarks(browser), url.localPath == BookmarkSource.profileRoot(browser, support: AppLocations.current.support)?.localPath {
-                    saveFolderAccess(url, browser: browser, support: AppLocations.current.support)
-                    return
-                }
-                sources = BookmarkSource.profileFiles(browser, in: url)
-                guard !sources.isEmpty else { message("此目录没有可读取的 Bookmarks 或 AccountBookmarks 文件。", error: true); return }
-            } else {
-                let profile = url.deletingLastPathComponent().lastPathComponent
-                let name = switch url.lastPathComponent {
-                case "Bookmarks": profile
-                case "AccountBookmarks": profile + " · 账号书签"
-                default: url.deletingPathExtension().lastPathComponent
-                }
-                sources = [BookmarkSource(id: UUID(), location: url, browser: browser, profile: name)]
-            }
-            let existing = Set(defaults.bookmarkSources.map(\.location))
-            let additions = sources.filter { !existing.contains($0.location) }
-            guard !additions.isEmpty else { message("这些书签文件已经添加。"); return }
-            if store.update({ preferences in
-                preferences.bookmarkSources.append(contentsOf: additions)
-                if preferences.bookmarks[browser, default: .off] == .off { preferences.bookmarks[browser] = .scope }
-            }) {
-                didChangeSource?()
-                render(keepScroll: true)
-            }
-        }
+        if !refreshAfterDiskAccess { message(L.text("settings.openSystemSettingsPrivacySecurity"), error: true) }
     }
 }

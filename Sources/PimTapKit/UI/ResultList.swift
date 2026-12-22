@@ -10,9 +10,15 @@ private final class ResultRow: Canvas {
     private var identity = ""
     private var iconGeneration: UUID?
     private var highlighted = false
+    private var emphasized = false
+    private var contrast = false
+    private var tagWidth: CGFloat = 0
+    private var iconColor = Style.blue
     private var hovered = false
     private var tracking: NSTrackingArea?
     private var isProject = false
+    private var process: RunningApp?
+    private var sample: ProcessSample?
     private var compact = false
     private var detailTag = ""
 
@@ -27,7 +33,7 @@ private final class ResultRow: Canvas {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    func show(_ hit: Hit, selected: Bool, tag: String, compact: Bool, hint: String?, inlineEditor: Bool, tabIcons: TabIcons?) {
+    func show(_ hit: Hit, selected: Bool, tag: String, number: String?, compact: Bool, hint: String?, inlineEditor: Bool, tabIcons: TabIcons?) {
         let item = hit.item
         if identity != item.id || (item.kind == .tab && iconGeneration != tabIcons?.generation) {
             identity = item.id
@@ -42,7 +48,8 @@ private final class ResultRow: Canvas {
         }
         isProject = item.kind == .project
         self.compact = compact
-        subtitle.isHidden = isProject && compact
+        process = item.object.runningApp
+        subtitle.isHidden = (isProject || process != nil) && compact
         title.font = .systemFont(ofSize: isProject ? (compact ? 14 : 15) : 15.5, weight: .medium)
         highlighted = selected
         title.lineBreakMode = isProject ? .byTruncatingMiddle : .byTruncatingTail
@@ -50,28 +57,78 @@ private final class ResultRow: Canvas {
         subtitle.stringValue = item.subtitle
         editor.isHidden = !isProject || !inlineEditor
         editor.stringValue = editor.isHidden ? "" : item.object.project?.group ?? ""
-        editor.textColor = selected ? .white : .secondaryLabelColor
-        detailTag = tag
-        trailing.stringValue = compact && hovered ? "打开 ↗" : tag
-        title.textColor = selected ? .white : .labelColor
-        subtitle.textColor = selected ? .white : Style.muted
-        trailing.textColor = selected ? .white : Style.muted
-        iconView.contentTintColor = selected ? .white : Style.blue
+        detailTag = number ?? tag
+        trailing.stringValue = compact && isProject && hovered ? L.text("resultList.open") : detailTag
+        // A temporary shortcut replaces the tag without changing the title or path width.
+        iconColor = item.object == .entry(.quitApps) ? .systemRed : Style.blue
+        let tagSize = (tag as NSString).size(withAttributes: [.font: trailing.font ?? NSFont.systemFont(ofSize: 12)]).width
+        tagWidth = min(112, max(compact ? 52 : 36, ceil(tagSize) + 6))
         toolTip = item.title + "\n" + (item.object.local?.url.path ?? item.subtitle)
-        if let project = item.object.project {
-            toolTip = "用 " + project.group + " 打开\n" + project.target.url.path
-                + (project.lastUsed.map { "\n最近使用  " + $0.formatted(date: .numeric, time: .shortened) } ?? "")
+        if let process {
+            toolTip = item.title + " · " + item.subtitle + "\n" + process.url.path
+            title.stringValue = item.title + (number.map { "  ·  " + $0 } ?? "")
+            editor.isHidden = compact
+            if compact { trailing.stringValue = item.subtitle }
+            else { displayUsage() }
         }
-        setAccessibilityLabel([item.title, item.object.project?.group ?? item.kind.rawValue, item.subtitle, tag].joined(separator: "，"))
+        if let project = item.object.project {
+            toolTip = L.text("resultList.openWithN", project.group, project.target.url.path)
+                + (project.lastUsed.map { L.text("resultList.lastUsed", $0.formatted(Date.FormatStyle(date: .numeric, time: .shortened, locale: L.locale))) } ?? "")
+        }
+        setAccessibilityLabel([item.title, item.object.project?.group ?? item.kind.displayName, item.subtitle, detailTag].joined(separator: L.text("clipDialogs.comma")))
         setAccessibilitySelected(selected)
         needsLayout = true
         needsDisplay = true
     }
 
+    func styleSelection(emphasize: Bool, contrast: Bool) {
+        emphasized = highlighted && emphasize
+        self.contrast = contrast
+        title.textColor = emphasized ? Style.selectedText : .labelColor
+        let secondary = emphasized ? Style.selectedText : contrast ? NSColor.labelColor : Style.muted
+        for label in [editor, subtitle, trailing] { label.textColor = secondary }
+        iconView.contentTintColor = emphasized ? Style.selectedText : iconColor
+        needsDisplay = true
+    }
+
+    private var cpu = "—"
+    func sampleUsage() {
+        guard let process, !compact else { return }
+        let next = ProcessSample(pid: process.pid)
+        cpu = next?.cpu(since: sample) ?? "—"
+        sample = next
+        displayUsage()
+    }
+
+    private func displayUsage() {
+        editor.stringValue = "CPU  " + cpu
+        let memory = sample.map { $0.memory.formatted(.byteCount(style: .memory).locale(L.locale)) } ?? "—"
+        trailing.stringValue = L.text("resultList.memory", memory)
+    }
+
     override func layout() {
         super.layout()
         let width = bounds.width
-        let tagWidth = min(112, ceil(trailing.cell?.cellSize.width ?? trailing.intrinsicContentSize.width) + 6)
+        if process != nil {
+            let mid = bounds.midY
+            let size: CGFloat = compact ? 23 : 28
+            let start = size + 21
+            let showUsage = !compact && width >= 510
+            let resources: CGFloat = showUsage ? 236 : 0
+            let pid = width - resources - 101
+            iconView.place(10, mid - size / 2, size, size)
+            title.place(start, mid - 11, pid - start - 6, 22)
+            editor.isHidden = !showUsage
+            trailing.isHidden = !showUsage && !compact
+            if compact { trailing.place(pid, mid - 10, 88, 20) }
+            else {
+                subtitle.alignment = .right
+                subtitle.place(pid, mid - 10, 88, 20)
+                editor.place(width - 236, mid - 10, 102, 20)
+                trailing.place(width - 130, mid - 10, 115, 20)
+            }
+            return
+        }
         if isProject {
             let height = bounds.height
             let iconWidth: CGFloat = compact ? 21 : 24
@@ -103,7 +160,7 @@ private final class ResultRow: Canvas {
     private func setHover(_ on: Bool) {
         hovered = on
         if compact && isProject {
-            trailing.stringValue = on ? "打开 ↗" : detailTag
+            trailing.stringValue = on ? L.text("resultList.open") : detailTag
             needsLayout = true
         }
         needsDisplay = true
@@ -113,9 +170,20 @@ private final class ResultRow: Canvas {
     override func mouseDown(with event: NSEvent) { choose?(identity, event.clickCount == 2) }
     override func accessibilityPerformPress() -> Bool { choose?(identity, false); return true }
     override func draw(_ dirtyRect: NSRect) {
-        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0, dy: 0.5), xRadius: 10, yRadius: 10)
+        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: Style.selectionRadius, yRadius: Style.selectionRadius)
         if highlighted {
-            NSGradient(starting: NSColor(srgbRed: 0.02, green: 0.45, blue: 0.87, alpha: 1), ending: Style.selected)?.draw(in: path, angle: 16)
+            (emphasized ? Style.selected : Style.tint).setFill()
+            path.fill()
+            if !emphasized {
+                Style.blue.setFill()
+                let marker = NSRect(x: 4, y: floor(bounds.midY - 10), width: 3, height: 20)
+                NSBezierPath(roundedRect: marker, xRadius: 1.5, yRadius: 1.5).fill()
+            }
+            if contrast {
+                NSColor.labelColor.setStroke()
+                path.lineWidth = 2
+                path.stroke()
+            }
         } else if hovered {
             Style.soft.setFill()
             path.fill()
@@ -125,6 +193,15 @@ private final class ResultRow: Canvas {
 
 final class ResultList: NSScrollView {
     var tabIcons: TabIcons?
+    var emphasizeSelection = true {
+        didSet {
+            guard oldValue != emphasizeSelection, let selected else { return }
+            views[selected]?.styleSelection(emphasize: emphasizeSelection, contrast: increaseContrast)
+        }
+    }
+    var increaseContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast {
+        didSet { for row in views.values { row.styleSelection(emphasize: emphasizeSelection, contrast: increaseContrast) } }
+    }
     private let canvas = Canvas()
     private var views: [String: ResultRow] = [:]
     private var rows: [Hit] = []
@@ -140,13 +217,17 @@ final class ResultList: NSScrollView {
     private var projectDates = [String: String]()
     private static let relativeDate: RelativeDateTimeFormatter = {
         let formatter = RelativeDateTimeFormatter()
-        formatter.locale = Locale(identifier: "zh_Hans_CN")
+        formatter.locale = L.locale
         formatter.unitsStyle = .abbreviated
         return formatter
     }()
     private var parentHints = [String: String]()
-    private var rowHeight: CGFloat { projectTops.isEmpty ? Style.rowHeight : (compact ? 37 : 40) }
-    private func top(_ index: Int) -> CGFloat { projectTops[safe: index] ?? CGFloat(index) * Style.rowHeight }
+    private var sampling: Task<Void, Never>?
+    private var rowHeight: CGFloat {
+        if rows.first?.item.kind == .running { return compact ? 37 : 43 }
+        return projectTops.isEmpty ? Style.rowHeight : (compact ? 37 : 40)
+    }
+    private func top(_ index: Int) -> CGFloat { projectTops[safe: index] ?? CGFloat(index) * rowHeight }
     var sectionCount: Int { headers.count }
     var didScroll: (() -> Void)?
     var onSelect: ((String, Bool) -> Void)?
@@ -168,7 +249,7 @@ final class ResultList: NSScrollView {
         verticalScrollElasticity = .none
         contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: contentView)
-        setAccessibilityLabel("搜索结果")
+        setAccessibilityLabel(L.text("pimTapController.searchResults"))
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -186,7 +267,7 @@ final class ResultList: NSScrollView {
     }
 
     private func resizeDocument() {
-        let total = projectTops.last.map { $0 + rowHeight } ?? CGFloat(rows.count) * Style.rowHeight
+        let total = projectTops.last.map { $0 + rowHeight } ?? CGFloat(rows.count) * rowHeight
         let size = NSSize(width: contentSize.width, height: max(contentSize.height, total))
         for header in headers { header.label.place(9, header.y + 5, size.width - 18, 21) }
         if canvas.frame.size != size { canvas.setFrameSize(size) }
@@ -200,6 +281,20 @@ final class ResultList: NSScrollView {
         let changeSections = fresh || rows.count != results.rows.count || self.inlineEditor != inlineEditor
         self.inlineEditor = inlineEditor
         rows = results.rows
+        if !compact && rows.first?.item.kind == .running {
+            if sampling == nil {
+                sampling = Task { [weak self] in
+                    while !Task.isCancelled && self != nil {
+                        try? await Task.sleep(for: .seconds(1))
+                        guard !Task.isCancelled else { return }
+                        self?.views.values.forEach { $0.sampleUsage() }
+                    }
+                }
+            }
+        } else {
+            sampling?.cancel()
+            sampling = nil
+        }
         if changeSections { rebuildSections() }
         selected = results.selectedID
         labels = tags
@@ -231,7 +326,7 @@ final class ResultList: NSScrollView {
                 current = project.editor.app.identity
                 let label = Style.label(project.group, size: 13, weight: .semibold, color: Style.muted, truncate: .byTruncatingMiddle)
                 label.toolTip = project.editor.app.url.path
-                label.setAccessibilityLabel(project.group + " 最近项目")
+                label.setAccessibilityLabel(L.text("resultList.recentProjects", project.group))
                 canvas.addSubview(label)
                 headers.append((label, y))
                 y += 31
@@ -248,7 +343,7 @@ final class ResultList: NSScrollView {
         guard let date = project.lastUsed else { return "" }
         if let cached = projectDates[row.id] { return cached }
         let now = Date()
-        let label = now.timeIntervalSince(date) < 60 ? "刚刚" : Self.relativeDate.localizedString(for: date, relativeTo: now)
+        let label = now.timeIntervalSince(date) < 60 ? L.text("resultList.justNow") : Self.relativeDate.localizedString(for: date, relativeTo: now)
         projectDates[row.id] = label
         return label
     }
@@ -278,8 +373,8 @@ final class ResultList: NSScrollView {
             let end = projectTops[first...].firstIndex { $0 >= bottom } ?? rows.count
             return first..<end
         }
-        let lower = max(0, Int(floor(offset / Style.rowHeight)))
-        let upper = min(rows.count, Int(ceil(bottom / Style.rowHeight)))
+        let lower = max(0, Int(floor(offset / rowHeight)))
+        let upper = min(rows.count, Int(ceil(bottom / rowHeight)))
         return lower..<max(lower, upper)
     }
 
@@ -290,14 +385,18 @@ final class ResultList: NSScrollView {
         for index in visible {
             let row = rows[index]
             let view = views[row.id] ?? ResultRow(frame: .zero)
-            if view.superview == nil {
+            let newRow = view.superview == nil
+            if newRow {
                 canvas.addSubview(view)
                 view.choose = { [weak self] id, twice in self?.onSelect?(id, twice) }
                 views[row.id] = view
             }
             view.place(0, top(index), canvas.bounds.width, rowHeight)
-            let label = numbers.firstIndex(of: row.id).map { "⌘\($0 + 1)" } ?? dateLabel(row) ?? labels[row.id] ?? row.item.kind.rawValue
-            view.show(row, selected: row.id == selected, tag: label, compact: compact, hint: parentHints[row.id], inlineEditor: inlineEditor, tabIcons: tabIcons)
+            let label = dateLabel(row) ?? labels[row.id] ?? row.item.kind.displayName
+            let number = numbers.firstIndex(of: row.id).map { "⌘\($0 + 1)" }
+            view.show(row, selected: row.id == selected, tag: label, number: number, compact: compact, hint: parentHints[row.id], inlineEditor: inlineEditor, tabIcons: tabIcons)
+            view.styleSelection(emphasize: emphasizeSelection, contrast: increaseContrast)
+            if newRow && sampling != nil { view.sampleUsage() }
         }
     }
 }

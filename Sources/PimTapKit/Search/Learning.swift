@@ -150,6 +150,6 @@ final class Learning {
         guard !store.readOnly else { return }
         let totals = Totals(counts: tabBrowsers.isEmpty ? frequencies : frequencies.filter { tabBrowsers[$0.key] == nil })
         do { try PreferenceStore.save(totals, to: file) }
-        catch { store.onError?("排序记录未能写入，请检查设置目录权限。") }
+        catch { store.onError?(L.text("learning.canTSaveRankingHistory")) }
     }
 }

@@ -32,6 +32,7 @@ class KeyPanel: NSPanel {
     }
 }
 
+#if !PIMTAP_PLUGIN
 final class QueryField: NSTextField {
     var didClick: (() -> Void)?
     override func mouseDown(with event: NSEvent) { didClick?(); super.mouseDown(with: event) }
@@ -42,7 +43,7 @@ final class QueryField: NSTextField {
 
     init() {
         super.init(frame: .zero)
-        placeholderString = "搜索应用、文件或网页"
+        placeholderString = L.text("panel.searchAppsFilesOrThe")
         isBordered = false
         drawsBackground = false
         isEditable = true
@@ -51,7 +52,7 @@ final class QueryField: NSTextField {
         cell?.isScrollable = true
         font = .systemFont(ofSize: 25, weight: .regular)
         focusRingType = .none
-        setAccessibilityLabel("搜索应用、文件或网页")
+        setAccessibilityLabel(L.text("panel.searchAppsFilesOrThe"))
         allowsEditingTextAttributes = false
         maximumNumberOfLines = 1
         lineBreakMode = .byClipping
@@ -71,11 +72,25 @@ final class SearchPanel: KeyPanel {
         let glass = NSVisualEffectView(frame: NSRect(origin: .zero, size: Style.fullSize))
         glass.blendingMode = .behindWindow
         glass.material = .popover
+        // Keep the desktop blurred even when a pinned launcher gives up keyboard focus.
         glass.state = .active
+        glass.maskImage = Self.roundedMask()
         glass.wantsLayer = true
-        // Behind-window material and the window shadow use the effect mask.
-        // The layer clips the subviews, which the effect mask does not cover.
-        let radius: CGFloat = 19
+        glass.layer?.cornerRadius = Style.panelRadius
+        glass.layer?.masksToBounds = true
+        contentView = glass
+        view.frame = glass.bounds
+        view.autoresizingMask = [.width, .height]
+        glass.addSubview(view)
+        initialFirstResponder = view.input
+        isMovableByWindowBackground = false
+        setAccessibilityLabel(L.text("panel.pimtapSearch"))
+    }
+
+    private static func roundedMask() -> NSImage {
+        // Partial coverage mixes sharp desktop pixels back into the blurred material.
+        // Only the rounded corners should cut through the effect.
+        let radius = Style.panelRadius
         let side = 2 * radius + 1
         let mask = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
             NSColor.black.setFill()
@@ -84,18 +99,24 @@ final class SearchPanel: KeyPanel {
         }
         mask.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
         mask.resizingMode = .stretch
-        glass.maskImage = mask
-        glass.layer?.cornerRadius = radius
-        glass.layer?.masksToBounds = true
-        glass.layer?.borderWidth = 1
-        glass.layer?.borderColor = NSColor.white.withAlphaComponent(0.19).cgColor
-        contentView = glass
-        view.frame = glass.bounds
-        view.autoresizingMask = [.width, .height]
-        glass.addSubview(view)
-        initialFirstResponder = view.input
-        isMovableByWindowBackground = false
-        setAccessibilityLabel("PimTap 搜索")
+        return mask
+    }
+
+    override func becomeKey() {
+        super.becomeKey()
+        view.updateActionFocus()
+    }
+
+    override func resignKey() {
+        super.resignKey()
+        view.updateActionFocus()
+    }
+
+    @discardableResult
+    override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        let changed = super.makeFirstResponder(responder)
+        if changed { view.updateActionFocus() }
+        return changed
     }
 
     func position(mouseScreen: Bool, expanded: Bool) {
@@ -133,3 +154,4 @@ final class SearchPanel: KeyPanel {
         if selectAll { editor.selectAll(nil) }
     }
 }
+#endif

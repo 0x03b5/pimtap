@@ -15,6 +15,7 @@ final class BrowserAutomation {
         var items: [Item] = []
         var partial = false
         var status: String
+        var failure: DiagnosticLog.Event?
     }
 
     typealias Read = @Sendable (pid_t, Browser, UUID, Bool) throws -> (items: [Item], partial: Bool)
@@ -36,6 +37,7 @@ final class BrowserAutomation {
     var didChange: (([Item], [Item]) -> Void)?
     var statusChanged: (() -> Void)?
     var accessIssue: ((String) -> Void)?
+    var diagnostics: DiagnosticLog?
     var isRefreshing: Bool { !reads.isEmpty || legacy.isRefreshing }
     var partial: Bool { legacy.partial || snapshots.values.contains(where: \.partial) }
 
@@ -84,17 +86,17 @@ final class BrowserAutomation {
     }
 
     func bookmarkSummary(_ browser: Browser) -> String {
-        guard running(browser) != nil else { return "打开 \(browser.rawValue) 后可通过自动化搜索书签。" }
-        return statuses[Source(browser: browser, bookmarks: true)] ?? "搜索时将通过自动化补查当前配置的书签。"
+        guard running(browser) != nil else { return L.text("browserAutomation.openToSearchBookmarksUsing", browser.rawValue) }
+        return statuses[Source(browser: browser, bookmarks: true)] ?? L.text("browserAutomation.searchWillAlsoCheckThe")
     }
 
     func summary(_ browser: Browser) -> String {
         guard enabled.contains(browser) else { return "" }
         let count = legacy.count(browser)
-        if count > 0 { return "标签已连接 \(count) 份配置" + (legacy.partial ? " · 仅部分标签" : "") }
-        guard running(browser) != nil else { return "\(browser.rawValue) 未运行，打开后即可搜索标签。" }
-        if checking.contains(browser) { return "正在检查自动化权限…" }
-        return statuses[Source(browser: browser, bookmarks: false)] ?? "首次搜索标签时，请允许 PimTap 控制 \(browser.rawValue)。"
+        if count > 0 { return legacy.partial ? L.text("browserAutomation.someTabsOnly", count) : L.text("browserAutomation.connectedTabProfiles", count) }
+        guard running(browser) != nil else { return L.text("browserAutomation.openToSearchItsTabs", browser.rawValue) }
+        if checking.contains(browser) { return L.text("browserAutomation.checkingAutomationAccess") }
+        return statuses[Source(browser: browser, bookmarks: false)] ?? L.text("browserAutomation.allowPimtapToControlWhen", browser.rawValue)
     }
 
     func checkAccess(_ browser: Browser) {
@@ -112,20 +114,21 @@ final class BrowserAutomation {
             guard enabled.contains(browser) || automatic.contains(browser), !app.isTerminated else { statusChanged?(); return }
             let source = Source(browser: browser, bookmarks: !enabled.contains(browser))
             switch result {
-            case .success: statuses[source] = "已获得自动化权限。"
+            case .success: statuses[source] = L.text("browserAutomation.automationAccessGranted")
             case .failure(ChromiumEvents.Failure.denied):
+                diagnostics?.record(.browserAccessDenied)
                 statuses[source] = Self.denied(browser)
                 if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
                     NSWorkspace.shared.open(url)
                 }
-            case .failure: statuses[source] = "暂时无法检查自动化权限，请稍后重试。"
+            case .failure: statuses[source] = L.text("browserAutomation.canTCheckAutomationAccess")
             }
             statusChanged?()
         }
     }
 
     private nonisolated static func denied(_ browser: Browser) -> String {
-        "请在系统设置 → 隐私与安全性 → 自动化中允许 PimTap 控制 \(browser.rawValue)。"
+        L.text("browserAutomation.inSystemSettingsPrivacySecurity", browser.rawValue)
     }
 
     func request(_ browsers: Set<Browser>, bookmarks: Set<Browser> = [], force: Bool = false) {
@@ -171,16 +174,22 @@ final class BrowserAutomation {
                 try Task.checkCancellation()
                 let result = try readNative(pid, browser, session, source.bookmarks)
                 if source.bookmarks && result.items.isEmpty {
-                    let message = result.partial ? "未能完整读取书签，请按 ⌘R 重试。" : "自动化返回 0 条网页书签。"
+                    let message = result.partial ? L.text("browserAutomation.someBookmarksCouldnTBe") : L.text("browserAutomation.automationReturnedNoWebBookmarks")
                     return Snapshot(partial: result.partial, status: message)
                 }
-                let status = source.bookmarks ? "通过浏览器读取 \(result.items.count) 条书签" : "已授权读取普通窗口标签"
-                return Snapshot(items: result.items, partial: result.partial, status: status + (result.partial ? "（部分结果）" : "。"))
+                let status: String
+                if source.bookmarks {
+                    status = result.partial ? L.text("browserAutomation.partialBookmarks", result.items.count) :
+                        L.text("browserAutomation.bookmarksReadFromBrowser", result.items.count)
+                } else {
+                    status = result.partial ? L.text("browserAutomation.partialTabs") : L.text("browserAutomation.accessGrantedToTabsIn")
+                }
+                return Snapshot(items: result.items, partial: result.partial, status: status)
             } catch ChromiumEvents.Failure.denied {
-                return Snapshot(partial: true, status: Self.denied(browser))
+                return Snapshot(partial: true, status: Self.denied(browser), failure: .browserAccessDenied)
             } catch {
-                let category = source.bookmarks ? "书签" : "标签"
-                return Snapshot(partial: true, status: "无法读取 \(browser.rawValue) \(category)，请按 ⌘R 重试或检查自动化权限。")
+                let category = source.bookmarks ? L.text("browserAutomation.bookmarks") : L.text("browserAutomation.tabs")
+                return Snapshot(partial: true, status: L.text("browserAutomation.canTReadInPress", browser.rawValue, category), failure: .browserReadFailed)
             }
         }
         reads[source] = job
@@ -189,6 +198,7 @@ final class BrowserAutomation {
             guard let self, tokens[source] == token, !job.isCancelled else { return }
             reads[source] = nil
             let current = running(browser) == app && processes[browser]?.session == session
+            if current, let failure = snapshot.failure { diagnostics?.record(failure, kind: source.bookmarks ? .bookmark : .tab) }
             snapshots[source] = current ? snapshot : nil
             let warn = current && snapshot.partial && snapshot.items.isEmpty && statuses[source] != snapshot.status
             statuses[source] = current ? snapshot.status : nil

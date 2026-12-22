@@ -11,8 +11,10 @@ import Testing
         if attempts == 1 { throw CocoaError(.fileWriteNoPermission) }
         system = .enabled
     }, unregister: { system = .notRegistered }, showSystemSettings: {})
-    #expect(item.status() == .off && attempts == 0)
-    #expect(item.setRegistered(true) == .off && attempts == 1)
+    #expect(item.status() == .notFound && attempts == 0)
+    #expect(item.setRegistered(true) == .notFound && attempts == 1)
+    system = .notRegistered
+    #expect(item.status() == .off && attempts == 1)
     #expect(item.setRegistered(true) == .enabled && attempts == 2)
     system = .requiresApproval
     #expect(item.status() == .requiresApproval && attempts == 2)

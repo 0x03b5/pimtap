@@ -75,7 +75,7 @@ import Testing
     let query = Query("finder")
     let counts = try #require(model.ranking(query)?.counts(in: hits))
     #expect(model.count == 2 && counts == [file.id: 3, app.id: 2])
-    #expect(query.ordered(hits, counts: counts).first?.id == file.id)
+    #expect(query.ordered(hits, counts: counts).first?.id == app.id)
     #expect(Learning(store).ranking(Query("f", mode: .apps))?.counts(in: hits) == counts)
     model.recordOpen(app)
     let tied = try #require(model.ranking(query)?.counts(in: hits))

@@ -146,7 +146,7 @@ struct ChromiumEvents {
                     try Task.checkCancellation()
                     guard items.count < 10000 else { return false }
                     guard let raw = addresses[j].stringValue, let address = WebAddress(raw) else { continue }
-                    let mark = Bookmark(browser: browser, sourceID: session, profile: "浏览器当前配置",
+                    let mark = Bookmark(browser: browser, sourceID: session, profile: L.text("chromiumEvents.currentBrowserProfile"),
                                         key: "\(ids[j])/\(raw)", folder: directory, address: address,
                                         automationPath: .init(root: root, folders: path, index: Int32(j + 1)))
                     let title = String((titles[j].stringValue ?? "").prefix(512))
@@ -181,7 +181,7 @@ struct ChromiumEvents {
             for root in [Bookmark.Path.Root.bar, .other] {
                 let folder = try rootFolder(root)
                 let title = try attempt { try property(Code.title, of: folder) }?.stringValue
-                try visit(folder, root: root, path: [], names: [String((title ?? (root == .bar ? "书签栏" : "其他书签")).prefix(160))])
+                try visit(folder, root: root, path: [], names: [String((title ?? (root == .bar ? L.text("chromiumEvents.bookmarksBar") : L.text("chromiumEvents.otherBookmarks"))).prefix(160))])
             }
             if items.isEmpty && completeEmpty { partial = false }
         }
@@ -218,10 +218,10 @@ struct ChromiumEvents {
                 for i in ids.indices {
                     guard let url = addresses[i].stringValue, let address = WebAddress(url) else { continue }
                     if items.count >= 1000 { return (items, true) }
-                    let tab = Tab(browser: browser, session: session, profile: "普通窗口", window: number, number: ids[i], address: address)
+                    let tab = Tab(browser: browser, session: session, profile: L.text("chromiumEvents.regularWindow"), window: number, number: ids[i], address: address)
                     let title = String((titles[i].stringValue ?? "").prefix(512))
                     items.append(Item(.tab(tab), title: title.isEmpty ? address.host : title,
-                                      subtitle: "\(browser.rawValue) · 窗口 \(number) · \(address.host)", alternatives: [address.host], keywords: [url]))
+                                      subtitle: L.text("chromiumEvents.windowSubtitle", browser.rawValue, number, address.host), alternatives: [address.host], keywords: [url]))
                 }
             } catch Failure.changed {
                 // A window can close between listing its ID and reading its

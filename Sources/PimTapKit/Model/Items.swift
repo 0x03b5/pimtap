@@ -14,11 +14,37 @@ enum Browser: String, Codable, CaseIterable, Sendable {
 
 enum Kind: String, Codable, Sendable {
     case app = "应用", folder = "目录", file = "文件", bookmark = "书签", project = "项目"
+    case command = "终端命令"
+    case running = "运行中应用"
     case tab = "已开标签", address = "打开网址", entry = "范围", calculation = "计算结果"
+
+    var displayName: String {
+        switch self {
+        case .app: L.text("kind.app")
+        case .folder: L.text("items.folder")
+        case .file: L.text("kind.file")
+        case .bookmark: L.text("kind.bookmark")
+        case .project: L.text("items.project")
+        case .command: L.text("items.terminalCommand")
+        case .running: L.text("kind.running")
+        case .tab: L.text("kind.tab")
+        case .address: L.text("kind.address")
+        case .entry: L.text("items.scope")
+        case .calculation: L.text("items.result")
+        }
+    }
 }
 
 enum Mode: String, CaseIterable, Codable, Sendable {
     case mixed = "混合搜索", apps = "应用优先", files = "文档优先"
+
+    var displayName: String {
+        switch self {
+        case .mixed: L.text("items.mixed")
+        case .apps: L.text("items.appsFirst")
+        case .files: L.text("items.documentsFirst")
+        }
+    }
 
     func priority(_ kind: Kind) -> Int {
         let order: [Kind] = switch self {
@@ -33,8 +59,23 @@ enum Mode: String, CaseIterable, Codable, Sendable {
 enum Category: String, CaseIterable, Sendable {
     case all = "全部来源", apps = "应用", files = "文件与目录", folders = "仅目录"
     case contents = "全文搜索", recentProjects = "最近项目", bookmarks = "书签", tabs = "已开标签"
+    case calculator = "计算器", quitApps = "退出应用", clipboard = "剪贴板与片段"
 
-    case calculator = "计算器"
+    var displayName: String {
+        switch self {
+        case .all: L.text("items.allSources")
+        case .apps: L.text("items.apps")
+        case .files: L.text("items.filesFolders")
+        case .folders: L.text("items.foldersOnly")
+        case .contents: L.text("items.fullText")
+        case .recentProjects: L.text("actions.recentProjects")
+        case .bookmarks: L.text("browserAutomation.bookmarks")
+        case .tabs: L.text("items.openTabs")
+        case .calculator: L.text("featureSettings.calculator")
+        case .quitApps: L.text("execution.quitApp")
+        case .clipboard: L.text("clipController.clipboardSnippets")
+        }
+    }
 
     var searchesFiles: Bool {
         switch self {
@@ -46,6 +87,13 @@ enum Category: String, CaseIterable, Sendable {
 
 enum Depth: String, Sendable {
     case recursive = "含子目录", current = "仅本层"
+
+    var displayName: String {
+        switch self {
+        case .recursive: L.text("items.subfolders")
+        case .current: L.text("items.thisLevel")
+        }
+    }
 }
 
 enum Scope: Equatable, Sendable {
@@ -65,6 +113,7 @@ enum Scope: Equatable, Sendable {
     }
 
     var inProjects: Bool { projectSource != nil }
+    var inQuitApps: Bool { self == .category(.quitApps) }
     var combinesEditors: Bool { self == .category(.recentProjects) }
 
     // A folder picked by hand must have a single, explicit destination.
@@ -76,8 +125,8 @@ enum Scope: Equatable, Sendable {
 
     var name: String {
         switch self {
-        case .root: "全部来源"
-        case let .category(category): category.rawValue
+        case .root: L.text("items.allSources")
+        case let .category(category): category.displayName
         case let .browser(browser): browser.rawValue
         case let .directory(folder, _): folder.title
         case let .projects(app): app.title
@@ -129,12 +178,15 @@ struct Tab: Hashable, Sendable {
 
 enum Object: Hashable, Sendable {
     case local(DiskObject)
+    case running(RunningApp)
     case bookmark(Bookmark)
     case tab(Tab)
     case address(WebAddress, application: DiskObject)
     case entry(Category)
+    case plugin(PluginCommand)
     case project(EditorProject)
     case calculation(Calculation)
+    case command(TerminalCommand)
 
     var project: EditorProject? {
         if case .project(let project) = self { return project }
@@ -149,23 +201,28 @@ enum Object: Hashable, Sendable {
     var kind: Kind {
         switch self {
         case let .local(object): object.kind
+        case .running: .running
         case .bookmark: .bookmark
         case .tab: .tab
         case .address: .address
-        case .entry: .entry
+        case .entry, .plugin: .entry
         case .project: .project
         case .calculation: .calculation
+        case .command: .command
         }
     }
 
     var id: String {
         switch self {
         case let .local(object): object.id
+        case let .running(app): app.id
         case let .project(project): project.id
+        case let .command(command): "command/" + command.text
         case let .calculation(answer): "calculation/" + answer.value
         case let .bookmark(mark): "bookmark/\(mark.sourceID)/\(mark.key)"
         case let .tab(tab): "tab/\(tab.browser)/\(tab.session)/\(tab.window)/\(tab.number)/\(tab.address.original)"
         case let .address(address, app): "address/\(app.id)/\(address.original)"
+        case let .plugin(command): "plugin/" + command.id
         case let .entry(category): "entry/\(category.rawValue)"
         }
     }
@@ -173,6 +230,12 @@ enum Object: Hashable, Sendable {
     var local: DiskObject? {
         if case let .local(file) = self { file } else { nil }
     }
+
+    var runningApp: RunningApp? {
+        if case let .running(app) = self { app } else { nil }
+    }
+
+    var fileURL: URL? { local?.url ?? project?.target.url ?? runningApp?.url }
 
     var webAddress: WebAddress? {
         switch self {
@@ -217,7 +280,7 @@ final class Item: Sendable {
         let parent = directory.localPath
         let detail: String
         if let path = folder?.localPath, parent == path || parent.hasPrefix(path + "/") {
-            detail = parent == path ? "本层" : String(parent.dropFirst(path.count + 1))
+            detail = parent == path ? L.text("items.thisFolder") : String(parent.dropFirst(path.count + 1))
         } else {
             detail = (directory.path as NSString).abbreviatingWithTildeInPath
         }

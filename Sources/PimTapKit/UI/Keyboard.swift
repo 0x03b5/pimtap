@@ -105,11 +105,22 @@ extension PimTapController {
             case 8:
                 if field.selection.length > 0 { copySelection() }
                 else if session.calculating { run(.copyAnswer) }
+                else if session.inTerminal { run(.copyCommand) }
                 else if session.address != nil && selected == nil { copyAddress() }
                 else if let selected { run(selected.object.webAddress == nil ? .copyPath : .copyURL) }
             case 9:
                 if let text = pasteboard.string(forType: .string) {
                     replacing = field.selection.length == (field.stringValue as NSString).length
+                    if text.rangeOfCharacter(from: .newlines) != nil, let editor = field.editor {
+                        let next = (editor.string as NSString).replacingCharacters(in: field.selection, with: text)
+                        if preferences.terminalInput(next, in: session.scope) != nil {
+                            replacing = false
+                            session.results.select(nil)
+                            render()
+                            view.notice(L.text("keyboard.pasteOneSingleLineCommand"))
+                            return true
+                        }
+                    }
                     let safe = text.components(separatedBy: .newlines).joined(separator: " ")
                     field.editor?.insertText(safe, replacementRange: field.selection)
                 }
@@ -125,7 +136,7 @@ extension PimTapController {
                 else if selected?.kind == .project { run(.chooseEditor) }
                 else if selected?.kind == .folder { run(.editFolder) }
                 else { run(selected?.kind == .file ? .openWith : .chooseBrowser) }
-            case 43: showSettings(.general)
+            case 43: showSettings(contextSettings)
             case 44: showGuide()
             case 15: refreshFromKeyboard()
             case 36, 76:
@@ -196,7 +207,6 @@ extension PimTapController {
     func copySelection(cut: Bool = false) {
         guard let editor = field.editor, field.selection.length > 0 else { return }
         let text = (editor.string as NSString).substring(with: field.selection)
-        pasteboard.clearContents()
-        if pasteboard.setString(text, forType: .string) && cut { editor.delete(nil) }
+        if ClipBoard.copy(text, to: pasteboard) && cut { editor.delete(nil) }
     }
 }

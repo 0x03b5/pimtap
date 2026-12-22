@@ -121,20 +121,21 @@ final class NativeChecks {
         try carbonEvent(true, id: 1)
         try check(deliveries == 2, "old hot key events discarded after removal")
         prefs.update { $0.tabs[.chrome] = .direct; $0.bookmarks[.chrome] = .direct }
-        settings.browserSummary = { $0 == .chrome ? "自动加载 12 条书签　首次搜索标签时，请允许 PimTap 控制 Chrome。" : "" }
+        settings.bookmarkSummary = { $0 == .chrome ? L.text("pimTapDelegate.automaticallyLoaded", 12) : "" }
+        settings.browserSummary = { $0 == .chrome ? L.text("browserAutomation.allowPimtapToControlWhen", "Chrome") : "" }
         for (tag, page) in [("general", SettingsPage.general), ("files-settings", .files), ("web-settings", .browsers), ("privacy", .privacy)] {
             settings.show(page)
             try capture(settings.surface, tag)
             if page == .browsers {
                 func browserPicker() throws -> NSPopUpButton {
                     guard let picker = settings.form.subviews.compactMap({ $0 as? NSPopUpButton }).first(where: {
-                        $0.accessibilityLabel() == "打开网页时使用"
+                        $0.accessibilityLabel() == L.text("browserSettings.openWebpagesWith")
                     }) else { throw SmokeFailure("missing web browser preference") }
                     return picker
                 }
                 let browsers = WebBrowsers.installed()
                 let picker = try browserPicker()
-                try check(!browsers.isEmpty && picker.indexOfSelectedItem == 0 && picker.itemTitles == ["跟随系统默认浏览器"] + browsers.map(\.title)
+                try check(!browsers.isEmpty && picker.indexOfSelectedItem == 0 && picker.itemTitles == [L.text("browserSettings.useSystemDefaultBrowser")] + browsers.map(\.title)
                           && browsers.allSatisfy { $0.kind == .app && $0.refreshed() != nil }, "browser picker defaults to system and lists only installed apps")
                 picker.selectItem(at: browsers.count)
                 _ = picker.sendAction(picker.action, to: picker.target)
@@ -144,23 +145,28 @@ final class NativeChecks {
                 saved.selectItem(at: 0)
                 _ = saved.sendAction(saved.action, to: saved.target)
                 try check(prefs.value.webBrowserID == nil, "can return to following macOS without changing its associations")
+                let supported = try browserFixtures(in: scratch)
+                settings.installedBrowsers = { supported }
+                settings.openBrowser(.chrome)
                 let buttons = settings.form.subviews.compactMap { $0 as? Button }
-                try check(buttons.filter { $0.title == "自动化权限" }.count == 2 && !buttons.contains { $0.title == "连接标签…" },
-                          "Chrome and Edge use system automation without extension setup")
+                try check(buttons.filter { $0.title == L.text("browserSettings.automationAccess") }.count == 1 && !buttons.contains { $0.title == "连接标签…" },
+                          "the active browser shows its own automation control without extension setup")
                 var opened = 0, refreshed = 0
                 settings.openDiskAccess = { opened += 1; return true }
                 settings.didChangeSource = { refreshed += 1 }
-                buttons.first { $0.title == "完全磁盘访问…" }?.handler?()
+                buttons.first { $0.title == L.text("browserSettings.filesPermissions") }?.performClick(nil)
+                settings.form.subviews.compactMap { $0 as? Button }.first { $0.title == L.text("browserSettings.fullDiskAccess") }?.handler?()
                 try check(opened == 1 && refreshed == 0, "disk permission shortcut only opens the system pane on request")
                 for _ in 0..<2 { settings.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification)) }
                 try check(refreshed == 1, "returning from disk permissions refreshes sources once")
                 settings.needsBookmarkAccess = { $0 == .chrome }
-                settings.browserSummary = { $0 == .chrome ? "本机书签 0 条。自动化返回 0 条网页书签。　已授权读取普通窗口标签。" : "" }
+                settings.bookmarkSummary = { $0 == .chrome ? L.text("pimTapDelegate.localBookmarks", 0, L.text("browserAutomation.automationReturnedNoWebBookmarks")) : "" }
+                settings.browserSummary = { $0 == .chrome ? L.text("browserAutomation.accessGrantedToTabsIn") : "" }
                 settings.render()
                 let restricted = settings.form.subviews.compactMap { $0 as? Button }
-                guard let grant = restricted.first(where: { $0.title == "授权书签目录…" }) else { throw SmokeFailure("missing folder permission control") }
+                guard let grant = restricted.first(where: { $0.title == L.text("browserSettings.allowFolder") }) else { throw SmokeFailure("missing folder permission control") }
                 try check(grant.currentlySelected && grant.frame.maxY < settings.scroll.contentSize.height &&
-                          restricted.filter { $0.title == "完全磁盘访问…" }.count == 1,
+                          restricted.filter { $0.title == L.text("browserSettings.fullDiskAccess") }.count == 1,
                           "blocked bookmark folder has a visible, separate action below Chrome")
                 try capture(settings.surface, "web-folder-access")
                 let root = scratch.appendingPathComponent("Google/Chrome", isDirectory: true)
@@ -174,7 +180,7 @@ final class NativeChecks {
             if page == .general {
                 try check(settings.loginSwitch.state == .off && loginStatus == .off, "login switch reads without registering")
                 settings.loginSwitch.performClick(nil)
-                try check(loginStatus == .requiresApproval && settings.loginSwitch.state == .on && settings.note.stringValue.contains("允许"),
+                try check(loginStatus == .requiresApproval && settings.loginSwitch.state == .on && settings.note.stringValue.contains(L.text("settings.allowPimtapInSystemSettings")),
                           "pending login approval visible with injected service")
                 loginStatus = .enabled
                 settings.focus()
@@ -465,7 +471,7 @@ final class NativeChecks {
                 let picker = launcher.editorDialog(for: project.target, editors: options, switching: true) { chosen = $0 }
                 picker.makeFirstResponder(picker.cancel)
                 _ = picker.handleKey?(event(125))
-                try check((picker.firstResponder as? GuideButton)?.toolTip?.contains("最近用过") == true,
+                try check((picker.firstResponder as? GuideButton)?.toolTip?.contains(L.text("dialogs.recentlyUsed")) == true,
                           "Down selects the editor that already had this folder open")
                 _ = picker.handleKey?(event(48))
                 _ = picker.handleKey?(event(48, flags: .shift))
@@ -655,7 +661,7 @@ final class NativeChecks {
         try await eventually("Tab enters Zed even with no history database") {
             self.session.scope.projectEditor == editor && !self.session.pending && self.session.results.rows.isEmpty
         }
-        try check(!launcher.view.chooseProject.isHidden && launcher.view.emptyButton.title == "选择项目文件夹…" &&
+        try check(!launcher.view.chooseProject.isHidden && launcher.view.emptyButton.title == L.text("navigation.chooseFolder") &&
                   panel.firstResponder === field.editor, "empty Zed scope can open a folder without changing focus")
         try capture(launcher.view, "zed-empty")
         let manual = base.appendingPathComponent("manual folder", isDirectory: true)
@@ -860,26 +866,90 @@ final class NativeChecks {
         let service = LoginItem(status: { .off }, register: {}, unregister: {}, showSystemSettings: {})
         let settings = Settings(store: local, keys: hot, loginItem: service)
         let form = settings.form
-        settings.browserSummary = { $0 == .safari ? "标签来源已关闭" : "自动加载 12 条书签。已授权读取普通窗口标签。" }
+        settings.bookmarkSummary = { _ in L.text("pimTapDelegate.automaticallyLoaded", 12) }
+        settings.browserSummary = { _ in L.text("browserAutomation.accessGrantedToTabsIn") }
         settings.panel.appearance = NSAppearance(named: .aqua)
+        try check(settings.tabs.options.allSatisfy { $0.focusRingType == .none },
+                  "settings tabs use their own selection highlight without a system focus ring")
         for page in SettingsPage.allCases {
             settings.page = page
             settings.render()
             try capture(settings.surface, "settings-" + String(describing: page))
+            if page == .browsers { try exerciseBrowserSettings(settings) }
             try check(form.subviews.allSatisfy { $0.frame.minX >= 0 && $0.frame.maxX <= form.width && $0.frame.maxY <= form.frame.height },
                       page.rawValue + " fits the settings document")
+            for control in form.subviews.compactMap({ $0 as? PreferenceSwitch }) {
+                let size = control.intrinsicContentSize
+                try check(control.frame.width >= size.width && control.frame.height >= size.height &&
+                          !form.subviews.contains { $0 is NSControl && $0 !== control && $0.frame.intersects(control.frame) },
+                          page.rawValue + " fits the native switch without overlapping adjacent controls")
+            }
         }
+        try exercisePluginSettings(settings)
+        settings.page = .keys
+        settings.render()
+        guard let grave = form.subviews.compactMap({ $0 as? Button }).first(where: { $0.title.contains(L.text("settings.backtick")) }) else {
+            throw SmokeFailure("missing Command-Grave launcher preset")
+        }
+        grave.performClick(nil)
+        try check(settings.candidate == .commandGrave && settings.saveButton?.isEnabled == true,
+                  "Command-Grave can be selected without sending a system shortcut")
+        settings.recorder?.performClick(nil)
+        let chord = event(UInt16(kVK_ANSI_Grave), flags: .command, chars: "`")
+        try check(settings.panel.performKeyEquivalent(with: chord) && settings.candidate == .commandGrave &&
+                  settings.recorder?.title == "⌘`" && !settings.recording && hot.active(.launcher) == nil,
+                  "recording Command-Grave previews the same physical key without registering it")
+        settings.resetCandidate()
+        settings.page = .terminal
+        settings.render()
+        func terminalPicker(_ name: String) throws -> NSPopUpButton {
+            guard let picker = form.subviews.compactMap({ $0 as? NSPopUpButton }).first(where: { $0.accessibilityLabel() == name }) else {
+                throw SmokeFailure("missing terminal picker " + name)
+            }
+            return picker
+        }
+        let trigger = try terminalPicker(L.text("settings.trigger"))
+        let app = try terminalPicker(L.text("preview.terminal"))
+        try check(trigger.title == ">" && app.indexOfSelectedItem == TerminalApp.allCases.firstIndex(of: .ghostty), "terminal defaults to Ghostty")
+        trigger.selectItem(withTitle: "$")
+        trigger.sendAction(trigger.action, to: trigger.target)
+        let source = try terminalPicker(L.text("settings.searchSources"))
+        try check(source.isEnabled && source.title == "Bash & Zsh", "terminal searches both histories by default")
+        source.selectItem(withTitle: "Zsh")
+        source.sendAction(source.action, to: source.target)
+        guard let toggle = form.subviews.compactMap({ $0 as? PreferenceSwitch }).first else { throw SmokeFailure("missing terminal history toggle") }
+        toggle.performClick(nil)
+        let disabledSource = try terminalPicker(L.text("settings.searchSources"))
+        try check(!disabledSource.isEnabled, "disabling history disables source selection")
+        let terminal = PreferenceStore(directory: local.directory).value.terminal
+        try check(terminal.trigger == .dollar && !terminal.searchHistory && terminal.source == .zsh, "terminal settings persist immediately")
+        local.update { $0.terminalSettings = nil }
         settings.tabs.options[0].performClick(nil)
         let groups = form.subviews.compactMap { $0 as? SettingsChoices }
         guard let sizes = groups.first(where: { $0.layoutStyle == .previews }),
               let modes = groups.first(where: { $0.layoutStyle == .modes }),
-              let navigation = form.subviews.compactMap({ $0 as? PreferenceSwitch }).first(where: { $0.accessibilityLabel() == "Tab 用于键盘导航" })
+              let navigation = form.subviews.compactMap({ $0 as? PreferenceSwitch }).first(where: { $0.accessibilityLabel() == L.text("preferenceImport.useTabForKeyboardNavigation") })
         else { throw SmokeFailure("missing general settings controls") }
         try check(form.y <= settings.scroll.contentSize.height && sizes.selectedSegment == 0 && modes.selectedSegment == 0,
                   "all general settings visible at default size")
+        guard let slider = form.subviews.compactMap({ $0 as? GlassSlider }).first,
+              let reset = form.subviews.compactMap({ $0 as? SettingsAction }).first(where: { $0.title == L.text("glassAppearance.reset") })
+        else { throw SmokeFailure("missing glass controls") }
+        slider.integerValue = 88
+        slider.sendAction(slider.action, to: slider.target)
+        try check(PreferenceStore(directory: local.directory).value.glassTransparency == 88 && sizes.previewGlass == .current(88),
+                  "glass slider previews and saves the local preference")
+        settings.panel.makeFirstResponder(slider)
+        try check(!settings.key(event(124)) && settings.page == .general, "slider arrows do not change tabs")
+        reset.performClick(nil)
+        try check(slider.integerValue == GlassAppearance.standard && sizes.previewGlass == .current(nil) &&
+                  local.value.glassTransparency == GlassAppearance.standard, "restore the default glass level")
         sizes.options[1].performClick(nil)
         modes.options[1].performClick(nil)
-        navigation.performClick(nil)
+        try check(settings.panel.makeFirstResponder(navigation) && settings.key(event(123)) && settings.key(event(124)) &&
+                  settings.panel.firstResponder === navigation && settings.page == .general,
+                  "switch keeps keyboard focus without changing tabs")
+        try check(settings.key(event(36)) && navigation.state == .on, "Return toggles the focused system switch")
         let saved = PreferenceStore(directory: local.directory).value
         try check(saved.expanded && saved.mode == .apps && saved.keyboardNavigation, "cards, modes and switch persist immediately")
         settings.panel.makeFirstResponder(modes.options[1])
@@ -890,7 +960,23 @@ final class NativeChecks {
         try capture(settings.surface, "settings-dark")
         settings.panel.makeFirstResponder(settings.tabs.options[0])
         _ = settings.key(event(123))
-        try check(settings.page == .backup, "settings tabs wrap with arrow keys")
+        try check(settings.page == .backup && settings.panel.firstResponder === settings.tabs.options.last &&
+                  settings.tabs.options.filter { $0.acceptsFirstResponder }.count == 1,
+                  "settings tabs wrap with arrow keys and keep focus on the selected tab")
+        guard let filesTab = settings.tabs.options.first(where: { $0.title == SettingsPage.files.displayName }) else {
+            throw SmokeFailure("missing Files tab")
+        }
+        filesTab.performClick(nil)
+        try check(settings.page == .files && filesTab.currentlySelected &&
+                  settings.tabs.options.filter { $0.currentlySelected }.count == 1,
+                  "clicking Files selects only that tab")
+        try capture(settings.surface, "settings-files-dark")
+        settings.panel.selectNextKeyView(nil)
+        try check(settings.panel.firstResponder !== filesTab, "Tab leaves the selected settings tab")
+        settings.panel.selectPreviousKeyView(nil)
+        try check((settings.panel.firstResponder === filesTab) == filesTab.canBecomeKeyView,
+                  "Shift-Tab follows the system keyboard navigation preference for settings tabs")
+        if settings.panel.firstResponder === filesTab { try capture(settings.surface, "settings-files-keyboard") }
         settings.panel.setContentSize(NSSize(width: Settings.defaultSize.width, height: 510))
         settings.page = .general
         settings.render()
@@ -905,8 +991,17 @@ final class NativeChecks {
         else { throw SmokeFailure("missing protected settings") }
         choice.options[1].performClick(nil)
         toggle.performClick(nil)
-        try check(choice.selectedSegment == 0 && toggle.state == .off && protected.note.stringValue.contains("保护"),
+        try check(choice.selectedSegment == 0 && toggle.state == .off && protected.note.stringValue.contains(L.text("settings.settingsUnreadableOriginalFileProtected")),
                   "failed preference writes preserve the selected card and switch state")
+        protected.panel.appearance = NSAppearance(named: .darkAqua)
+        protected.page = .backup
+        protected.render()
+        let actions = protected.form.subviews.compactMap { $0 as? Button }
+        try check(actions.contains { $0.title == L.text("diagnosticSettings.exportLog") && $0.isEnabled && $0.acceptsFirstResponder } &&
+                  actions.contains { $0.title == L.text("diagnosticSettings.clearLog") && $0.isEnabled && $0.acceptsFirstResponder } &&
+                  actions.contains { $0.title == L.text("backupSettings.exportSettings") && !$0.isEnabled },
+                  "diagnostics remain accessible when preferences are protected")
+        try capture(protected.surface, "diagnostics-dark")
     }
 
     func exercisePreferenceReview() throws {
@@ -922,16 +1017,16 @@ final class NativeChecks {
         settings.render()
         try capture(settings.surface, "backup")
         let controls = settings.form.subviews.compactMap { $0 as? Button }
-        try check(controls.contains { $0.title == "导出配置…" && $0.isEnabled } &&
-                  controls.contains { $0.title == "从 iCloud 恢复…" && $0.isEnabled } &&
-                  controls.contains { $0.title == "撤销上次导入" && !$0.isEnabled }, "backup and restore work independently of automatic backup")
+        try check(controls.contains { $0.title == L.text("backupSettings.exportSettings") && $0.isEnabled } &&
+                  controls.contains { $0.title == L.text("backupSettings.restoreFromIcloud") && $0.isEnabled } &&
+                  controls.contains { $0.title == L.text("backupSettings.undoImport") && !$0.isEnabled }, "backup and restore work independently of automatic backup")
         let folder = scratch.appendingPathComponent("BackupTests", isDirectory: true)
         try manager.createDirectory(at: folder, withIntermediateDirectories: false)
         let destination = try CloudBackup(directory: folder, excluding: local.directory) { _ in true }
         local.update { $0.cloudBackup = destination }
         settings.render()
         try capture(settings.surface, "backup-enabled")
-        try check(settings.form.subviews.compactMap { $0 as? Button }.contains { $0.title == "立即备份" && $0.isEnabled },
+        try check(settings.form.subviews.compactMap { $0 as? Button }.contains { $0.title == L.text("backupSettings.backUpNow") && $0.isEnabled },
                   "enabled backup offers a manual snapshot")
         guard let locationToggle = settings.form.subviews.compactMap({ $0 as? PreferenceSwitch }).first else {
             throw SmokeFailure("missing backup location controls")
@@ -958,7 +1053,7 @@ final class NativeChecks {
             dialog.surface.subviews.compactMap { $0 as? NSScrollView }.first?.documentView?.subviews.compactMap { $0 as? Check } ?? []
         }
         let exportChoices = checks(in: exporting)
-        try check(exportChoices.count == 5 && exportChoices[0].title.contains("搜索目录") && exportChoices[1].title.contains("固定文件夹"),
+        try check(exportChoices.count == 5 && exportChoices[0].title.contains(L.text("backupLocations.searchFolder")) && exportChoices[1].title.contains(L.text("backupLocations.pinnedFolder")),
                   "manual export lists search directories and pins separately")
         exportChoices[1].performClick(nil)
         exportChoices[2].performClick(nil)
@@ -1004,7 +1099,7 @@ final class NativeChecks {
         choicesForExclusions[0].performClick(nil)
         excluding.end(true)
         try capture(excluding.surface, "backup-exclusions")
-        try check(excluding.ok.title == "确认并应用" && local.value.pins == [disk], "excluding a pin requires another confirmation")
+        try check(excluding.ok.title == L.text("preferenceTransfer.confirm") && local.value.pins == [disk], "excluding a pin requires another confirmation")
         excluding.end(true)
         try check(local.value.pins.isEmpty && local.value.excludedPaths.map(\.localPath) == [folder.localPath] && !local.value.filePolicy.allowed(folder, folder: true), "explicit confirmation applies exclusion and cleans up the pin")
         try check(hot.active(fileTarget) == nil, "confirmed exclusion releases the folder shortcut")
@@ -1098,7 +1193,7 @@ final class NativeChecks {
         local.update { $0.expanded = false }
         settings.applicationIndex = { [finder] }
         settings.undoImport()
-        try check(settings.lastImport == nil && settings.note.stringValue.contains("失效") && !local.value.expanded,
+        try check(settings.lastImport == nil && settings.note.stringValue.contains(L.text("preferenceTransfer.appsOrPreferencesChangedUndo")) && !local.value.expanded,
                   "stale undo expires without overwriting the latest choices")
         settings.resolve = { target in target.id == finder.id ? finder : nil }
         local.update { $0.editBinding(for: finder) { $0.shortcut = .suggested } }
@@ -1281,7 +1376,7 @@ final class NativeChecks {
                   "Return waits for the other profile's snapshot")
         session.updateTabs([row], pending: false, partial: true, refresh: true)
         key(36)
-        try check(launcher.selected == nil && !launcher.executing && launcher.view.help.stringValue.contains("部分标签"),
+        try check(launcher.selected == nil && !launcher.executing && launcher.view.help.stringValue.contains(L.text("navigation.someTabsOnlySelectR")),
                   "one visible match from a partial snapshot cannot receive Return")
         key(18, .command, "1")
         key(18, .command, "1")
@@ -1310,7 +1405,9 @@ final class NativeChecks {
             NSGraphicsContext.restoreGraphicsState()
             func alpha(_ x: Int, _ y: Int) -> CGFloat? { bitmap.colorAt(x: x, y: y)?.alphaComponent }
             try check([0, width - 1].allSatisfy { x in [0, height - 1].allSatisfy { alpha(x, $0) == 0 } } &&
-                      alpha(width / 2, height / 2) == 1 && alpha(19, 0) == 1, "transparent corners and opaque middle at height \(height)")
+                      alpha(width / 2, height / 2) == 1 && alpha(19, 0) == 1 &&
+                      alpha(width / 2, height - Int(Style.headingHeight / 2)) == 1,
+                      "full blur coverage behind the query and results at height \(height)")
         }
     }
 
@@ -1328,8 +1425,219 @@ final class NativeChecks {
         }
     }
 
+    func reopen() async throws {
+        try manager.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer {
+            launcher.dismiss(restore: false)
+            board.releaseGlobally()
+            try? manager.removeItem(at: scratch)
+        }
+        let (url, id) = try ProjectReceiver.make(in: scratch, regular: true)
+        guard let root = DiskObject.read(scratch), let item = AppCatalog.application(at: url) else {
+            throw SmokeFailure("missing receiver app")
+        }
+        store.update { $0.searchHome = false; $0.addRoot(root, to: \.appRoots) }
+        session.applications = [item]
+        session.indexing = false
+        routeSyntheticKeys()
+        let config = NSWorkspace.OpenConfiguration()
+        config.arguments = ["--minimize-window"]
+        config.addsToRecentItems = false
+        let receiver = try await NSWorkspace.shared.openApplication(at: url, configuration: config)
+        defer { receiver.terminate() }
+        try await eventually("receiver minimized its only window") {
+            self.manager.fileExists(atPath: self.scratch.appendingPathComponent("minimized").path)
+        }
+        func switchToReceiver() throws {
+            launcher.show()
+            try type("receiver")
+            try check(launcher.selected?.id == item.id && launcher.actions.first == .activate, "Return will switch to running receiver")
+            key(36)
+        }
+        try switchToReceiver()
+        try await eventually("Return restores the original key window from the Dock") {
+            !self.panel.isVisible && NSWorkspace.shared.frontmostApplication == receiver &&
+                self.manager.fileExists(atPath: self.scratch.appendingPathComponent("restored").path)
+        }
+        receiver.hide()
+        try await eventually("receiver is hidden in the background") { receiver.isHidden && !receiver.isActive }
+        try switchToReceiver()
+        try await eventually("Return brings the hidden receiver to the foreground") {
+            !self.panel.isVisible && !receiver.isHidden && NSWorkspace.shared.frontmostApplication == receiver
+        }
+        try check(NSRunningApplication.runningApplications(withBundleIdentifier: id) == [receiver], "only one receiver instance")
+    }
+
+    private func exerciseQuitApps() async throws {
+        let (url, id) = try ProjectReceiver.make(in: scratch, regular: true)
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = false
+        config.createsNewApplicationInstance = true
+        config.addsToRecentItems = false
+        let first = try await NSWorkspace.shared.openApplication(at: url, configuration: config)
+        let second = try await NSWorkspace.shared.openApplication(at: url, configuration: config)
+        let original = session.runningApps
+        // LaunchServices can move focus while the temporary apps finish launching.
+        let wasPinned = launcher.pinned
+        launcher.pinned = true
+        defer {
+            launcher.dismiss(restore: false)
+            launcher.pinned = wasPinned
+            session.runningApps = original
+        }
+        session.runningApps = {
+            RunningApp.list().filter { $0.object.runningApp?.bundleID == id && $0.object.runningApp?.url.localPath == url.localPath }
+        }
+        try await eventually("two disposable instances are available") { self.session.runningApps().count == 2 }
+        launcher.show()
+        try type("kill")
+        try check(launcher.view.projectPreview.active && session.runningPreview.rows.count == 2, "kill previews both instances")
+        try capture(launcher.view, "quit-entry")
+        guard let target = session.runningPreview.rows.last else { throw SmokeFailure("missing preview instance") }
+        launcher.view.projectPreview.list.onSelect?(target.id, false)
+        try check(session.scope.inQuitApps && launcher.selected?.id == target.id && launcher.openDialog == nil,
+                  "preview click only selects the requested instance")
+        key(53)
+        tab()
+        try check(session.scope.inQuitApps && field.editor?.string == "" && launcher.actions.first == .quit,
+                  "Tab enters the running application list")
+        try await Task.sleep(for: .milliseconds(1100))
+        try capture(launcher.view, "quit-apps")
+        for (app, force) in [(first, false), (second, true)] {
+            panel.focus()
+            try type(String(app.processIdentifier))
+            try check(launcher.selected?.object.runningApp?.resolve() == app && app.bundleIdentifier == id,
+                      "PID selects only the designated temporary instance")
+            if force { key(124) }
+            key(36)
+            guard let dialog = launcher.openDialog as? Dialog else { throw SmokeFailure("missing quit confirmation") }
+            try check(dialog.firstResponder === dialog.cancel && dialog.ok.title == (force ? L.text("execution.forceQuit") : L.text("execution.quitApp")),
+                      "quit confirmation defaults to cancel")
+            dialog.sendEvent(event(36))
+            try check(launcher.openDialog == nil && !app.isTerminated, "Return on cancel leaves the app running")
+            key(36)
+            launcher.openDialog?.sendEvent(event(48))
+            launcher.openDialog?.sendEvent(event(36))
+            try await eventually(force ? "force quit reached the remaining instance" : "normal quit reached the selected instance") { app.isTerminated }
+            if !force { try check(!second.isTerminated, "other instance of the same bundle stayed open") }
+            session.runningAppsChanged()
+            try check(launcher.selected == nil && launcher.actions.isEmpty, "termination clears the selected instance")
+        }
+        key(53)
+        try check(session.scope == .root && session.text == "kill", "Escape restores the command")
+    }
+
+    private func exerciseTerminal() async throws {
+        let original = launcher.runTerminal
+        let saved = store.value.terminalSettings
+        let home = session.historyHome
+        let wasPinned = launcher.pinned
+        launcher.pinned = true
+        defer {
+            launcher.pinned = wasPinned
+            launcher.dismiss(restore: false)
+            launcher.runTerminal = original
+            session.historyHome = home
+            store.update { $0.terminalSettings = saved }
+        }
+        session.historyHome = scratch
+        try Data("echo '你好' | cat\npwd\n".utf8).write(to: scratch.appendingPathComponent(".zsh_history"))
+        store.update { $0.terminalSettings = nil }
+        var calls = [String]()
+        launcher.runTerminal = { app, text in
+            calls.append(app.rawValue + " " + text)
+            if calls.count == 1 { throw TerminalApp.Failure.denied }
+        }
+        launcher.show()
+        try type(">")
+        try await eventually("terminal history loads in isolation") { !self.session.pending && self.session.results.rows.count == 2 }
+        key(36)
+        try check(calls.isEmpty && launcher.selected == nil, "bare trigger does not run a history item")
+        try type("> pwd")
+        board.clearContents()
+        board.setString("echo first\necho second", forType: .string)
+        key(9, .command, "v")
+        key(36)
+        try check(launcher.selected == nil && !launcher.executing && session.text == "> pwd", "rejected multiline paste disarms the old command")
+        try type("> echo")
+        try await eventually("command precedes matching shell history") { !self.session.pending && self.session.results.rows.count == 2 }
+        key(125)
+        try capture(launcher.view, "terminal-command")
+        tab()
+        try check(field.editor?.string == "> echo '你好' | cat" && calls.isEmpty, "Tab fills a command without running it")
+        key(36)
+        try await eventually("denied command keeps input") { !self.launcher.executing && self.launcher.hasSession && calls.count == 1 }
+        try check(launcher.view.toast.stringValue == TerminalApp.Failure.denied.displayName, "automation rejection is actionable")
+        let report = scratch.appendingPathComponent("terminal-diagnostics.txt")
+        try await store.diagnostics.export(to: report, excluding: store.directory)
+        let log = try String(contentsOf: report, encoding: .utf8)
+        try check(log.contains("ERROR terminalDenied") && !log.contains("echo") && !log.contains("你好") && !log.contains(scratch.path),
+                  "terminal denial reaches diagnostics without command text or history paths")
+        launcher.pinned = false
+        key(36)
+        key(36)
+        try await eventually("explicit retry closes the launcher") { !self.launcher.hasSession }
+        try check(calls == Array(repeating: "Ghostty echo '你好' | cat", count: 2), "dispatch preserves shell text and suppresses duplicate Return")
+        launcher.show()
+        try type("> echo $HOME")
+        key(8, .command, "c")
+        try check(board.string(forType: .string) == "echo $HOME" && !launcher.hasSession && calls.count == 2,
+                  "copy omits the trigger and never dispatches")
+    }
+
     /// Uses the app's own field editor, key routing and temporary pasteboard.
     /// This does not assert that macOS assigned foreground focus to our app.
+    private func exerciseDiagnosticRoutes() async throws {
+        let directory = scratch.appendingPathComponent("Diagnostics")
+        let log = DiagnosticLog(directory: directory)
+        let local = PreferenceStore(directory: scratch.appendingPathComponent("Unreadable"), readOnly: true, diagnostics: log)
+        let settings = Settings(store: local, keys: hot)
+        defer { settings.close() }
+        settings.show(.backup)
+        let actions = settings.form.subviews.compactMap { $0 as? Button }
+        guard let clear = actions.first(where: { $0.title == L.text("diagnosticSettings.clearLog") }),
+              let export = actions.first(where: { $0.title == L.text("diagnosticSettings.exportLog") }) else { throw SmokeFailure("missing diagnostics") }
+        let file = directory.appendingPathComponent("events.json")
+        log.flush()
+        settings.panel.makeFirstResponder(clear)
+        for key: UInt16 in [53, 36] {
+            settings.panel.sendEvent(event(36))
+            guard let dialog = settings.helpDialog else { throw SmokeFailure("missing clear confirmation") }
+            try check(dialog.firstResponder === dialog.cancel, "clearing diagnostics defaults to Cancel")
+            dialog.sendEvent(event(key))
+            try check(settings.presentedDialog == nil && settings.panel.firstResponder === clear && manager.fileExists(atPath: file.path),
+                      "Escape or default Return preserves the log and restores focus")
+        }
+        export.performClick(nil)
+        guard let picker = settings.preferencePicker else { throw SmokeFailure("missing diagnostic save panel") }
+        try check(picker.nameFieldStringValue.hasSuffix(".txt"), "diagnostic export uses a text file")
+        guard let include = picker.accessoryView as? Check else { throw SmokeFailure("missing crash stack choice") }
+        try check(include.state == .off && include.acceptsFirstResponder, "crash stacks require an explicit choice")
+        include.performClick(nil)
+        try check(include.state == .on, "user can opt in for this export")
+        picker.cancel(nil)
+        try await eventually("cancelling export leaves the local log intact") {
+            settings.presentedDialog == nil && self.manager.fileExists(atPath: file.path)
+        }
+        export.performClick(nil)
+        guard let next = settings.preferencePicker else { throw SmokeFailure("missing second diagnostic save panel") }
+        try check((next.accessoryView as? Check)?.state == .off, "new export does not inherit consent")
+        next.cancel(nil)
+        try await eventually("dismiss second diagnostic export") {
+            settings.presentedDialog == nil && settings.panel.attachedSheet == nil
+        }
+        guard let currentClear = settings.form.subviews.compactMap({ $0 as? Button }).first(where: { $0.title == L.text("diagnosticSettings.clearLog") }) else {
+            throw SmokeFailure("missing clear action after closing the save panel")
+        }
+        currentClear.performClick(nil)
+        guard let confirmation = settings.helpDialog else { throw SmokeFailure("missing clear confirmation after export") }
+        confirmation.sendEvent(event(124))
+        confirmation.sendEvent(event(36))
+        try await eventually("explicit clear removes only the local diagnostic log") {
+            settings.presentedDialog == nil && !self.manager.fileExists(atPath: file.path)
+        }
+    }
+
     func routes() async throws {
         try manager.createDirectory(at: scratch, withIntermediateDirectories: true)
         try manager.createDirectory(at: output, withIntermediateDirectories: true)
@@ -1341,6 +1649,10 @@ final class NativeChecks {
         let docs = project.appendingPathComponent("docs", isDirectory: true)
         try check(store.update { $0.configured = true; $0.searchHome = false; $0.fileRoots = [docs] }, "isolated route settings")
         routeSyntheticKeys()
+        try exerciseBookmarkConfirmation(in: scratch)
+        try await exerciseDiagnosticRoutes()
+        try exerciseClipRoutes()
+        try await exercisePluginRoutes(launcher)
         session.indexing = false
         panel.ignoresMouseEvents = true
         if CommandLine.arguments.contains("--require-spotlight") {
@@ -1364,8 +1676,8 @@ final class NativeChecks {
         try check(!launcher.hasSession && !panel.isVisible, "external click dismisses the compact panel without waiting for key resignation")
         launcher.show()
         try capture(launcher.view, "entry")
-        for (category, term, sample) in [(Category.files, "", "pdf "), (.folders, "", "设计"), (.contents, "", "会议"),
-                                         (.files, ",", ",设计"), (.files, "'", "'会议")] {
+        for (category, term, sample) in [(Category.files, "", "pdf "), (.folders, "", L.text("navigation.designSample")), (.contents, "", L.text("navigation.meetingSample")),
+                                         (.files, ",", L.text("navigation.folderSample")), (.files, "'", L.text("navigation.contentSample"))] {
             launcher.navigate { session.enter(.category(category)) }
             if !term.isEmpty { try type(term) }
             try await eventually("empty file scope offers a relevant starting point") {
@@ -1421,8 +1733,142 @@ final class NativeChecks {
         key(36)
         try check(board.string(forType: .string) == "0.25" && !panel.isVisible && !launcher.hasSession, "real Return copies to private board and dismisses")
         try exercisePartialTabs()
+        try await exerciseTerminal()
+        if CommandLine.arguments.contains("--quit-apps") { try await exerciseQuitApps() }
         if CommandLine.arguments.contains("--installed-editors") { try await installedEditorKeys() }
+        try exerciseAppBindingRoutes(in: scratch)
         print("PASS · \(checks) keyboard and search checks")
+    }
+
+    private func exerciseClipRoutes() throws {
+        let clips = ClipController(store: store, board: board)
+        defer { clips.close(resume: false); launcher.openClips = nil }
+        launcher.openClips = { [unowned self] in
+            self.launcher.suspendPanel()
+            clips.show(allowPaste: false)
+        }
+        clips.onClose = { [unowned self] resume in
+            if resume { self.launcher.resume() } else { self.launcher.dismiss(restore: false) }
+        }
+        launcher.show()
+        launcher.navigate { session.type("clip") }
+        try check(launcher.selected?.object == .entry(.clipboard), "clip command is selectable")
+        launcher.runDefault()
+        try check(launcher.suspended && !panel.isVisible && clips.view.input.editor != nil, "clipboard owns the only visible search input")
+        try capture(clips.view, "clipboard-empty")
+        clips.panel.sendEvent(event(45, flags: .command, chars: "n"))
+        guard let editor = clips.dialog, let name = editor.surface.subviews.compactMap({ $0 as? NSTextField }).first(where: { $0.isEditable }),
+              let body = editor.surface.subviews.compactMap({ ($0 as? NSScrollView)?.documentView as? NSTextView }).first else { throw SmokeFailure("snippet form") }
+        name.stringValue = "每周进展"
+        editor.makeFirstResponder(body)
+        body.insertText("本周完成", replacementRange: .init(location: 0, length: 0))
+        editor.sendEvent(event(36, chars: "\r"))
+        try check(clips.dialog === editor && body.string == "本周完成\n", "Return in the body inserts a newline")
+        body.insertText("下周计划", replacementRange: body.selectedRange())
+        try capture(editor.surface, "snippet-editor")
+        editor.sendEvent(event(36, flags: .command, chars: "\r"))
+        try check(clips.dialog == nil && clips.current?.text == "本周完成\n下周计划", "Command Return saves a multiline snippet")
+        clips.panel.sendEvent(event(49, chars: " "))
+        try check(clips.dialog != nil, "Space previews the saved text")
+        clips.dialog?.sendEvent(event(53))
+        clips.configure()
+        if let settings = clips.dialog { try capture(settings.surface, "clipboard-recording") }
+        clips.dialog?.sendEvent(event(53))
+        try check(!store.value.clips.recording, "opening recording controls does not opt in")
+        clips.panel.sendEvent(event(53))
+        try check(!clips.panel.isVisible && panel.isVisible && session.text == "clip", "Escape restores the previous launcher query")
+        launcher.dismiss(restore: false)
+    }
+
+    private func exerciseClips() throws {
+        let local = PreferenceStore(directory: scratch.appendingPathComponent("ClipTests", isDirectory: true))
+        let controller = ClipController(store: local, board: board)
+        let library = controller.library
+        let view = controller.view
+        let options = ClipOptions(recording: true)
+        let monitor = controller.monitor
+        defer { monitor.stop() }
+        var sourceID = "org.demo.Editor"
+        var secure = false
+        monitor.frontmost = { sourceID }
+        monitor.secureInput = { secure }
+        func externalCopy(_ value: String) {
+            board.clearContents()
+            board.setString(value, forType: .string)
+            monitor.tick()
+        }
+        monitor.start()
+        externalCopy("before consent")
+        try check(local.update { $0.clips.recording = true; $0.clips.excluded = ["org.demo.Excluded"] }, "enable recording in isolated settings")
+        monitor.start()
+        monitor.tick()
+        try check(library.history.isEmpty, "enabling history never imports existing contents")
+        externalCopy("expected")
+        try check(library.history.first?.text == "expected", "monitor observes new external content")
+        secure = true
+        externalCopy("protected")
+        secure = false
+        sourceID = "org.demo.Excluded"
+        monitor.tick()
+        externalCopy("excluded")
+        sourceID = "org.demo.Editor"
+        externalCopy("ambiguous source")
+        monitor.stop()
+        externalCopy("asleep")
+        monitor.start()
+        monitor.tick()
+        try check(local.update { $0.clips.recording = false }, "pause fixture recording")
+        monitor.start()
+        externalCopy("paused")
+        try check(library.history.map(\.text) == ["expected"], "secure input, exclusion, app change, sleep and pause prevent capture")
+        monitor.stop()
+        try check(library.clear() && board.string(forType: .string) == "paused", "clear leaves system content alone")
+        let work = ClipGroup(name: "工作", color: 1), dev = ClipGroup(name: "开发", color: 2)
+        let main = library.saved.groups[0]
+        try check(library.edit { $0.groups += [work, dev] }, "two editable snippet groups")
+        library.save(Clip(title: "查看本地端口", text: "lsof -i -P | grep LISTEN"), group: dev.id)
+        library.save(Clip(title: "收件确认", text: "收到，谢谢！我会在今天下班前回复。"), group: main.id)
+        library.refresh(options, adding: Clip(source: "org.demo.Browser", text: "https://developer.apple.com/documentation/appkit"))
+        library.save(Clip(title: "项目周报", text: "本周完成的工作、遇到的问题和下周计划"), group: work.id)
+        board.clearContents()
+        board.setString("git status --short --branch", forType: .string)
+        let source = "org.demo.Terminal"
+        let item = ClipBoard.read(board, source: source, options: options)
+        try check(item?.text == "git status --short --branch", "read plain text from fixture pasteboard")
+        library.refresh(options, adding: item)
+        controller.changeScope(.all)
+        try check(controller.current?.text == item?.text && controller.rows.count == 5, "mixed chronological clip results")
+        try capture(view, "clipboard")
+        controller.panel.appearance = NSAppearance(named: .darkAqua)
+        try capture(view, "clipboard-dark")
+        controller.panel.appearance = nil
+        view.input.stringValue = "确认"
+        controller.reload()
+        try check(controller.rows.count == 1, "snippet title found in mixed view")
+        _ = controller.handle(event(48))
+        try check(controller.scope == .history && controller.rows.isEmpty, "Tab keeps the clipboard query")
+        _ = controller.handle(event(48))
+        try check(controller.current?.title == "收件确认", "Tab selects the saved group")
+        _ = controller.handle(event(48, flags: .shift))
+        try check(controller.scope == .history, "Shift-Tab returns to history")
+        _ = controller.handle(event(53))
+        try check(controller.rows.count == 2, "Escape clears search before closing")
+        _ = controller.handle(event(36))
+        try check(board.string(forType: .string) == item?.text && ClipBoard.read(board, source: source, options: options) == nil,
+                  "Return without a target only copies and suppresses self capture")
+        for type in ClipBoard.blocked {
+            board.clearContents()
+            board.setString("sensitive fixture", forType: .string)
+            board.setString("1", forType: type)
+            try check(ClipBoard.read(board, source: source, options: options) == nil, "ignore protected pasteboard type")
+        }
+        let image = NSImage(size: NSSize(width: 24, height: 32), flipped: false) { rect in NSColor.orange.setFill(); rect.fill(); return true }
+        board.clearContents()
+        board.setData(image.tiffRepresentation!, forType: .tiff)
+        guard let photo = ClipBoard.read(board, source: source, options: options), let bytes = photo.png else { throw SmokeFailure("image clip") }
+        try check(library.save(photo, group: main.id) != nil && library.clear() &&
+                  ClipLibrary(directory: local.directory).saved.items.first?.png == bytes, "saved image survives history clear and reload")
+        try check(ClipBoard.write(photo, to: board, rich: false) && board.data(forType: .png) == bytes, "paste back the saved PNG")
     }
 
     func offscreen() async throws {
@@ -1436,7 +1882,9 @@ final class NativeChecks {
         try check(store.update { $0.configured = true; $0.searchHome = false; $0.fileRoots = [scratch] }, "fixture-only settings")
         try check(PackagedStartup.checkSwitch(in: scratch), "login switch uses an isolated service")
         try exerciseSettingsLayout()
+        try exerciseAppBindings(in: scratch)
         try exercisePanelMask()
+        try exerciseClips()
         try await exerciseBrowserRows()
         try await exerciseWebOpening()
         try exercisePreferenceReview()
@@ -1457,7 +1905,7 @@ final class NativeChecks {
             try? manager.removeItem(at: scratch)
         }
         let product = project.appendingPathComponent("build/PimTap.app", isDirectory: true)
-        try check(panel.title == "PimTap" && panel.accessibilityLabel() == "PimTap 搜索", "PimTap search window and accessibility label")
+        try check(panel.title == "PimTap" && panel.accessibilityLabel() == L.text("panel.pimtapSearch"), "PimTap search window and accessibility label")
         try check(AppCatalog.application(at: product)?.object.local?.bundleID == "org.pimtap.app", "PimTap application catalog identity")
         try await exerciseMenuRabbit(in: product)
         try check(PackagedStartup.checkSwitch(in: scratch), "Login switch handles first registration, failure, approval, resume and removal using an isolated service")
@@ -1647,6 +2095,7 @@ final class NativeChecks {
     }
 }
 
+print("Testing PimTap in \(L.language)")
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 ProjectReceiver.serveIfRequested(app)
@@ -1654,6 +2103,7 @@ Task { @MainActor in
     do {
         let checks = NativeChecks()
         if CommandLine.arguments.contains("--installed-projects") { try await checks.installedProjects() }
+        else if CommandLine.arguments.contains("--reopen") { try await checks.reopen() }
         else if CommandLine.arguments.contains("--routes") { try await checks.routes() }
         else if CommandLine.arguments.contains("--offscreen") { try await checks.offscreen() }
         else if CommandLine.arguments.contains("--packaged-startup") { try await checks.packagedStartup() }

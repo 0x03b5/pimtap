@@ -2,24 +2,33 @@ import AppKit
 
 /// Track the existing button, leaving hit testing, menu presentation and tint to AppKit.
 @MainActor
-final class MenuRabbit: NSObject {
+final class MenuRabbit: NSObject, NSViewToolTipOwner {
     private weak var item: NSStatusItem?
-    private let idle: NSImage
+    private let idle: NSImage?
     private let reduceMotion: () -> Bool
+    private let mouseLocation: () -> NSPoint
+    private var hintTag: NSView.ToolTipTag?
+    var hint = ""
     private var tracking: NSTrackingArea?
     private var hovering = false
     private weak var trackingMenu: NSMenu?
     private var animation: Task<Void, Never>?
-    private lazy var frames = (1..<20).map { Self.frame(idle, at: CGFloat($0) / 20) }
+    private lazy var frames = idle.map { image in
+        (1..<20).map { Self.frame(image, at: CGFloat($0) / 20) }
+    } ?? []
 
-    init(item: NSStatusItem, image: NSImage,
+    init(item: NSStatusItem, image: NSImage?,
+         mouseLocation: @escaping () -> NSPoint = { NSEvent.mouseLocation },
          reduceMotion: @escaping () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }) {
         self.item = item
         idle = image
+        self.mouseLocation = mouseLocation
         self.reduceMotion = reduceMotion
         super.init()
         guard let button = item.button else { return }
-        button.image = image
+        // A bare SwiftPM executable has no app resource bundle. Keep its fallback static.
+        button.image = image ?? Style.icon("hare.fill", size: 17)
+        hintTag = button.addToolTip(button.bounds, owner: self, userData: nil)
         let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
         button.addTrackingArea(area)
         tracking = area
@@ -30,10 +39,20 @@ final class MenuRabbit: NSObject {
             name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
     }
 
+    func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint,
+              userData: UnsafeMutableRawPointer?) -> String {
+        // AppKit can request the hint after the pointer has left the original tracking point.
+        guard hovering, let button = item?.button, view === button, button.isEnabled,
+              let window = button.window else { return "" }
+        let current = button.convert(window.convertPoint(fromScreen: mouseLocation()), from: nil)
+        // A status button's visibleRect can extend beyond its bounds into the desktop.
+        return button.bounds.intersection(button.visibleRect).contains(current) ? hint : ""
+    }
+
     @objc(mouseEntered:) func mouseEntered(with event: NSEvent) {
         guard !hovering, trackingMenu == nil, item?.button?.isEnabled == true else { return }
         hovering = true
-        guard !reduceMotion() else { return }
+        guard idle != nil, !reduceMotion() else { return }
         animation = Task { [weak self] in
             // Moving past other menu extras shouldn't set the rabbit off.
             do {
@@ -82,6 +101,8 @@ final class MenuRabbit: NSObject {
 
     func detach() {
         reset()
+        if let hintTag { item?.button?.removeToolTip(hintTag) }
+        hintTag = nil
         if let tracking { item?.button?.removeTrackingArea(tracking) }
         tracking = nil
         item = nil

@@ -268,7 +268,7 @@ private final class ChromiumFixture {
     let deadline = ContinuousClock.now.advanced(by: .seconds(3))
     while session.pending && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
     #expect(!session.pending && session.results.rows.map(\.item.kind) == [.tab, .bookmark])
-    #expect(automation.summary(.chrome).contains("已授权"))
+    #expect(automation.summary(.chrome).contains(L.text("browserAutomation.accessGrantedToTabsIn")))
     session.type("")
     #expect(session.webItems(in: .root).isEmpty)
     session.type("gitlab.")
@@ -309,26 +309,34 @@ private final class ChromiumFixture {
     let events = ChromiumEvents(pid: getpid(), transport: chrome.send)
     let tabs = try events.snapshot(browser: .chrome, session: UUID()).items
     let marks = try events.bookmarks(browser: .chrome, session: UUID()).items
-    session.applications = [Item(app.object, title: "gitlab.", subtitle: "")]
     session.demandTabs = { $0 != nil }
     session.type("gitlab.")
-    #expect(session.results.rows.map(\.item.kind) == [.app, .folder, .file])
     session.updateTabs([], liveBookmarks: marks, pending: true, refresh: true)
     #expect(session.results.selected?.kind == .bookmark)
     session.updateTabs(tabs, liveBookmarks: marks, pending: false, refresh: true)
-    let order: [Kind] = [.tab, .bookmark, .app, .folder, .file]
-    #expect(session.results.rows.map(\.item.kind) == order && session.results.selected?.kind == .tab)
+    #expect(session.results.selected?.kind == .tab)
+
+    session.updateTabs([], pending: true, refresh: false)
+    session.applications = [Item(app.object, title: "gitlab.", subtitle: "")]
+    session.type("gitlab.")
+    #expect(session.results.rows.map(\.item.kind) == [.app, .folder, .file])
+    session.updateTabs([], liveBookmarks: marks, pending: true, refresh: true)
+    #expect(session.results.rows.map(\.item.kind) == [.app, .bookmark, .folder, .file])
+    #expect(session.results.selectedID == app.id)
+    session.updateTabs(tabs, liveBookmarks: marks, pending: false, refresh: true)
+    let order: [Kind] = [.app, .tab, .bookmark, .folder, .file]
+    #expect(session.results.rows.map(\.item.kind) == order && session.results.selectedID == app.id)
     #expect(session.results.added.isEmpty)
     let hits = session.results.rows.map { Hit($0.item, rank: $0.item.kind == .tab ? 5 : 1) }
     #expect(session.query.ordered(hits.reversed()).map(\.item.kind) == order)
     let tab = try #require(hits.first { $0.item.kind == .tab })
     let mark = try #require(hits.first { $0.item.kind == .bookmark })
     let counts = [disk.id: 5, app.id: 4, mark.id: 3, tab.id: 2, folder.id: 2]
-    let ranked: [Kind] = [.file, .app, .bookmark, .tab, .folder]
+    let ranked: [Kind] = [.app, .file, .bookmark, .tab, .folder]
     #expect(session.query.ordered(hits.reversed(), counts: counts).map(\.item.kind) == ranked)
     let entry = Hit(Item(.entry(.tabs), title: "搜索标签", subtitle: ""), rank: 1)
     let alias = Hit(Item(folder), rank: 0)
-    #expect(session.query.ordered([entry, alias] + hits, counts: counts).prefix(3).map(\.id) == [folder.id, entry.id, disk.id])
+    #expect(session.query.ordered([entry, alias] + hits, counts: counts).prefix(3).map(\.id) == [folder.id, entry.id, app.id])
 
     let learning = Learning(store)
     session.ranking = learning.ranking
@@ -338,8 +346,8 @@ private final class ChromiumFixture {
     session.updateTabs([], pending: true, refresh: false)
     session.type("gitlab.")
     session.updateTabs(tabs, liveBookmarks: marks, pending: false, refresh: true)
-    #expect(session.results.rows.map(\.item.kind) == [.file, .tab, .bookmark, .app, .folder])
-    #expect(session.results.selectedID == disk.id)
+    #expect(session.results.rows.map(\.item.kind) == [.app, .file, .tab, .bookmark, .folder])
+    #expect(session.results.selectedID == app.id)
     #expect(learning.ranking(session.query)?.counts(in: hits) == [disk.id: 2, tab.id: 1])
     #expect(Learning(store).ranking(session.query)?.counts(in: hits) == [disk.id: 2])
     store.update { $0.tabs[.chrome] = .off }
@@ -356,7 +364,7 @@ private final class ChromiumFixture {
     let account = try fixture.file("Google/Chrome/Default/AccountBookmarks")
     try web.json(chrome.url).write(to: account)
     let picked = BookmarkSource.profileFiles(.chrome, in: account.deletingLastPathComponent())
-    #expect(picked.map(\.location) == [file, account] && picked.last?.profile == "Default · 账号书签")
+    #expect(picked.map(\.location) == [file, account] && picked.last?.displayProfile == "Default" + L.text("bookmarks.accountBookmarks"))
     try await reload()
     #expect(!service.needsAutomation(.chrome) && service.items.count == 1)
     let secondProfile = try fixture.file("Google/Chrome/Profile 2/Bookmarks")

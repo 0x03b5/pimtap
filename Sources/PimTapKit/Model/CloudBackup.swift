@@ -22,6 +22,13 @@ struct CloudBackup: Codable, Equatable, Sendable {
     enum Problem: String, Error {
         case folder = "请在 iCloud 云盘中选择已下载的专用文件夹。"
         case unavailable = "备份目录已变化或不可用，请检查 iCloud 云盘并重新选择。"
+
+        var displayName: String {
+            switch self {
+            case .folder: L.text("cloudBackup.chooseADedicatedDownloadedFolder")
+            case .unavailable: L.text("cloudBackup.backupFolderChangedOrUnavailable")
+            }
+        }
     }
     static let limit = 10
     let directory: URL
@@ -145,13 +152,13 @@ final class BackupController {
     private func run() async {
         guard let destination = store.value.cloudBackup else { return }
         guard let apps = applicationIndex() else {
-            status = "正在等待应用索引，完成后将自动备份。"
+            status = L.text("cloudBackup.backupWillStartWhenApp")
             return
         }
         writing = true
         let force = manual
         manual = false
-        status = "正在写入备份…"
+        status = L.text("cloudBackup.writingBackup")
         defer {
             writing = false
             if queued { queued = false; schedule(now: manual) }
@@ -163,12 +170,13 @@ final class BackupController {
                 savingReceipt = true
                 let saved = store.update { $0.cloudBackup = result }
                 savingReceipt = false
-                guard saved else { status = "已写入文件，但本机无法记录备份时间。"; return }
+                guard saved else { status = L.text("cloudBackup.fileSavedButTheBackup"); return }
             }
             status = nil
         } catch {
             guard !Task.isCancelled, destination == store.value.cloudBackup else { return }
-            status = (error as? CloudBackup.Problem)?.rawValue ?? (error as? SharedPreferences.Problem)?.rawValue ?? "备份失败，请检查 iCloud 云盘、目录权限和磁盘空间。"
+            store.diagnostics.record(.backupFailed, code: (error as NSError).code)
+            status = (error as? CloudBackup.Problem)?.displayName ?? (error as? SharedPreferences.Problem)?.displayName ?? L.text("cloudBackup.backupFailedCheckIcloudDrive")
         }
     }
 }

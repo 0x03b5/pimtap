@@ -56,14 +56,20 @@ struct AppCatalog {
         let resources = url.appendingPathComponent("Contents/Resources", isDirectory: true)
         let table = plist(resources.appendingPathComponent("InfoPlist.loctable"))
         var names: [String] = []
+        var englishName: String?
         for locale in ["zh_CN", "zh-Hans", "en", "zh_TW"] {
             let strings = table?[locale] as? [String: Any] ?? plist(resources.appendingPathComponent("\(locale).lproj/InfoPlist.strings"))
             if let localized = strings?["CFBundleDisplayName"] as? String ?? strings?["CFBundleName"] as? String,
-               !localized.isEmpty, !localized.contains("$(") { names.append(localized) }
+               !localized.isEmpty, !localized.contains("$(") {
+                names.append(localized)
+                if locale == "en" { englishName = localized }
+            }
         }
         let english = url.deletingPathExtension().lastPathComponent
-        let title = names.first(where: { $0.unicodeScalars.contains { (0x3400...0x9fff).contains($0.value) } })
+        let chineseName = names.first(where: { $0.unicodeScalars.contains { (0x3400...0x9fff).contains($0.value) } })
             ?? Self.names(for: id).first ?? english
+        // Keep every localized name searchable regardless of the display language.
+        let title = L.language == "en" ? englishName ?? english : chineseName
         names += [english, info["CFBundleName"] as? String, info["CFBundleDisplayName"] as? String].compactMap { $0 }
         names += Self.names(for: id)
         guard let app = DiskObject.read(url, appID: id, name: title), !app.isPlaceholder else { return nil }

@@ -11,6 +11,10 @@ xcuserdata/
 *.xcuserstate
 *.xcresult/
 *.xcarchive/
+*.dSYM/
+*.dSYM.aar
+*.dSYM.aea
+recipient.pem
 
 # Per-machine credentials and signing material
 .env
@@ -23,6 +27,9 @@ xcuserdata/
 *.local.xcconfig
 
 # Local diagnostics
+*.ips
+*.crash
+PimTap-诊断-*.txt
 *.log
 *.trace/
 *.profraw

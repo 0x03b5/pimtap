@@ -4,6 +4,14 @@ import Foundation
 enum Visibility: String, Codable, CaseIterable, Sendable {
     case off = "关闭", scope = "仅范围", direct = "主框直搜"
 
+    var displayName: String {
+        switch self {
+        case .off: L.text("preferences.off")
+        case .scope: L.text("preferences.scopeOnly")
+        case .direct: L.text("preferences.mainSearch")
+        }
+    }
+
     func allows(_ scope: Scope, _ browser: Browser, category: Category) -> Bool {
         if self == .off { return false }
         if self == .direct && (scope == .root || scope == .category(.all)) { return true }
@@ -56,6 +64,8 @@ struct Preferences: Codable, Sendable {
     var shortcut: Shortcut?
     var mode: Mode = .mixed
     var expanded = false
+    // Local display preference. Older configurations omit the key.
+    var glassTransparency: Int?
     var mouseScreen = true
     var recentEnabled = false
     var recents: [DiskObject] = []
@@ -77,7 +87,22 @@ struct Preferences: Codable, Sendable {
     var learning = true
     var showThumbnails = true
     var keyboardNavigation = false
+    // Device-local. Missing keys preserve existing features and add no plugins.
+    var disabledFeatures: Set<String>?
+    var pluginStates: [String: Bool]?
+    var pluginReceipts: [String: SignedPluginData]?
+    var pluginAutoImport: Bool?
     var directCalculation: Bool?
+    var terminalSettings: TerminalSettings?
+    var terminal: TerminalSettings {
+        get { terminalSettings ?? TerminalSettings() }
+        set { terminalSettings = newValue }
+    }
+    var clipSettings: ClipOptions?
+    var clips: ClipOptions {
+        get { clipSettings ?? ClipOptions() }
+        set { clipSettings = newValue }
+    }
     var cloudBackup: CloudBackup?
 
     func discoversBookmarks(_ browser: Browser) -> Bool {
@@ -179,39 +204,45 @@ struct Preferences: Codable, Sendable {
 
 @MainActor
 final class PreferenceStore {
+    lazy var plugins = PluginRegistry(store: self, source: .application)
     let directory: URL
+    let diagnostics: DiagnosticLog
     private(set) var value: Preferences
     private(set) var readOnly = false
     var file: URL { directory.appendingPathComponent("settings.json") }
     var didChange: (() -> Void)?
     var onError: ((String) -> Void)?
 
-    convenience init(locations: AppLocations = .current) {
+    convenience init(locations: AppLocations = .current, diagnostics: DiagnosticLog = DiagnosticLog()) {
         do {
             try locations.importPreviousSettings()
-            self.init(directory: locations.data)
+            self.init(directory: locations.data, diagnostics: diagnostics)
         } catch {
-            self.init(directory: locations.data, readOnly: true)
+            self.init(directory: locations.data, readOnly: true, diagnostics: diagnostics)
         }
     }
 
-    init(directory: URL, readOnly: Bool = false) {
+    init(directory: URL, readOnly: Bool = false, diagnostics: DiagnosticLog = DiagnosticLog()) {
         self.directory = directory
+        self.diagnostics = diagnostics
         value = Preferences()
         self.readOnly = readOnly
-        guard !readOnly else { return }
+        guard !readOnly else { diagnostics.record(.settingsReadFailed); return }
         if FileManager.default.fileExists(atPath: file.path) {
             do {
                 value = try Preferences.read(from: file)
                 value.clearIneligible()
-            } catch { self.readOnly = true }
+            } catch {
+                self.readOnly = true
+                diagnostics.record(.settingsReadFailed, code: (error as NSError).code)
+            }
         }
     }
 
     @discardableResult
     func update(_ change: (inout Preferences) -> Void) -> Bool {
         guard !readOnly else {
-            onError?("设置无法读取，已保留原文件。请检查设置目录。")
+            onError?(L.text("preferences.canTReadSettingsThe"))
             return false
         }
         var next = value
@@ -223,7 +254,8 @@ final class PreferenceStore {
             didChange?()
             return true
         } catch {
-            onError?("设置未保存，请检查磁盘空间和设置目录权限。")
+            diagnostics.record(.settingsWriteFailed, code: (error as NSError).code)
+            onError?(L.text("preferences.settingsWerenTSavedCheck"))
             return false
         }
     }

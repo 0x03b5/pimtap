@@ -1,17 +1,20 @@
 import AppKit
 
 final class SearchSurface: Canvas {
+    private let header = Canvas()
+    private var glassPreference: Int?
+    private(set) var glass = GlassAppearance.current(nil)
     let input = QueryField()
     private let magnifier = NSImageView()
-    let back = Button("返回", icon: "chevron.left", hint: "返回上一层  ⇧Tab")
-    let guide = Button(icon: "questionmark.circle", hint: "快速上手  ⌘/", size: 16)
-    let quick = Button(icon: "square.grid.2x2", hint: "快捷访问  ↓", size: 16)
-    let chooseProject = Button(icon: "folder.badge.plus", hint: "选择项目文件夹…  ⌘O", size: 16)
-    let filter = Button("全部来源", icon: "chevron.down", hint: "切换搜索来源", size: 11)
-    let top = Button(icon: "pin", hint: "置顶窗口", size: 16)
-    let settings = Button(icon: "slider.horizontal.3", hint: "搜索设置  ⌘,", size: 17)
-    let clear = Button(icon: "xmark.circle.fill", hint: "清除关键词", size: 15)
-    private let toolLine = Line()
+    let back = Button(L.text("preview.back"), icon: "chevron.left", hint: L.text("searchSurface.goBackTab"))
+    let guide = Button(icon: "questionmark.circle", hint: L.text("searchSurface.quickStart"), size: 16)
+    let quick = Button(icon: "square.grid.2x2", hint: L.text("searchSurface.quickAccess"), size: 16)
+    let chooseProject = Button(icon: "folder.badge.plus", hint: L.text("searchSurface.chooseProjectFolderO"), size: 16)
+    let filter = Button(L.text("items.allSources"), icon: "chevron.down", hint: L.text("searchSurface.changeSearchSource"), size: 11)
+    let top = Button(icon: "pin", hint: L.text("searchSurface.keepWindowOnTop"), size: 16)
+    let settings = Button(icon: "slider.horizontal.3", hint: L.text("searchSurface.searchSettings"), size: 17)
+    let clear = Button(icon: "xmark.circle.fill", hint: L.text("navigation.clearSearch"), size: 15)
+    private lazy var toolbar = SearchToolbar(filter: filter, pin: top, settings: settings)
     private let border = Line()
     private let indicator = Line()
     private let body = Canvas()
@@ -23,20 +26,26 @@ final class SearchSurface: Canvas {
     let calculation = CalculationView()
     private var projectSource: ProjectSource?
     private var inProjects: Bool { projectSource != nil }
+    private var inQuitApps = false
     let count = Style.label(size: 12.5, weight: .medium, color: Style.muted)
     let status = Button()
-    let favorite = Button("固定", icon: "star", hint: "固定或移除  ⌘D", size: 12)
-    let detail = Button(icon: "sidebar.right", hint: "查看详情", size: 14)
+    let favorite = Button(L.text("pimTapController.pin"), icon: "star", hint: L.text("searchSurface.pinOrUnpinD"), size: 12)
+    let detail = Button(icon: "sidebar.right", hint: L.text("searchSurface.details"), size: 14)
     let emptyTitle = Style.label(size: 17, weight: .medium)
     let emptyBody = Style.paragraph(size: 13)
     let emptyButton = Button()
     let blankPreview = Style.paragraph(size: 14)
     let footer = Canvas()
     let help = Style.label(size: 13, color: Style.muted)
-    let toast = Style.label(size: 13, weight: .medium, color: .white)
+    let toast = Style.label(size: 13, weight: .medium, color: .textBackgroundColor)
     private let messageBackground = Canvas()
     private var actionButtons: [Button] = []
     private var activeActions: [Action] = []
+    private let more = Button(L.text("searchSurface.more"), icon: "ellipsis.circle", hint: L.text("searchSurface.moreActions"), size: 18)
+    private var actionIndex = 0
+    private var optionHeld = false
+    private var trackingMenus = Set<ObjectIdentifier>()
+    private var targetID: String?
     var onAction: ((Action) -> Void)?
     var showDetails = false { didSet { needsLayout = true } }
     var slim: Bool { bounds.width < 710 }
@@ -44,17 +53,14 @@ final class SearchSurface: Canvas {
 
     init() {
         super.init(frame: .zero)
-        fill = NSColor(name: nil) { appearance in
-            appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-                ? NSColor(srgbRed: 0.09, green: 0.12, blue: 0.17, alpha: 0.70)
-                : NSColor(srgbRed: 0.965, green: 0.978, blue: 1.0, alpha: 0.72)
-        }
-        install(magnifier, back, input, quick, guide, chooseProject, clear, filter, toolLine, top, settings, border, indicator, body, footer, messageBackground)
+        install(header, magnifier, back, input, quick, guide, chooseProject, clear, toolbar, border, indicator, body, footer, messageBackground)
         chooseProject.isHidden = true
         body.install(count, status, favorite, detail, list, emptyTitle, emptyBody, emptyButton, vertical, preview, projectPreview, blankPreview, calculation)
-        footer.install(footerLine, help)
+        footer.install(footerLine, help, more)
+        more.imagePosition = .imageAbove
+        more.handler = { [weak self] in self?.showMoreActions() }
         messageBackground.addSubview(toast)
-        messageBackground.fill = NSColor(srgbRed: 0.06, green: 0.13, blue: 0.23, alpha: 0.95)
+        messageBackground.fill = .labelColor
         messageBackground.radius = 15
         messageBackground.isHidden = true
         magnifier.image = Style.icon("magnifyingglass", size: 23, weight: .regular)
@@ -69,11 +75,41 @@ final class SearchSurface: Canvas {
         indicator.fill = Style.blue
         indicator.isHidden = true
         for label in [emptyTitle, emptyBody, blankPreview, help, toast] { label.alignment = .center }
-        count.setAccessibilityLabel("搜索结果数量")
-        footer.setAccessibilityLabel("可用动作")
-        footer.fill = NSColor.white.withAlphaComponent(0.045)
+        count.setAccessibilityLabel(L.text("searchSurface.resultCount"))
+        footer.setAccessibilityLabel(L.text("searchSurface.availableActions"))
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(updateAppearance),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(updateActionFocus), name: NSControl.textDidChangeNotification, object: input)
+        for name in [NSMenu.didBeginTrackingNotification, NSMenu.didEndTrackingNotification] {
+            center.addObserver(self, selector: #selector(menuChanged), name: name, object: nil)
+        }
+        updateAppearance()
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    @objc private func updateAppearance() {
+        let workspace = NSWorkspace.shared
+        let contrast = workspace.accessibilityDisplayShouldIncreaseContrast
+        let appearance = GlassAppearance.current(glassPreference)
+        glass = appearance
+        header.fill = NSColor(name: nil) { _ in NSColor.windowBackgroundColor.withAlphaComponent(appearance.headerAlpha) }
+        body.fill = NSColor(name: nil) { _ in NSColor.textBackgroundColor.withAlphaComponent(appearance.contentAlpha) }
+        footer.fill = NSColor(name: nil) { _ in NSColor.windowBackgroundColor.withAlphaComponent(appearance.footerAlpha) }
+        toolbar.updateAppearance(appearance, contrast: contrast, reduceMotion: workspace.accessibilityDisplayShouldReduceMotion)
+        for line in [border, vertical, footerLine] { line.fill = contrast ? .labelColor : Style.line }
+        list.increaseContrast = contrast
+        projectPreview.list.increaseContrast = contrast
+        more.plainColor = contrast ? .labelColor : Style.toolLabel
+        for button in actionButtons { button.plainColor = more.plainColor }
+    }
+
+    @objc private func menuChanged(_ note: Notification) {
+        guard let menu = note.object as? NSMenu else { return }
+        if note.name == NSMenu.didBeginTrackingNotification { trackingMenus.insert(ObjectIdentifier(menu)) }
+        else { trackingMenus.remove(ObjectIdentifier(menu)) }
+        updateActionFocus()
+    }
 
     func setExpanded(_ expanded: Bool) {
         for item in [body, footer, border] { item.isHidden = !expanded }
@@ -83,23 +119,30 @@ final class SearchSurface: Canvas {
     func setEditing(_ editing: Bool) { indicator.isHidden = !editing }
 
     func configure(_ session: SearchSession, pinned: Bool) {
+        if glassPreference != session.store.value.glassTransparency {
+            glassPreference = session.store.value.glassTransparency
+            updateAppearance()
+        }
+        targetID = session.results.selectedID
         let scope = session.scope
-        if projectSource != scope.projectSource {
+        if projectSource != scope.projectSource || inQuitApps != scope.inQuitApps {
+            inQuitApps = scope.inQuitApps
             projectSource = scope.projectSource
             if let host = scope.projectHost {
                 let icon = Icons.shared.image(for: host).copy() as? NSImage
                 icon?.size = NSSize(width: 20, height: 20)
                 back.image = icon
                 back.imageScaling = .scaleProportionallyDown
-            } else { back.image = Style.icon(scope.combinesEditors ? "clock.arrow.circlepath" : "chevron.left") }
+            } else if inQuitApps { back.image = Style.icon("xmark.octagon.fill") }
+            else { back.image = Style.icon(scope.combinesEditors ? "clock.arrow.circlepath" : "chevron.left") }
         }
         if session.calculating { calculation.show(session) } else { calculation.clear() }
         count.isHidden = inProjects || session.calculating
-        status.isHidden = inProjects || session.calculating
+        status.isHidden = inProjects || session.calculating || inQuitApps
         back.isHidden = scope == .root
         back.title = scope.name
-        back.setAccessibilityLabel("返回上一层  " + scope.name)
-        back.toolTip = (scope.folder?.url.path ?? scope.name) + " · 返回上一层  ⇧Tab"
+        back.setAccessibilityLabel(L.text("searchSurface.goBackFrom", scope.name))
+        back.toolTip = (scope.folder?.url.path ?? scope.name) + L.text("searchSurface.backTab")
         magnifier.isHidden = !back.isHidden
         quick.isHidden = scope != .root
         guide.isHidden = !session.isQuick
@@ -107,33 +150,47 @@ final class SearchSurface: Canvas {
         quick.currentlySelected = session.isQuick && session.visible
         clear.isHidden = session.text.isEmpty
         top.currentlySelected = pinned
+        top.setAccessibilityValue(pinned ? L.text("searchSurface.pinned") : L.text("searchSurface.unpinned"))
         top.image = Style.icon(pinned ? "pin.fill" : "pin", size: 16)
-        if session.calculating {
+        if session.inTerminal {
+            filter.image = Style.icon("terminal", size: 13)
+            filter.title = L.text("featureSettings.terminal")
+            filter.toolTip = L.text("searchSurface.terminalCommandSettings")
+            input.setAccessibilityLabel(L.text("items.terminalCommand"))
+        } else if session.calculating {
             filter.image = Style.icon("equal.circle", size: 13)
-            filter.title = "计算"
-            filter.toolTip = "主框直接计算设置"
-            input.placeholderString = "输入算式，如 128 × 3.5"
-            input.setAccessibilityLabel("本地算式")
-        } else if inProjects {
-            back.toolTip = session.store.value.keyboardNavigation ? "返回上一层  Esc" : "返回上一层  ⇧Tab"
+            filter.title = L.text("searchSurface.calculate")
+            filter.toolTip = L.text("searchSurface.searchFieldCalculationSettings")
+            input.placeholderString = L.text("searchSurface.enterAnExpressionEG")
+            input.setAccessibilityLabel(L.text("searchSurface.localExpression"))
+        } else if inQuitApps {
             filter.image = Style.icon("arrow.clockwise", size: 12)
-            filter.title = "刷新"
-            filter.toolTip = "重新读取最近项目  ⌘R"
-            input.placeholderString = scope.combinesEditors ? "搜项目、路径或编辑器" : "搜索项目名称或路径"
-            input.setAccessibilityLabel(scope.combinesEditors ? "所有编辑器的最近项目" : scope.name + " 最近项目")
+            filter.title = L.text("browserSettings.refresh")
+            filter.toolTip = L.text("searchSurface.refreshRunningAppsR")
+            input.placeholderString = L.text("searchSurface.searchByAppNamePinyin")
+            input.setAccessibilityLabel(L.text("searchSurface.filterAppsToQuit"))
+        } else if inProjects {
+            back.toolTip = session.store.value.keyboardNavigation ? L.text("searchSurface.goBackEsc") : L.text("searchSurface.goBackTab")
+            filter.image = Style.icon("arrow.clockwise", size: 12)
+            filter.title = L.text("browserSettings.refresh")
+            filter.toolTip = L.text("searchSurface.reloadRecentProjectsR")
+            input.placeholderString = scope.combinesEditors ? L.text("searchSurface.searchProjectsPathsOrEditors") : L.text("searchSurface.searchProjectNameOrPath")
+            input.setAccessibilityLabel(scope.combinesEditors ? L.text("searchSurface.recentProjectsInAllEditors") : L.text("resultList.recentProjects", scope.name))
         } else if let folder = scope.folder {
             filter.image = Style.icon(scope.isSingleLevel ? "folder" : "magnifyingglass", size: 12)
-            filter.title = scope.isSingleLevel ? Depth.current.rawValue : Depth.recursive.rawValue
-            filter.toolTip = "切换搜索层级  ⌃↩"
-            input.placeholderString = scope.isSingleLevel ? "筛选本层" : "搜目录及子目录"
+            filter.title = scope.isSingleLevel ? Depth.current.displayName : Depth.recursive.displayName
+            filter.toolTip = L.text("searchSurface.changeSearchDepth")
+            input.placeholderString = scope.isSingleLevel ? L.text("searchSurface.filterThisFolder") : L.text("searchSurface.searchThisFolderAndSubfolders")
             input.setAccessibilityLabel(folder.title + " · " + filter.title)
         } else {
             filter.image = Style.icon("chevron.down", size: 11)
-            filter.title = scope == .root ? (session.mode == .mixed ? scope.name : session.mode.rawValue) : "切换"
-            filter.toolTip = "选择来源"
-            input.placeholderString = scope == .root ? "搜索应用、文件或网页" : "搜索\(scope.name)"
+            filter.title = scope == .root ? (session.mode == .mixed ? scope.name : session.mode.displayName) : L.text("pimTapDelegate.switch")
+            filter.toolTip = L.text("searchSurface.chooseSource")
+            input.placeholderString = scope == .root ? L.text("panel.searchAppsFilesOrThe") : L.text("clipController.search", scope.name)
             input.setAccessibilityLabel(input.placeholderString)
         }
+        filter.setAccessibilityLabel(filter.toolTip ?? filter.title)
+        filter.setAccessibilityValue(filter.title)
         needsLayout = true
     }
 
@@ -143,21 +200,50 @@ final class SearchSurface: Canvas {
             activeActions = actions
             actionButtons = actions.map { action in
                 let shortcut = action == .chooseEditor ? "  ⇧⌘O" : action == .editFolder ? "  ⌘O" : ""
-                let button = Button(action.rawValue, icon: action.symbol, hint: action.rawValue + shortcut, size: 19)
+                let button = Button(action.displayName, icon: action.symbol, hint: action.displayName + shortcut, size: 19)
                 button.imagePosition = .imageAbove
+                button.plainColor = more.plainColor
                 button.handler = { [weak self] in self?.onAction?(action) }
-                footer.addSubview(button)
+                footer.addSubview(button, positioned: .below, relativeTo: more)
                 return button
             }
             needsLayout = true
         }
-        for (index, button) in actionButtons.enumerated() {
-            button.currentlySelected = selected == index
-            button.title = actions[index].rawValue + (option ? "  ⌥\(index + 1)" : "")
-            button.font = .systemFont(ofSize: slim ? 11 : 13, weight: index == selected ? .semibold : .regular)
-            button.setAccessibilityLabel((button.toolTip ?? actions[index].rawValue) + (index == selected ? "，回车执行" : ""))
-        }
+        if actionIndex != selected { needsLayout = true }
+        actionIndex = selected
+        optionHeld = option
         help.isHidden = !actions.isEmpty
+        updateActionFocus()
+    }
+
+    @objc func updateActionFocus() {
+        let keyWindow = window?.isKeyWindow == true
+        if !keyWindow { optionHeld = false }
+        let active = keyWindow && trackingMenus.isEmpty && !input.isComposing
+        let focused = window?.firstResponder as? NSButton
+        let receiver = active ? focused ?? actionButtons[safe: actionIndex] : nil
+        list.emphasizeSelection = active && focused == nil && actionIndex == 0
+        more.currentlySelected = receiver === more
+        more.keyHint = more.currentlySelected ? "↩" : ""
+        for (index, button) in actionButtons.enumerated() {
+            let receivesReturn = button === receiver
+            button.currentlySelected = receivesReturn
+            button.prominent = receivesReturn && (focused != nil || actionIndex != 0)
+            button.keyHint = active && optionHeld ? "⌥\(index + 1)" : receivesReturn ? "↩" : ""
+            button.setAccessibilityLabel((button.toolTip ?? button.title) + (receivesReturn ? L.text("searchSurface.pressReturnToRun") : ""))
+        }
+    }
+
+    private func showMoreActions() {
+        let menu = NSMenu()
+        for (index, button) in actionButtons.enumerated() where button.isHidden {
+            let action = activeActions[index]
+            menu.addItem(MenuItem(action.displayName, icon: action.symbol, hint: "⌥\(index + 1)") { [weak self, targetID] in
+                guard let self, let targetID, self.targetID == targetID, activeActions.contains(action) else { return }
+                onAction?(action)
+            })
+        }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: more.bounds.maxY), in: more)
     }
 
     func notice(_ message: String) {
@@ -177,23 +263,20 @@ final class SearchSurface: Canvas {
         super.layout()
         let width = bounds.width
         let h = Style.headingHeight
+        header.place(0, 0, width, h)
         let toolWidth: CGFloat = slim ? 28 : 34
-        let backWidth: CGFloat = back.isHidden ? 47 : min(inProjects ? 211 : 155, back.intrinsicContentSize.width + 18)
         magnifier.place(19, (h - 30) / 2, 29, 30)
-        back.place(13, (h - 34) / 2, backWidth, 34)
-        var x = width - 11
+        toolbar.position(right: width - 14, compact: slim)
+        var x = toolbar.frame.minX - 6
         func tool(_ button: NSView, _ buttonWidth: CGFloat) {
             if button.isHidden { return }
             x -= buttonWidth
             button.place(x, (h - 34) / 2, buttonWidth, 34)
             x -= 3
         }
-        tool(settings, toolWidth); tool(top, toolWidth)
-        x -= 6
-        toolLine.place(x, h / 2 - 9, 1, 18)
-        x -= 7
-        tool(filter, filter.title.count < 3 ? 60 : 90)
         tool(quick, toolWidth); tool(guide, toolWidth); tool(chooseProject, toolWidth); tool(clear, 26)
+        let backWidth = min(inProjects ? 211 : 155, back.intrinsicContentSize.width + 18, max(40, x - 140))
+        back.place(13, (h - 34) / 2, backWidth, 34)
         let start = back.isHidden ? 57 : backWidth + 24
         let inputHeight = input.intrinsicContentSize.height + 2
         input.place(start, (h - inputHeight) / 2, x - start - 6, inputHeight)
@@ -203,13 +286,14 @@ final class SearchSurface: Canvas {
         body.place(0, h, width, bodyHeight)
         let math = !calculation.isHidden
         calculation.place(0, 0, width, bodyHeight)
-        let singleColumn = slim || inProjects || math
+        let listOnly = inProjects || inQuitApps
+        let singleColumn = slim || listOnly || math
         let column = singleColumn ? width : floor(width * 0.55)
         let right = singleColumn ? 0 : column
-        let drawer = slim && !inProjects && showDetails
+        let drawer = slim && !listOnly && showDetails
         vertical.isHidden = singleColumn
         vertical.place(column, 0, 1, bodyHeight)
-        detail.isHidden = !slim || inProjects || math
+        detail.isHidden = !slim || listOnly || math
         detail.place(column - 37, 2, 30, 28)
         let edge = column - (detail.isHidden ? 10 : 39)
         let pinWidth: CGFloat = favorite.isHidden ? 0 : 83
@@ -226,20 +310,54 @@ final class SearchSurface: Canvas {
         blankPreview.place(right + 25, bodyHeight / 2 - 28, width - right - 50, 80)
         preview.place(right + 1, slim ? 29 : 0, width - right - 1, bodyHeight - (slim ? 29 : 0))
         projectPreview.place(right + 1, slim ? 29 : 0, width - right - 1, bodyHeight - (slim ? 29 : 0))
-        let hideDetails = inProjects || math || (slim && !drawer)
+        let hideDetails = listOnly || math || (slim && !drawer)
         projectPreview.isHidden = !projectPreview.active || hideDetails
         preview.isHidden = projectPreview.active || hideDetails || headingEmpty
         if singleColumn { blankPreview.isHidden = true }
         footer.place(0, h + bodyHeight, width, Style.footerHeight)
         footerLine.place(0, 0, width, 1)
         help.place(18, Style.footerHeight / 2 - 10, width - 36, 22)
-        let step = (width - 15) / CGFloat(max(1, actionButtons.count))
-        for (index, button) in actionButtons.enumerated() {
-            button.place(9 + step * CGFloat(index), 7, step - 4, Style.footerHeight - 14)
-        }
+        layoutActions(width: width)
         let noticeWidth = min(width - 24, toast.intrinsicContentSize.width + 36)
         messageBackground.place((width - noticeWidth) / 2, max(6, bounds.height - 78 - 39), noticeWidth, 31)
         toast.place(12, 6, noticeWidth - 24, 21)
+    }
+
+    private func layoutActions(width: CGFloat) {
+        let font = NSFont.systemFont(ofSize: slim ? 11.5 : 13, weight: .semibold)
+        func minimumWidth(_ button: Button) -> CGFloat {
+            max(64, ceil((button.title as NSString).size(withAttributes: [.font: font]).width) + 12)
+        }
+        let available = width - 16
+        let capacity = max(2, Int(available / (slim ? 86 : 98)))
+        let minimums = actionButtons.map(minimumWidth)
+        var slots = minimums
+        var count = actionButtons.count
+        if count > 1 && (count > capacity || slots.reduce(0, +) > available) {
+            // Size the interchangeable slot for every possible keyboard selection.
+            count = min(count, capacity)
+            repeat {
+                count -= 1
+                slots = Array(minimums.prefix(count - 1))
+                slots.append(minimums.dropFirst(count - 1).max() ?? 0)
+                slots.append(minimumWidth(more))
+            } while count > 1 && slots.reduce(0, +) > available
+        }
+        more.isHidden = count == actionButtons.count
+        // Keep the keyboard order intact. Reveal an overflow action in the last slot.
+        var visible = Array(actionButtons.prefix(count))
+        if actionIndex >= count, let chosen = actionButtons[safe: actionIndex] { visible[count - 1] = chosen }
+        if !more.isHidden { visible.append(more) }
+        for button in actionButtons { button.isHidden = !visible.contains(button) }
+        let extra = (available - slots.reduce(0, +)) / CGFloat(max(1, slots.count))
+        var x: CGFloat = 10
+        for (index, button) in visible.enumerated() {
+            let font = NSFont.systemFont(ofSize: slim ? 11.5 : 13, weight: button.currentlySelected ? .semibold : .medium)
+            if button.font != font { button.font = font }
+            let step = slots[index] + extra
+            button.place(x, 8, step - 4, Style.footerHeight - 16)
+            x += step
+        }
     }
 
     private var headingEmpty: Bool { preview.heading.stringValue.isEmpty }

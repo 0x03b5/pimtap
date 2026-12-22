@@ -6,15 +6,15 @@ struct FileBatch: Sendable {
         var message: String {
             switch self {
             case .ready: ""
-            case .partial: "已显示部分结果"
-            case .timeout: "文件搜索超时"
-            case .unavailable: "目录或系统索引不可用"
-            case .changed: "目录已移动或被替换，请重新选择"
-            case .noRoots: "尚未选择搜索目录"
-            case .chooseRoot: "请先在设置中选择这个目录"
-            case .missing: "路径不可访问或已被排除"
-            case .emptyQuery: "输入文件名或后缀继续搜索"
-            case .longQuery: "全文搜索最多支持 24 个关键词，请缩短后重试"
+            case .partial: L.text("fileSearch.partialResults")
+            case .timeout: L.text("fileSearch.fileSearchTimedOut")
+            case .unavailable: L.text("fileSearch.folderOrIndexUnavailable")
+            case .changed: L.text("fileSearch.folderMovedOrReplacedSelect")
+            case .noRoots: L.text("fileSearch.noSearchFoldersSelected")
+            case .chooseRoot: L.text("fileSearch.chooseThisFolderInSettings")
+            case .missing: L.text("fileSearch.pathInaccessibleOrExcluded")
+            case .emptyQuery: L.text("fileSearch.enterAFilenameOrExtension")
+            case .longQuery: L.text("fileSearch.fullTextSearchSupportsUp")
             }
         }
     }

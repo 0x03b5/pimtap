@@ -1,0 +1,81 @@
+import AppKit
+
+extension Settings {
+    func features() {
+        form.paragraph(L.text("featureSettings.builtInFeaturesComeWith"))
+        let terminal = defaults.terminal
+        let recording = defaults.clips.recording ? L.text("featureSettings.recordingStopsWhenDisabled") : L.text("featureSettings.pausedResumeInHistorySettings")
+        feature(.calculator, L.text("featureSettings.calculator"), "plus.forwardslash.minus", L.text("featureSettings.calcOfflineReturnCopiesThe"))
+        feature(.terminal, L.text("featureSettings.terminal"), "terminal", "\(terminal.trigger.rawValue) pwd  ·  \(terminal.application.displayName)", action: L.text("featureSettings.terminalMenu")) { [weak self] in
+            self?.show(.terminal)
+        }
+        feature(.clipboard, L.text("clipLibrary.clipboard"), "doc.on.clipboard", "clip  ·  \(recording)", action: L.text("featureSettings.history")) { [weak self] in
+            self?.openClips?(.clipboard)
+        }
+        feature(.snippets, L.text("clipController.snippets"), "text.quote", L.text("featureSettings.snippetSaveAndFindGrouped"), action: L.text("featureSettings.snippets")) { [weak self] in
+            self?.openClips?(.snippets)
+        }
+        if defaults.enabled(.calculator) {
+            form.toggle(L.text("preferenceImport.calculateInTheSearchField"), detail: L.text("featureSettings.typeAnExpressionToCalculate"), value: defaults.directCalculation == true) { [weak self] value in
+                self?.store.update { $0.directCalculation = value } ?? false
+            }
+        }
+        form.rule()
+        if defaults.hasClips { clipShortcut() }
+        form.button(L.text("featureSettings.browsePlugins"), icon: "puzzlepiece.extension", width: 138) { [weak self] in self?.show(.plugins) }
+    }
+
+    func clipShortcut() {
+        let key = keys.active(.clipboard)?.display ?? (defaults.clips.shortcut == nil ? L.text("featureSettings.unassigned") : L.text("featureSettings.inactive"))
+        form.label(defaults.clipTitle + "    " + key, width: 291)
+        form.button(L.text("featureSettings.setShortcut"), icon: "keyboard", x: 356, width: 140) { [weak self] in
+            guard let self else { return }
+            show(.keys, clips: true)
+        }
+    }
+
+    private func feature(_ feature: Builtin, _ title: String, _ symbol: String, _ detail: String,
+                         action: String? = nil, handler: @escaping () -> Void = {}) {
+        let enabled = defaults.enabled(feature)
+        let y = form.y
+        row(title, symbol, detail, height: 63)
+        if let action, enabled {
+            let button = SettingsAction(action, handler: handler)
+            button.soft = true
+            button.plainColor = .labelColor
+            form.addSubview(button)
+            button.place(327, y + 16, 105, 31)
+        }
+        toggle(title, id: "feature." + feature.rawValue, enabled: enabled, y: y + 18) { [weak self] value in
+            guard let self, store.update({ $0.setEnabled(value, for: feature) }) else { return false }
+            didChangeFeature?(feature)
+            render(keepScroll: true)
+            return true
+        }
+    }
+
+    private func row(_ title: String, _ symbol: String, _ detail: String, height: CGFloat) {
+        let icon = NSImageView()
+        icon.image = Style.icon(symbol, size: 21)
+        icon.contentTintColor = Style.blue
+        let name = Style.label(title, size: 14, weight: .semibold)
+        let description = Style.label(detail, size: 12, color: Style.muted)
+        description.toolTip = detail
+        form.add(Line(), height: 1, advance: 0)
+        form.install(icon, name, description)
+        icon.place(3, form.y + 15, 32, 32)
+        name.place(47, form.y + 10, 270, 22)
+        description.place(47, form.y + 32, 270, 20)
+        form.y += height
+    }
+
+    func toggle(_ title: String, id: String, enabled: Bool, y: CGFloat, change: @escaping (Bool) -> Bool) {
+        let control = PreferenceSwitch()
+        control.identifier = .init(id)
+        control.setAccessibilityLabel(title)
+        control.state = enabled ? .on : .off
+        control.changed = change
+        form.addSubview(control)
+        control.position(right: form.width, y: y)
+    }
+}

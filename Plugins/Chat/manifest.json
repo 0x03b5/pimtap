@@ -1,0 +1,17 @@
+{
+  "id": "org.pimtap.chat",
+  "title": "AI 快速对话",
+  "symbol": "bubble.left.and.bubble.right",
+  "keywords": [
+    "ask",
+    "ai",
+    "对话",
+    "ai对话",
+    "ai 对话框",
+    "ai对话框"
+  ],
+  "detail": "核对后发送到自选服务，密钥和问答仅限本次窗口。",
+  "author": "PimTap",
+  "version": 2,
+  "network": true
+}

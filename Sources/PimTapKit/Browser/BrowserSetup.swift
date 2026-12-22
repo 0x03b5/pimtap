@@ -98,7 +98,7 @@ struct BrowserSetup {
         for (name, data) in zip(files, contents) {
             try data.write(to: extensionFolder.appendingPathComponent(name), options: .atomic)
         }
-        let config: [String: Any] = ["name": NativeMessaging.name, "description": "PimTap Bridge 本机标签连接",
+        let config: [String: Any] = ["name": NativeMessaging.name, "description": L.text("browserSetup.pimtapBridgeForLocalTabs"),
                                      "path": executable.path, "type": "stdio", "allowed_origins": [NativeMessaging.origin]]
         try manager.createDirectory(at: hosts, withIntermediateDirectories: true)
         try JSONSerialization.data(withJSONObject: config, options: [.prettyPrinted, .sortedKeys]).write(to: url, options: .atomic)

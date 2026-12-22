@@ -1,0 +1,14 @@
+{
+  "id": "org.pimtap.json",
+  "title": "JSON 格式化",
+  "symbol": "curlybraces",
+  "keywords": [
+    "json",
+    "格式化",
+    "json格式化"
+  ],
+  "detail": "在本机校验、缩进或压缩 JSON，不联网。",
+  "author": "PimTap",
+  "version": 2,
+  "network": false
+}

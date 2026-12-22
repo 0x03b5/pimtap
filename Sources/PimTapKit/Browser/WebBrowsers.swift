@@ -28,6 +28,15 @@ enum WebBrowsers {
         }
     }
 
+    /// Only an installed app with the supported bundle identifier can supply a search entry.
+    /// Preserve the search order independently of the default browser used to open links.
+    static func searchSources(in installed: [DiskObject]) -> [(browser: Browser, app: DiskObject)] {
+        Browser.allCases.compactMap { browser in
+            guard let app = installed.first(where: { $0.kind == .app && $0.bundleID == browser.bundleID }) else { return nil }
+            return (browser, app)
+        }
+    }
+
     static func ordered(_ installed: [DiskObject], preferredID: String?) -> [DiskObject] {
         guard let preferredID, let index = installed.firstIndex(where: { $0.bundleID == preferredID }), index != 0 else { return installed }
         var result = installed

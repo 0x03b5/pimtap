@@ -62,7 +62,7 @@ import Testing
     session.undoCalculation()
     #expect(session.text == "0.1+0.2" && session.expressionBeforeFill == nil)
     session.type("5/0")
-    #expect(session.results.selected == nil && session.issue == Calculation.Problem.zero.rawValue)
+    #expect(session.results.selected == nil && session.issue == Calculation.Problem.zero.displayName)
     session.back()
     #expect(session.text == "计算" && !session.calculating)
     store.update { $0.directCalculation = true }

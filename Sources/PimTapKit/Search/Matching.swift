@@ -45,6 +45,8 @@ enum Text {
 }
 
 struct SearchIndex: Sendable {
+    static let extraRank = 5
+
     let primary: String
     let names: [String]
     let readings: [String]
@@ -73,7 +75,7 @@ struct SearchIndex: Sendable {
             } else if names.contains(where: { $0.contains(word) }) || readings.contains(where: { $0.contains(word) }) {
                 worst = max(4, worst)
             } else if allowExtra && extra.contains(word) {
-                worst = 5
+                worst = Self.extraRank
             } else {
                 return nil
             }
@@ -127,8 +129,18 @@ struct Query: Sendable {
         scope.category?.searchesFiles == true && (!normalized.isEmpty || scope.folder != nil || scope.category != .all)
     }
 
+    var clipFeature: Builtin? {
+        switch normalized {
+        case "clip", "clipboard", "剪贴板", "剪切板": .clipboard
+        case "snippet", "snippets", "片段": .snippets
+        default: nil
+        }
+    }
+
     var entry: Category? {
         guard scope == .root || scope == .category(.all) else { return nil }
+        if normalized == "kill" || normalized.hasPrefix("kill ") || normalized == "退出应用" || normalized == "关闭应用" { return .quitApps }
+        if clipFeature != nil { return .clipboard }
         switch normalized {
         case "sq", "bmk": return .bookmarks
         case "tabs": return .tabs
@@ -136,6 +148,11 @@ struct Query: Sendable {
         case "prj", "proj", "项目", "最近项目", "xm": return .recentProjects
         default: return nil
         }
+    }
+
+    var quitFilter: String {
+        guard words.count > 1, entry == .quitApps else { return "" }
+        return raw.split(maxSplits: 1, whereSeparator: \.isWhitespace).last?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     }
 
     func match(_ item: Item, aliases: [String: String] = [:], bodyHit: Bool = false) -> Hit? {
@@ -155,11 +172,18 @@ struct Query: Sendable {
 
     func ordered(_ results: [Hit], counts: [String: Int] = [:]) -> [Hit] {
         let grouped = groupsBySource
+        let preferAppNames = mode == .mixed && scope.category == .all
         var seen = Set<String>()
         return results.filter { seen.insert($0.id).inserted }.sorted { lhs, rhs in
             if !scope.isSingleLevel {
                 if (lhs.rank == 0) != (rhs.rank == 0) { return lhs.rank == 0 }
                 if (lhs.item.kind == .entry) != (rhs.item.kind == .entry) { return lhs.item.kind == .entry }
+                if preferAppNames {
+                    // A path or bundle identifier alone doesn't indicate an app launch.
+                    let left = lhs.item.kind == .app && lhs.rank < SearchIndex.extraRank
+                    let right = rhs.item.kind == .app && rhs.rank < SearchIndex.extraRank
+                    if left != right { return left }
+                }
                 // Explicit priority modes keep match quality first. All modes share the same totals.
                 if mode != .mixed && lhs.rank != rhs.rank { return lhs.rank < rhs.rank }
                 if !counts.isEmpty {

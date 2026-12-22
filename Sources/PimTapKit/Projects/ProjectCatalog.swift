@@ -18,10 +18,10 @@ struct ProjectSnapshot: Sendable {
     var skipped = 0
     var editorCount = 0
     var message: String {
-        if editorCount == 0 { return "未找到兼容的编辑器，请检查应用目录。" }
-        if skipped > 0 { return "项目可能已移动或在搜索范围外。\n桌面、文稿、下载等目录需在文件设置中单独添加。" }
-        if unavailable > 0 { return "未找到可读取的最近项目。在编辑器中打开目录后按 ⌘R 刷新。" }
-        return items.isEmpty ? "暂无本地项目。在编辑器中打开目录后按 ⌘R 刷新。" : ""
+        if editorCount == 0 { return L.text("projectCatalog.noCompatibleEditorsFoundCheck") }
+        if skipped > 0 { return L.text("projectCatalog.projectsMayHaveMovedOr") }
+        if unavailable > 0 { return L.text("projectCatalog.canTReadRecentProjects") }
+        return items.isEmpty ? L.text("projectCatalog.noLocalProjectsYetOpen") : ""
     }
 
     /// Compare reversed parent components so a single common tail, e.g. api,

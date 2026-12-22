@@ -9,6 +9,16 @@ struct Calculation: Hashable, Sendable {
         case zero = "除数不能为零"
         case size = "算式过长或括号嵌套过深"
         case range = "数值超出范围或精度不足"
+
+        var displayName: String {
+            switch self {
+            case .syntax: L.text("calculation.checkTheExpressionAndParentheses")
+            case .incomplete: L.text("calculation.completeTheExpression")
+            case .zero: L.text("calculation.canTDivideByZero")
+            case .size: L.text("calculation.expressionTooLongOrDeeply")
+            case .range: L.text("calculation.valueOutOfRangeOr")
+            }
+        }
     }
     let value: String
     let approximate: Bool

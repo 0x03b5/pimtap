@@ -31,6 +31,17 @@ final class BrowserFolderAccess: Sendable {
 }
 
 extension BookmarkSource {
+    // Existing preferences may carry the generated account suffix in either
+    // language. Resolve it from the file, keeping custom profile names intact.
+    var displayProfile: String {
+        let folder = location.deletingLastPathComponent().lastPathComponent
+        guard location.lastPathComponent == "AccountBookmarks",
+              profile == folder || ["zh-Hans", "en"].contains(where: {
+                  profile == folder + L.translation("bookmarks.accountBookmarks", in: $0)
+              }) else { return profile }
+        return folder + L.text("bookmarks.accountBookmarks")
+    }
+
     static func profileRoot(_ browser: Browser, support: URL) -> URL? {
         guard browser != .safari else { return nil }
         return support.appendingPathComponent(browser == .chrome ? "Google/Chrome" : "Microsoft Edge", isDirectory: true)
@@ -58,7 +69,7 @@ extension BookmarkSource {
             let digest = SHA256.hash(data: Data(url.localPath.utf8))
             let id = digest.withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
             return BookmarkSource(id: id, location: url, browser: browser,
-                                  profile: file == "Bookmarks" ? name : name + " · 账号书签")
+                                  profile: name)
         }
     }
 }
@@ -177,8 +188,8 @@ struct BookmarkReader {
         let identity = [id ?? (folder + "\u{1f}" + label), url.original].joined(separator: "\u{0}")
         let key = Data(SHA256.hash(data: Data(identity.utf8))).base64EncodedString()
         guard seen.insert(key).inserted else { return }
-        let bookmark = Bookmark(browser: source.browser, sourceID: source.id, profile: source.profile, key: key, folder: folder, address: url)
-        let subtitle = "\(source.browser.rawValue) · \(source.profile) · \(url.host)"
+        let bookmark = Bookmark(browser: source.browser, sourceID: source.id, profile: source.displayProfile, key: key, folder: folder, address: url)
+        let subtitle = "\(source.browser.rawValue) · \(source.displayProfile) · \(url.host)"
         items.append(Item(.bookmark(bookmark), title: label, subtitle: subtitle, alternatives: [url.host], keywords: [url.original, folder]))
     }
 }

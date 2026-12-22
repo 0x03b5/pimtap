@@ -54,6 +54,22 @@ struct SharedPreferences: Codable, Equatable, Sendable {
         case exclusionConflict = "所选排除设置会移除本机记录，请先确认影响范围。"
         case excludedPin = "所选固定项与排除设置冲突，请取消其中一项再试。"
         case save = "未能保存，请检查目录权限或磁盘空间。"
+
+        var displayName: String {
+            switch self {
+            case .invalid: L.text("sharedPreferences.unsupportedFormatOrDuplicateOr")
+            case .unavailable: L.text("sharedPreferences.chooseALocalJsonFile")
+            case .overflow: L.text("sharedPreferences.settingsAreTooLargeOr")
+            case .stale: L.text("sharedPreferences.appsOrSettingsChangedNothing")
+            case .conflict: L.text("sharedPreferences.aShortcutIsUnavailableDeselect")
+            case .readOnly: L.text("sharedPreferences.localSettingsAreReadOnly")
+            case .pinLimit: L.text("sharedPreferences.thisWouldExceed20Pins")
+            case .scope: L.text("sharedPreferences.selectTheSearchFolderContaining")
+            case .exclusionConflict: L.text("sharedPreferences.theseExclusionsRemoveLocalRecords")
+            case .excludedPin: L.text("sharedPreferences.aPinConflictsWithAn")
+            case .save: L.text("sharedPreferences.canTSaveCheckFolder")
+            }
+        }
     }
 
     static let maxBytes = 256 * 1024
@@ -169,7 +185,7 @@ struct SharedPreferences: Codable, Equatable, Sendable {
         try decode(readBytes(url))
     }
 
-    static func readBytes(_ url: URL) throws -> Data {
+    static func readBytes(_ url: URL, maxBytes: Int = Self.maxBytes) throws -> Data {
         guard url.isFileURL, url.resolvingSymlinksInPath().localPath == url.localPath,
               let file = DiskObject.read(url), file.kind == .file, !file.isPlaceholder,
               file.size > 0, file.size <= maxBytes else { throw Problem.unavailable }
@@ -186,6 +202,10 @@ struct SharedPreferences: Codable, Equatable, Sendable {
     }
 
     func write(_ url: URL, excluding settings: URL) throws {
+        try Self.writeExport(encoded(), to: url, excluding: settings)
+    }
+
+    static func writeExport(_ data: Data, to url: URL, excluding settings: URL) throws {
         let parent = url.deletingLastPathComponent()
         guard url.isFileURL, !url.isInside(settings, ignoringCase: true),
               parent.resolvingSymlinksInPath().localPath == parent.localPath,
@@ -194,6 +214,6 @@ struct SharedPreferences: Codable, Equatable, Sendable {
         if lstat(url.path, &info) == 0 {
             guard info.st_mode & S_IFMT == S_IFREG, info.st_flags & UInt32(SF_DATALESS) == 0 else { throw Problem.save }
         } else if errno != ENOENT { throw Problem.save }
-        try PreferenceStore.writePrivate(encoded(), to: url)
+        try PreferenceStore.writePrivate(data, to: url)
     }
 }

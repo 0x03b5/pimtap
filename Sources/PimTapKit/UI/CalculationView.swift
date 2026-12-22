@@ -4,7 +4,7 @@ final class CalculationView: Canvas {
     let title = Style.label(size: 13, weight: .medium, color: Style.muted)
     let value = Style.label(size: 38, weight: .medium)
     let hint = Style.label(size: 13, color: Style.muted)
-    let sample = Button("试算 128 × 3.5", icon: "equal.circle", size: 15)
+    let sample = Button(L.text("calculationView.try12835"), icon: "equal.circle", size: 15)
 
     init() {
         super.init(frame: .zero)
@@ -12,7 +12,7 @@ final class CalculationView: Canvas {
         for label in [title, value, hint] { label.alignment = .center }
         sample.soft = true
         sample.useTint = true
-        value.setAccessibilityLabel("计算结果")
+        value.setAccessibilityLabel(L.text("items.result"))
         isHidden = true
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -28,17 +28,17 @@ final class CalculationView: Canvas {
         isHidden = false
         sample.isHidden = !session.text.isEmpty
         if case let .calculation(answer) = session.results.selected?.object {
-            title.stringValue = answer.approximate ? "近似结果 · 已四舍五入至 12 位小数" : "本地计算 · 结果"
+            title.stringValue = answer.approximate ? L.text("calculationView.approximateRoundedTo12Decimal") : L.text("calculationView.localCalculationResult")
             value.stringValue = answer.value
-            hint.stringValue = session.expressionBeforeFill != nil ? "继续输入运算符    ·    ⌘Z 撤销回填" : "↩ 复制结果    ·    = 回填后继续计算"
+            hint.stringValue = session.expressionBeforeFill != nil ? L.text("calculationView.typeAnOperatorZUndo") : L.text("calculationView.copyResultReuseAndContinue")
         } else if !session.results.rows.isEmpty {
-            title.stringValue = "本地计算"
-            value.stringValue = "请重新确认算式"
-            hint.stringValue = "按 ↓ 选中结果，或编辑算式后继续"
+            title.stringValue = L.text("searchSession.localCalculation")
+            value.stringValue = L.text("calculationView.checkTheExpression")
+            hint.stringValue = L.text("calculationView.pressToSelectTheResult")
         } else {
-            title.stringValue = "本地计算"
-            value.stringValue = session.issue.isEmpty ? "输入四则算式" : session.issue
-            hint.stringValue = "支持 +  −  ×  ÷ 和括号，可输入中文全角符号"
+            title.stringValue = L.text("searchSession.localCalculation")
+            value.stringValue = session.issue.isEmpty ? L.text("calculationView.enterAnExpression") : session.issue
+            hint.stringValue = L.text("calculationView.useAndParenthesesFullWidth")
         }
         needsLayout = true
     }

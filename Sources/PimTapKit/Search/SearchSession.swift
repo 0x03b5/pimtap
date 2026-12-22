@@ -5,6 +5,10 @@ final class SearchSession {
     let store: PreferenceStore
     let projects: ProjectCatalog
     var applications: [Item] = []
+    var runningApps: @MainActor () -> [Item] = RunningApp.list
+    private var runningItems: [Item]?
+    private var localQuitSearch = false
+    private(set) var runningPreview = Results()
     var indexing = true
     var bookmarks: [Item] = [] { didSet { filterLiveBookmarks() } }
     var tabs: [Item] = []
@@ -25,6 +29,10 @@ final class SearchSession {
     private let files = FileSearch()
     private var debounce: Task<Void, Never>?
     private var mergeTimer: Task<Void, Never>?
+    var historyHome = FilePolicy.home
+    private var shellHistory: Task<ShellHistory, Never>?
+    private(set) var commandInput: String?
+    var inTerminal: Bool { commandInput != nil }
     private var matching: Task<[Hit], Never>?
     private var base: [Hit] = []
     private var online: [Hit] = []
@@ -50,7 +58,10 @@ final class SearchSession {
     var isQuick: Bool { scope == .root && text.isEmpty }
     var query: Query { Query(text, scope: scope, mode: mode) }
     var pending: Bool { filePending || localPending || tabPending || (scope.inProjects && projects.loading) }
-    var address: WebAddress? { scope.folder == nil && !scope.inProjects && !calculating && WebAddress.looksLikeAddress(text) ? WebAddress(text) : nil }
+    var address: WebAddress? {
+        guard scope.folder == nil, !scope.inProjects, !localQuitSearch, !calculating, !inTerminal, WebAddress.looksLikeAddress(text) else { return nil }
+        return WebAddress(text)
+    }
     var visible: Bool { !isQuick || expanded }
 
     init(store: PreferenceStore, projects: ProjectCatalog = ProjectCatalog()) {
@@ -84,8 +95,17 @@ final class SearchSession {
         tabPending = false
     }
 
+    private func clearShellHistory() {
+        shellHistory?.cancel()
+        shellHistory = nil
+    }
+
     func suspend() {
         cancel()
+        clearShellHistory()
+        runningItems = nil
+        localQuitSearch = false
+        runningPreview.begin(.none)
         projects.clear()
         files.clearCache()
         base.removeAll()
@@ -105,6 +125,7 @@ final class SearchSession {
         suspend()
         text = ""
         calculating = false
+        commandInput = nil
         fillOrigin = nil
         scope = .root
         history.removeAll()
@@ -121,7 +142,7 @@ final class SearchSession {
     }
 
     func fillCalculation() {
-        guard let item = results.selected, case let .calculation(answer) = item.object else { return }
+        guard store.value.enabled(.calculator), let item = results.selected, case let .calculation(answer) = item.object else { return }
         let enteredScope = scope != .category(.calculator)
         if enteredScope {
             history.append(savePosition())
@@ -163,13 +184,14 @@ final class SearchSession {
                     fromPath: fromPath, followsPreferredBrowser: results.followsPreferredBrowser)
     }
 
-    func enter(_ next: Scope, preserveText: Bool = false, viaPath: Bool = false) {
+    func enter(_ next: Scope, preserveText: Bool = false, viaPath: Bool = false, select: Selection = .first) {
+        if let category = next.category, !store.value.allows(category) { return }
         if !preserveText || history.isEmpty || scope.folder != nil { history.append(savePosition()) }
         fromPath = fromPath || viaPath
+        if !preserveText { text = next.inQuitApps ? query.quitFilter : "" }
         scope = next
-        if !preserveText { text = "" }
         expanded = true
-        search()
+        search(select: select)
     }
 
     @discardableResult
@@ -190,7 +212,7 @@ final class SearchSession {
         if history.last?.scope.folder?.url.path == parent.path { back(); return }
         guard parent.path != folder.url.path, let next = store.value.filePolicy.resolve(parent, showHidden: folder.isHidden),
               next.kind == .folder, next.identity.volume == folder.identity.volume else {
-            issue = "已到可浏览的上级边界"
+            issue = L.text("searchSession.reachedTheTopOfThe")
             didUpdate?()
             return
         }
@@ -209,6 +231,8 @@ final class SearchSession {
     }
 
     func refresh(keepSelection: Bool = true) {
+        clearShellHistory()
+        runningItems = nil
         projects.clear()
         files.clearCache()
         let initial: Selection = scope.inProjects && results.rows.isEmpty ? .first : .none
@@ -218,6 +242,14 @@ final class SearchSession {
 
     func resume(_ point: ReturnPoint, previousMode: Mode, previousStyle: Bool) {
         files.clearCache()
+        // Never re-submit a private command or expression to ordinary search.
+        if (inTerminal && !store.value.enabled(.terminal)) || (calculating && !store.value.enabled(.calculator)) {
+            start()
+            return
+        }
+        if inTerminal, store.value.terminal.command(in: text, scope: scope) == nil {
+            text = store.value.terminal.trigger.rawValue + " " + (commandInput ?? "")
+        }
         if store.value.mode != previousMode { mode = store.value.mode }
         if isQuick && previousStyle != store.value.expanded { expanded = store.value.expanded }
         restoreOffset = point.scroll
@@ -282,7 +314,7 @@ final class SearchSession {
     }
 
     func updateTabs(_ items: [Item], liveBookmarks: [Item] = [], pending: Bool, partial: Bool = false, refresh: Bool) {
-        guard !scope.inProjects, !calculating else {
+        guard !scope.inProjects, !localQuitSearch, !calculating, !inTerminal else {
             browserBookmarks.removeAll()
             self.liveBookmarks.removeAll()
             tabs.removeAll()
@@ -311,7 +343,7 @@ final class SearchSession {
     // discard the action and scroll position saved across the settings window.
     private func displayAddress(_ address: WebAddress, in web: [Item]) {
         if tabPending {
-            issue = "正在核对浏览器来源"
+            issue = L.text("searchSession.checkingBrowserSources")
             didUpdate?()
             return
         }
@@ -321,8 +353,33 @@ final class SearchSession {
             matches = browsers.map { Hit(Item(.address(address, application: $0), title: $0.title, subtitle: address.host)) }
         }
         results.mergeAddress(matches, partial: tabPartial)
-        issue = matches.isEmpty ? (tabPartial ? "浏览器结果尚未列全，请按 ⌘R 刷新" : "本范围没有匹配的网页") : ""
+        issue = matches.isEmpty ? (tabPartial ? L.text("searchSession.browserResultsIncompletePressR") : L.text("searchSession.noMatchingPagesInThis")) : ""
         didUpdate?()
+    }
+
+    func runningAppsChanged() {
+        if runningItems != nil {
+            runningItems = runningApps()
+            displayRunningApps(query)
+        }
+        didUpdate?()
+    }
+
+    private func displayRunningApps(_ q: Query) {
+        guard scope.inQuitApps || q.entry == .quitApps else {
+            if runningItems != nil { runningItems = nil; runningPreview.begin(.none) }
+            return
+        }
+        let items = runningItems ?? runningApps()
+        runningItems = items
+        if scope.inQuitApps {
+            results.merge(RunningApp.matches(items, query: q), generation: results.generation)
+            results.numberSelectsOnly = true
+        } else {
+            let filter = Query(q.quitFilter, scope: .category(.quitApps))
+            runningPreview.begin(.none)
+            runningPreview.merge(RunningApp.matches(items, query: filter), generation: runningPreview.generation)
+        }
     }
 
     func search(select: Selection = .first) {
@@ -334,7 +391,13 @@ final class SearchSession {
            let current = applications.first(where: { $0.id == host.id })?.object.projectHost, current != host {
             scope = .projects(current)
         }
-        let token = results.begin(select)
+        let terminal = store.value.terminal
+        if scope == .category(.calculator) && !store.value.enabled(.calculator) {
+            close()
+        }
+        commandInput = store.value.terminalInput(text, in: scope)
+        if !inTerminal || !terminal.searchHistory { clearShellHistory() }
+        let token = results.begin(commandInput?.isEmpty == true && select == .first ? .none : select)
         issue = ""
         fileState = .ready
         limit = 100
@@ -344,16 +407,34 @@ final class SearchSession {
         documents = []
         let prefs = store.value
         let q = query
-        let allowDirect = scope.category == .all && prefs.directCalculation == true && !isQuick && !q.isPath
-        let direct = allowDirect && prefs.aliases[q.normalized] == nil ? Calculation.directResult(text) : nil
+        let aliases = prefs.aliases
+        // Only the explicit filter is local to the running-app list. A bare
+        // command and existing exact aliases still participate in mixed search.
+        localQuitSearch = scope.inQuitApps || (!q.quitFilter.isEmpty && aliases[q.normalized] == nil)
+        let allowDirect = !inTerminal && scope.category == .all && prefs.enabled(.calculator) && prefs.directCalculation == true && !isQuick && !q.isPath
+        let direct = allowDirect && aliases[q.normalized] == nil ? Calculation.directResult(text) : nil
         calculating = scope == .category(.calculator) || direct != nil
         if scope != .category(.calculator) { fillOrigin = nil }
         changingDemand = true
-        let needsWeb = !calculating && !scope.inProjects && !isQuick && !q.isPath && !q.folderOnly && !q.fullText && q.suffix == nil
+        let needsWeb = !inTerminal && !calculating && !scope.inProjects && !localQuitSearch && !isQuick && !q.isPath && !q.folderOnly && !q.fullText && q.suffix == nil
         tabScope = needsWeb ? scope : nil
         if tabScope == nil { tabPartial = false }
         tabPending = demandTabs?(tabScope) ?? false
         changingDemand = false
+        displayRunningApps(q)
+        if let commandInput {
+            tabs.removeAll()
+            tabPending = false
+            displayCommands(commandInput, settings: terminal, token: token)
+            return
+        }
+        if localQuitSearch {
+            tabs.removeAll()
+            tabPending = false
+            if !scope.inQuitApps { results.merge([quitEntry], generation: token) }
+            didUpdate?()
+            return
+        }
         if calculating {
             projects.clear()
             tabs.removeAll()
@@ -361,9 +442,9 @@ final class SearchSession {
             if !text.isEmpty {
                 do {
                     let result = try direct ?? Calculation.evaluate(text)
-                    let item = Item(.calculation(result), title: result.value, subtitle: "本地计算")
+                    let item = Item(.calculation(result), title: result.value, subtitle: L.text("searchSession.localCalculation"))
                     results.merge([Hit(item)], generation: token)
-                } catch { issue = (error as? Calculation.Problem)?.rawValue ?? "请检查算式" }
+                } catch { issue = (error as? Calculation.Problem)?.displayName ?? L.text("searchSession.checkTheExpression") }
             }
             didUpdate?()
             return
@@ -382,21 +463,26 @@ final class SearchSession {
             return
         }
         if scope.folder == nil, WebAddress.looksLikeAddress(text) {
-            guard let address else { issue = "网址无效，请检查协议、主机和端口"; didUpdate?(); return }
+            guard let address else { issue = L.text("searchSession.invalidUrlCheckTheScheme"); didUpdate?(); return }
             displayAddress(address, in: webItems(in: scope))
             return
         }
-        let aliases = prefs.aliases
         if !q.isPath && !q.fullText && !q.folderOnly && (q.suffix == nil || aliases[q.normalized] != nil) {
             tabHits = liveItems(in: scope).compactMap { q.match($0) }
             let web = visibleBookmarks(bookmarks, in: scope)
             if scope.category == .all || scope.category == .apps {
                 base = applications.compactMap { q.match($0, aliases: aliases) }
             }
-            if let entry = q.entry {
+            if q.entry == .quitApps { base.append(quitEntry) }
+            else if q.entry == .clipboard, let feature = q.clipFeature {
+                if prefs.enabled(feature) {
+                    let detail = feature == .snippets ? L.text("searchSession.findAndManageSnippets") : L.text("searchSession.searchLocalClipboardHistory")
+                    base.append(Hit(Item(.entry(.clipboard), title: prefs.clipTitle, subtitle: detail), rank: 1))
+                }
+            } else if let entry = q.entry, prefs.allows(entry) {
                 let tab = prefs.keyboardNavigation ? "⌃Tab" : "Tab"
-                let label = entry == .recentProjects ? "所有编辑器 · " + tab + " 进入后读取" : tab + " 进入范围"
-                let command = Item(.entry(entry), title: entry == .calculator ? "本地计算器" : "搜索" + entry.rawValue, subtitle: label)
+                let label = entry == .recentProjects ? L.text("searchSession.allEditorsPressToLoad", tab) : L.text("searchSession.toEnterScope", tab)
+                let command = Item(.entry(entry), title: entry == .calculator ? L.text("searchSession.localCalculator") : L.text("clipController.search", entry.displayName), subtitle: label)
                 base.append(Hit(command, rank: 1))
             }
             if !web.isEmpty {
@@ -433,6 +519,8 @@ final class SearchSession {
                 return Hit(item, rank: 1)
             }
         }
+        // A bare “json” can offer the command alongside the file extension filter.
+        if let command = store.plugins.match(q) { base.append(command) }
         if q.wantsFiles {
             if !q.isPath && scope.folder == nil {
                 base += prefs.knownFiles.compactMap { q.match(Item($0), aliases: aliases) }
@@ -456,6 +544,42 @@ final class SearchSession {
         }
     }
 
+    private func displayCommands(_ input: String, settings: TerminalSettings, token: UUID) {
+        results.numberSelectsOnly = true
+        guard input.isEmpty || TerminalCommand.valid(input) else {
+            issue = L.text("searchSession.useASingleLineUp")
+            didUpdate?()
+            return
+        }
+        let current = input.isEmpty ? [] : [TerminalCommand(text: input, source: nil).hit(for: settings.application)]
+        results.merge(current, generation: token, complete: !settings.searchHistory)
+        if settings.searchHistory {
+            let history = shellHistory ?? Task.detached(priority: .userInitiated) { [historyHome] in
+                ShellHistory(home: historyHome, source: settings.source)
+            }
+            shellHistory = history
+            localPending = true
+            let work = Task.detached(priority: .userInitiated) {
+                await history.value.matches(input, app: settings.application)
+            }
+            matching = work
+            Task { [weak self] in
+                let hits = await work.value
+                guard let self, !work.isCancelled, token == results.generation else { return }
+                matching = nil
+                localPending = false
+                results.merge(current + hits, generation: token)
+                didUpdate?()
+            }
+        }
+        didUpdate?()
+    }
+
+    private var quitEntry: Hit {
+        let tab = store.value.keyboardNavigation ? "⌃Tab" : "Tab"
+        return Hit(Item(.entry(.quitApps), title: L.text("execution.quitApp"), subtitle: L.text("searchSession.killPressOrReturnTo", tab)), rank: 1)
+    }
+
     func retryFiles() {
         if fileState == .partial { limit += 100 }
         startFiles(query, token: results.generation)
@@ -474,6 +598,8 @@ final class SearchSession {
                 guard let self, token == self.results.generation else { return }
                 self.documents = batch.hits
                 self.fileState = batch.state
+                if batch.state == .timeout { self.store.diagnostics.record(.fileSearchTimeout) }
+                if batch.state == .unavailable { self.store.diagnostics.record(.fileSearchUnavailable) }
                 self.filePending = false
                 if batch.state == .changed { self.results.select(nil); self.results.numberSelectsOnly = true }
                 self.merge(token)

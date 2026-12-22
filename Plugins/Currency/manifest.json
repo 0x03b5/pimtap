@@ -1,0 +1,16 @@
+{
+  "id": "org.pimtap.currency",
+  "title": "全球汇率转换",
+  "symbol": "dollarsign.arrow.circlepath",
+  "keywords": [
+    "fx",
+    "汇率",
+    "换汇",
+    "汇率转换",
+    "currency"
+  ],
+  "detail": "手动从 api.frankfurter.dev 更新汇率，金额留在本机。",
+  "author": "PimTap",
+  "version": 2,
+  "network": true
+}

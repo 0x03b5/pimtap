@@ -9,16 +9,31 @@ extension PimTapController {
         guard !executing, hasSession, !suspended, !field.isComposing, let item = selected else { return }
         guard actions.contains(action) else { return }
         session.results.freeze()
+        if case .plugin = item.object {
+            if action == .managePlugin { showSettings(.plugins) }
+            else if action == .open { enterSelection() }
+            return
+        }
         switch action {
+        case .runCommand, .editCommand, .copyCommand:
+            guard preferences.enabled(.terminal), case .command(let command) = item.object, session.inTerminal else { return }
+            switch action {
+            case .runCommand: runCommand(command)
+            case .editCommand:
+                navigate { session.type(preferences.terminal.trigger.rawValue + " " + command.text) }
+                beginEditing()
+            default:
+                if ClipBoard.copy(command.text, to: pasteboard) { finish(restore: true) }
+                else { view.notice(L.text("execution.canTCopyTheCommand")) }
+            }
         case .copyAnswer:
-            guard case let .calculation(result) = item.object else { return }
-            pasteboard.clearContents()
-            if pasteboard.setString(result.value, forType: .string) { finish(restore: true) }
-            else { view.notice("未能复制结果，请重试。") }
+            guard preferences.enabled(.calculator), case let .calculation(result) = item.object else { return }
+            if ClipBoard.copy(result.value, to: pasteboard) { finish(restore: true) }
+            else { view.notice(L.text("execution.canTCopyTheResult")) }
         case .reuseAnswer: navigate { session.fillCalculation() }
         case .enter, .projects: enterSelection()
         case .level:
-            guard let disk = item.object.local, disk.kind == .folder, preferences.filePolicy.verifiedFile(disk) != nil else { view.notice("目录已变化，请重新选择。"); return }
+            guard let disk = item.object.local, disk.kind == .folder, preferences.filePolicy.verifiedFile(disk) != nil else { view.notice(L.text("execution.folderChangedSelectItAgain")); return }
             let path = session.query.isPath
             navigate { session.enter(.directory(disk, .current), viaPath: path) }
         case .inspect:
@@ -27,13 +42,56 @@ extension PimTapController {
         case .source: showSettings(.browsers)
         case .access: showSettings(.files)
         case .chooseBrowser, .openWith, .chooseEditor, .editFolder: openWith(item)
-        case .quit:
-            guard let app = running(item) else { view.notice("应用已退出"); return }
-            confirm("退出应用", detail: "退出 \(item.title)？\n\n如有未保存的内容，应用可能会要求你确认。", button: "退出应用") { [weak self] in
-                guard let self, !app.isTerminated, app == running(item) else { return }
-                view.notice(app.terminate() ? "已请求正常退出" : "应用没有接受退出请求")
-            }
+        case .quit, .forceQuit: confirmQuit(item, force: action == .forceQuit)
         default: execute(item, action: action)
+        }
+    }
+
+    private func runCommand(_ command: TerminalCommand) {
+        guard openDialog == nil, TerminalCommand.valid(command.text), (field.editor?.string ?? field.stringValue) == session.text else { return }
+        let id = sessionID
+        let app = preferences.terminal.application
+        executing = true
+        executionTask = Task { [weak self] in
+            guard let self, sessionID == id, !Task.isCancelled else { return }
+            defer { if sessionID == id { executing = false; executionTask = nil } }
+            do {
+                try await runTerminal(app, command.text)
+                guard sessionID == id, !Task.isCancelled else { return }
+                if pinned { session.type(""); field.stringValue = "" }
+                finish(restore: false)
+            } catch {
+                guard sessionID == id, !Task.isCancelled else { return }
+                let reason = error as? TerminalApp.Failure ?? .delivery
+                switch reason {
+                case .denied: store.diagnostics.record(.terminalDenied)
+                case .unavailable: store.diagnostics.record(.terminalUnavailable)
+                case .delivery: store.diagnostics.record(.terminalDeliveryFailed)
+                }
+                failure(reason.displayName, direct: false)
+            }
+        }
+    }
+
+    private func confirmQuit(_ item: Item, force: Bool) {
+        guard let app = running(item) else {
+            session.runningAppsChanged()
+            view.notice(L.text("execution.theAppQuitOrRestarted"))
+            return
+        }
+        let title = force ? L.text("execution.forceQuit") : L.text("execution.quitApp")
+        let warning = force ? L.text("execution.youMayLoseUnsavedChanges") : L.text("execution.theAppMayAskYou")
+        let detail = L.text("execution.confirmQuit", title, item.title, app.processIdentifier, app.bundleURL?.path ?? "", warning)
+        confirm(title, detail: detail, button: title) { [weak self] in
+            guard let self else { return }
+            guard selected?.id == item.id, !app.isTerminated, app == running(item) else {
+                session.runningAppsChanged()
+                view.notice(L.text("execution.theAppQuitOrChanged"))
+                return
+            }
+            let sent = force ? app.forceTerminate() : app.terminate()
+            if !sent { store.diagnostics.record(.quitRejected) }
+            view.notice(sent ? (force ? L.text("execution.forceQuitRequested") : L.text("execution.quitRequested")) : L.text("execution.theAppDeclinedTheQuit"))
         }
     }
 
@@ -58,14 +116,15 @@ extension PimTapController {
             guard !Task.isCancelled, sessionID == id else { return }
             guard valid, direct || (session.results.generation == generation && selected?.id == selectedID),
                   handler == nil || handler?.refreshed() != nil else {
-                failure("目标已变化或不可用，按 ⌘R 刷新后重新选择。", direct: direct)
+                store.diagnostics.record(.targetChanged, kind: item.kind)
+                failure(L.text("execution.targetChangedOrUnavailablePress"), direct: direct)
                 return
             }
             let success: Bool
             if isCopy {
                 success = copyObject(item, as: action)
-            } else if action == .reveal, let file = item.object.local ?? item.object.project?.target {
-                success = NSWorkspace.shared.selectFile(file.url.path, inFileViewerRootedAtPath: "")
+            } else if action == .reveal, let url = item.object.fileURL {
+                success = NSWorkspace.shared.selectFile(url.path, inFileViewerRootedAtPath: "")
             } else if action == .switchTab, case .tab(let tab) = item.object {
                 success = await activateTab?(tab) ?? false
             } else {
@@ -73,7 +132,10 @@ extension PimTapController {
             }
             guard !Task.isCancelled, sessionID == id else { return }
             if !success {
-                failure(isCopy ? "无法写入剪贴板，请重试。" : action == .switchTab ? "原标签已变化或连接已断开，未切换。" : "操作没有完成，请检查权限或选择打开方式。", direct: direct)
+                if isCopy { store.diagnostics.record(.copyFailed, kind: item.kind) }
+                else if action == .switchTab { store.diagnostics.record(.tabSwitchFailed) }
+                else if action == .reveal { store.diagnostics.record(.revealFailed, kind: item.kind) }
+                failure(isCopy ? L.text("clipController.canTWriteToThe") : action == .switchTab ? L.text("execution.theTabChangedOrDisconnected") : L.text("execution.actionFailedCheckPermissionsOr"), direct: direct)
                 return
             }
             let opened = action == .open || action == .activate || action == .switchTab
@@ -95,7 +157,8 @@ extension PimTapController {
 
     func revalidate(_ item: Item) async -> Bool {
         switch item.object {
-        case .entry, .calculation: return false
+        case .entry, .plugin, .calculation, .command: return false
+        case .running(let app): return app.resolve() != nil
         case .project(let project):
             let catalog = session.projects
             let snapshot = catalog.token
@@ -136,7 +199,7 @@ extension PimTapController {
         let policy = FilePolicy(roots: [url], excludes: search.excludes, excludedSuffixes: search.excludedSuffixes,
                                 excludedFolders: search.excludedFolders)
         guard let folder = policy.resolve(url), folder.kind == .folder, !folder.isPlaceholder else {
-            view.notice("请选择已下载、未排除的本地文件夹，不支持替身或符号链接。")
+            view.notice(L.text("execution.chooseADownloadedLocalFolder"))
             return
         }
         let request = sessionID
@@ -148,14 +211,17 @@ extension PimTapController {
             guard !Task.isCancelled, sessionID == request, session.projects.token == generation,
                   session.scope.projectEditor == editor, preferences.applicationPolicy.verified().allowed(editor.url),
                   ProjectEditor.identify(editor) != nil, policy.verifiedFile(folder) != nil else {
-                if !Task.isCancelled && sessionID == request { view.notice("项目或编辑器已变化，请刷新后重新选择。") }
+                if !Task.isCancelled && sessionID == request { view.notice(L.text("execution.projectOrEditorChangedRefresh")) }
                 return
             }
             do {
                 try await openProject(URL(fileURLWithPath: folder.url.path, isDirectory: true), editor.url)
                 if !Task.isCancelled && sessionID == request { finish(restore: false) }
             } catch {
-                if !Task.isCancelled && sessionID == request { failure("编辑器无法打开所选文件夹。", direct: false) }
+                if !Task.isCancelled && sessionID == request {
+                    store.diagnostics.record(.openFailed, kind: .project, code: (error as NSError).code)
+                    failure(L.text("execution.theEditorCanTOpen"), direct: false)
+                }
             }
         }
     }
@@ -182,6 +248,10 @@ extension PimTapController {
     }
 
     func open(_ item: Item, with handler: DiskObject?) async -> Bool {
+        func failed(code: Int? = nil) -> Bool {
+            if !Task.isCancelled { store.diagnostics.record(.openFailed, kind: item.kind, code: code) }
+            return false
+        }
         let config = NSWorkspace.OpenConfiguration()
         config.activates = true
         config.createsNewApplicationInstance = false
@@ -191,16 +261,17 @@ extension PimTapController {
                 guard session.applications.contains(where: { $0.object.local == editor }),
                       preferences.applicationPolicy.verified().allowed(editor.url),
                       ProjectEditor.identify(editor) != nil,
-                      preferences.filePolicy.verifiedFile(folder) != nil else { return false }
+                      preferences.filePolicy.verifiedFile(folder) != nil else { return failed() }
                 try await openProject(URL(fileURLWithPath: folder.url.path, isDirectory: true), editor.url)
             } else if let project = item.object.project {
-                guard handler == nil else { return false }
+                guard handler == nil else { return failed() }
                 let target = URL(fileURLWithPath: project.target.url.path, isDirectory: project.target.kind == .folder)
                 try await openProject(target, project.editor.app.url)
             } else if let disk = item.object.local {
-                guard disk.isSafeToOpen else { return false }
+                guard disk.isSafeToOpen else { return failed() }
                 if disk.kind == .app {
-                    if let current = running(item), current.activate() { return true }
+                    // Opening an existing instance sends a reopen event. Activation alone
+                    // can switch the menu bar while leaving the window in the Dock.
                     let launched = try await NSWorkspace.shared.openApplication(at: disk.url, configuration: config)
                     didLaunch?(launched)
                 } else if let handler {
@@ -212,15 +283,17 @@ extension PimTapController {
                 // Requery after validation so an uninstalled browser cannot be
                 // launched from a stale preference or a stale picker row.
                 if let handler {
-                    guard WebBrowsers.installed().contains(where: { $0.id == handler.id && $0.identity == handler.identity }) else { return false }
+                    guard WebBrowsers.installed().contains(where: { $0.id == handler.id && $0.identity == handler.identity }) else { return failed() }
                     try await openWebPage(address.url, handler.url)
                 } else {
                     let browser = preferences.webBrowserID.flatMap { id in WebBrowsers.installed().first { $0.bundleID == id } }
                     try await openWebPage(address.url, browser?.url)
                 }
-            } else { return false }
+            } else { return failed() }
             return true
-        } catch { return false }
+        } catch {
+            return failed(code: (error as NSError).code)
+        }
     }
 
     func copyObject(_ item: Item, as action: Action) -> Bool {
@@ -228,16 +301,14 @@ extension PimTapController {
             pasteboard.clearContents()
             return pasteboard.writeObjects([file.url as NSURL])
         }
-        guard let string = item.object.local?.url.path ?? item.object.project?.target.url.path ?? item.object.webAddress?.original else { return false }
-        pasteboard.clearContents()
-        return pasteboard.setString(string, forType: .string)
+        guard let string = item.object.fileURL?.path ?? item.object.webAddress?.original else { return false }
+        return ClipBoard.copy(string, to: pasteboard)
     }
 
     func copyAddress() {
         guard let address = session.address else { return }
-        pasteboard.clearContents()
-        if pasteboard.setString(address.original, forType: .string) { finish(restore: true) }
-        else { view.notice("未能复制网址，请重试。") }
+        if ClipBoard.copy(address.original, to: pasteboard) { finish(restore: true) }
+        else { view.notice(L.text("execution.canTCopyTheUrl")) }
     }
 
     func finish(restore: Bool) {
@@ -246,7 +317,7 @@ extension PimTapController {
             panel.resignKey()
             if restore { restoreFocus() }
             render()
-            view.notice(restore ? "已复制 · 已置顶" : "已打开 · 已置顶")
+            view.notice(restore ? L.text("execution.copiedPinned") : L.text("execution.openedPinned"))
         } else { dismiss(restore: restore) }
     }
 }
