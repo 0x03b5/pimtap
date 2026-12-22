@@ -1,0 +1,31 @@
+# macOS
+.DS_Store
+.AppleDouble
+
+# Xcode and SwiftPM
+DerivedData/
+build/
+.build/
+.swiftpm/xcode/
+xcuserdata/
+*.xcuserstate
+*.xcresult/
+*.xcarchive/
+
+# Per-machine credentials and signing material
+.env
+.env.*
+!.env.example
+*.p12
+*.p8
+*.mobileprovision
+*.provisionprofile
+*.local.xcconfig
+
+# Local diagnostics
+*.log
+*.trace/
+*.profraw
+
+# Local working instructions
+/AGENTS.local.md

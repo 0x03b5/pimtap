@@ -1,0 +1,306 @@
+import AppKit
+import Quartz
+
+private final class DialogButton: Button {
+    override var acceptsFirstResponder: Bool { isEnabled }
+    override func becomeFirstResponder() -> Bool { currentlySelected = true; return true }
+    override func resignFirstResponder() -> Bool { currentlySelected = false; return true }
+}
+
+final class Dialog: KeyPanel, NSWindowDelegate {
+    let surface = Canvas()
+    let ok: Button = DialogButton("确定")
+    let cancel: Button = DialogButton("取消")
+    var completion: ((Bool) -> Void)?
+    var handleKey: ((NSEvent) -> Bool)?
+    var validate: (() -> Bool)?
+    var defaultOK = false
+
+    init(_ title: String, size: NSSize, confirm: String? = nil) {
+        super.init(title: title, size: size)
+        delegate = self
+        level = .floating
+        surface.frame = NSRect(origin: .zero, size: size)
+        surface.fill = .windowBackgroundColor
+        contentView = surface
+        if let confirm {
+            ok.title = confirm
+            ok.useTint = true
+            ok.soft = true
+            surface.install(cancel, ok)
+            cancel.place(size.width - 221, size.height - 51, 82, 32)
+            ok.place(size.width - 129, size.height - 51, 108, 32)
+            cancel.handler = { [weak self] in self?.end(false) }
+            ok.handler = { [weak self] in self?.end(true) }
+        }
+        intercept = { [weak self] event in
+            guard let self, (firstResponder as? NSTextView)?.hasMarkedText() != true else { return false }
+            if handleKey?(event) == true { return true }
+            guard event.modifierFlags.intersection([.command, .shift, .control, .option]).isEmpty else { return false }
+            if event.keyCode == 53 { end(false); return true }
+            if event.keyCode == 36 || event.keyCode == 76 {
+                if !event.isARepeat { end(firstResponder === ok || (defaultOK && firstResponder !== cancel)) }
+                return true
+            }
+            return false
+        }
+    }
+    /// These sheets are navigable even if full keyboard access is disabled
+    /// in System Settings. Return on a checkbox never closes the sheet.
+    func routeReview(_ choices: [Check] = []) {
+        handleKey = { [weak self] event in
+            guard let self else { return false }
+            let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            let key = event.keyCode
+            guard flags.isEmpty || (key == 48 && flags == .shift) else { return false }
+            if let choice = firstResponder as? Check, [36, 76, 49].contains(key) {
+                if !event.isARepeat { choice.performClick(nil) }
+                return true
+            }
+            if key == 123 || key == 124 {
+                makeFirstResponder(key == 124 && ok.isEnabled ? ok : cancel)
+                return true
+            }
+            guard [48, 125, 126].contains(key) else { return false }
+            let buttons: [NSButton] = [cancel] + choices + (ok.isEnabled ? [ok] : [])
+            let index = buttons.firstIndex { $0 === firstResponder } ?? 0
+            let delta = key == 126 || flags == .shift ? -1 : 1
+            let next = buttons[(index + delta + buttons.count) % buttons.count]
+            makeFirstResponder(next)
+            next.scrollToVisible(next.bounds)
+            return true
+        }
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool { end(false); return false }
+    func end(_ accepted: Bool) {
+        if accepted, validate?() == false { return }
+        let callback = completion
+        completion = nil
+        parent?.removeChildWindow(self)
+        orderOut(nil)
+        callback?(accepted)
+    }
+
+    func note(_ text: String, y: CGFloat, height: CGFloat, size: CGFloat = 13, title: Bool = false) -> NSTextField {
+        let label = Style.paragraph(text, size: size, weight: title ? .semibold : .regular, color: title ? .labelColor : .secondaryLabelColor)
+        surface.addSubview(label)
+        label.place(22, y, surface.bounds.width - 44, height)
+        label.toolTip = text
+        return label
+    }
+}
+
+extension PimTapController {
+    func chooseProjectFolder(using picker: NSOpenPanel = NSOpenPanel()) {
+        guard hasSession, !suspended, !executing, !field.isComposing, openDialog == nil,
+              let editor = session.scope.projectEditor else { return }
+        picker.canChooseFiles = false
+        picker.canChooseDirectories = true
+        picker.allowsMultipleSelection = false
+        picker.resolvesAliases = false
+        picker.canCreateDirectories = false
+        picker.message = "选择一个本地项目文件夹，用 \(editor.title) 打开。"
+        picker.prompt = "打开项目"
+        suspended = true
+        openDialog = picker
+        let request = sessionID
+        picker.beginSheetModal(for: panel) { [weak self] response in
+            guard let self, hasSession, sessionID == request, openDialog === picker else { return }
+            openDialog = nil
+            suspended = false
+            render()
+            panel.focus()
+            if response == .OK, let url = picker.url { openChosenProject(url, in: editor) }
+        }
+    }
+
+    func present(_ dialog: Dialog, responder: NSResponder? = nil, completion: @escaping (Bool) -> Void) {
+        guard openDialog == nil else { return }
+        suspended = true
+        openDialog = dialog
+        session.results.freeze()
+        panel.addChildWindow(dialog, ordered: .above)
+        let proposed = NSRect(x: panel.frame.midX - dialog.frame.width / 2, y: panel.frame.midY - dialog.frame.height / 2,
+                              width: dialog.frame.width, height: dialog.frame.height)
+        dialog.setFrameOrigin(dialog.constrainFrameRect(proposed, to: panel.screen).origin)
+        dialog.completion = { [weak self] accepted in
+            guard let self else { return }
+            openDialog = nil
+            suspended = false
+            guard hasSession else { completion(false); return }
+            panel.focus()
+            completion(accepted)
+            render()
+        }
+        dialog.makeKeyAndOrderFront(nil)
+        dialog.makeFirstResponder(responder ?? dialog.cancel)
+    }
+
+    func editAlias(_ item: Item) {
+        guard canSave(item) else { return }
+        let editor = AliasEditor(item, store: store) { [weak self] in
+            guard let self else { return false }
+            if let disk = item.object.local { return isCurrent(disk) }
+            return item.kind == .bookmark && session.bookmarks.contains { $0.object == item.object }
+        }
+        present(editor.dialog, responder: editor.input) { [weak self] saved in
+            if saved { self?.view.notice("已更新别名") }
+        }
+        editor.input.selectText(nil)
+    }
+
+    func confirm(_ title: String, detail: String, button: String, completion: @escaping () -> Void) {
+        let dialog = Dialog(title, size: NSSize(width: 500, height: 282), confirm: button)
+        let scroller = NSScrollView(frame: NSRect(x: 20, y: 15, width: 460, height: 198))
+        scroller.hasVerticalScroller = true
+        scroller.drawsBackground = false
+        let text = Style.paragraph(detail, size: 14, color: .labelColor)
+        let size = text.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: 440, height: 50000)) ?? .zero
+        text.place(0, 0, 440, max(196, size.height + 5))
+        let document = Canvas(frame: text.frame)
+        document.addSubview(text)
+        scroller.documentView = document
+        dialog.surface.addSubview(scroller)
+        dialog.cancel.currentlySelected = true
+        dialog.handleKey = { [weak dialog] event in
+            guard let dialog, [48, 123, 124].contains(event.keyCode) else { return false }
+            let modifiers = event.modifierFlags.intersection([.command, .shift, .control, .option])
+            guard modifiers.isEmpty || (event.keyCode == 48 && modifiers == .shift) else { return true }
+            let chooseOK = dialog.firstResponder !== dialog.ok
+            dialog.ok.currentlySelected = chooseOK
+            dialog.cancel.currentlySelected = !chooseOK
+            dialog.makeFirstResponder(chooseOK ? dialog.ok : dialog.cancel)
+            dialog.defaultOK = chooseOK
+            return true
+        }
+        present(dialog) { if $0 { completion() } }
+    }
+
+    func inspect(_ file: DiskObject) {
+        guard let current = preferences.filePolicy.verifiedFile(file), current.isSafeToOpen, current.kind == .file else {
+            view.notice("此文件暂时无法预览。")
+            return
+        }
+        let area = panel.screen?.visibleFrame.size ?? Style.fullSize
+        let size = NSSize(width: min(area.width - 40, 820), height: min(area.height - 70, 580))
+        let dialog = Dialog(file.title, size: size)
+        guard let quickLook = QLPreviewView(frame: NSRect(origin: .zero, size: size), style: .normal) else {
+            view.notice("快速查看不可用。")
+            return
+        }
+        dialog.surface.addSubview(quickLook)
+        quickLook.previewItem = current.url as NSURL
+        dialog.handleKey = { [weak dialog] event in
+            guard event.keyCode == 49 && event.modifierFlags.intersection([.command, .control, .shift, .option]).isEmpty else { return false }
+            dialog?.end(false)
+            return true
+        }
+        present(dialog, responder: quickLook) { _ in quickLook.close() }
+    }
+
+    // Never read additional histories to build this chooser. Only editors in
+    // the current snapshot can receive the “recently used” hint.
+    func alternateEditors(for folder: DiskObject, excluding original: DiskObject?) -> [DiskObject] {
+        guard folder.kind == .folder else { return [] }
+        let recent = session.projects.snapshot.items.compactMap(\.object.project)
+            .filter { $0.target.id == folder.id }.map(\.editor.app.id)
+        let policy = preferences.applicationPolicy.verified()
+        return ProjectProvider.installedEditors(in: session.applications).filter {
+            $0.id != original?.id && policy.allowed($0.url) && $0.refreshed() != nil
+        }.sorted { lhs, rhs in
+            let a = recent.firstIndex(of: lhs.id) ?? Int.max
+            let b = recent.firstIndex(of: rhs.id) ?? Int.max
+            return a == b ? lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending : a < b
+        }
+    }
+
+    func editorDialog(for folder: DiskObject, editors: [DiskObject], switching: Bool,
+                      select: @escaping (DiskObject) -> Void) -> Dialog {
+        let recent = Set(session.projects.snapshot.items.compactMap(\.object.project)
+            .filter { $0.target.id == folder.id }.map(\.editor.app.id))
+        let title = switching ? "用其他编辑器打开" : "用编辑器打开文件夹"
+        let height = CGFloat(54 * min(6, editors.count))
+        let dialog = Dialog(title, size: NSSize(width: 550, height: 145 + height))
+        _ = dialog.note(title, y: 13, height: 28, size: 18, title: true)
+        let path = Style.label((folder.url.path as NSString).abbreviatingWithTildeInPath, size: 13,
+                               color: Style.muted, truncate: .byTruncatingMiddle)
+        path.toolTip = folder.url.path
+        dialog.surface.addSubview(path)
+        path.place(22, 46, 506, 23)
+        let scroll = NSScrollView(frame: NSRect(x: 12, y: 77, width: 526, height: height))
+        scroll.hasVerticalScroller = true
+        scroll.drawsBackground = false
+        scroll.scrollerStyle = .overlay
+        let rows = Canvas(frame: NSRect(x: 0, y: 0, width: 526, height: CGFloat(54 * editors.count)))
+        for (index, editor) in editors.enumerated() {
+            let button = GuideButton(editor.title, detail: (editor.url.path as NSString).abbreviatingWithTildeInPath,
+                                     trailing: recent.contains(editor.id) ? "最近用过" : "", image: Icons.shared.image(for: editor))
+            button.handler = { [weak dialog] in select(editor); dialog?.end(true) }
+            rows.addSubview(button)
+            button.place(0, CGFloat(index * 54), 518, 52)
+        }
+        scroll.documentView = rows
+        dialog.surface.addSubview(scroll)
+        _ = dialog.note("↑ ↓ 选择，回车仅用它打开这一次。", y: height + 97, height: 23)
+        dialog.surface.addSubview(dialog.cancel)
+        dialog.cancel.place(444, height + 93, 82, 32)
+        dialog.cancel.soft = true
+        dialog.cancel.handler = { [weak dialog] in dialog?.end(false) }
+        dialog.routeChoices(in: rows, includeCancel: true)
+        return dialog
+    }
+
+    func openWith(_ item: Item) {
+        let project = item.object.project
+        guard let url = project?.target.url ?? item.object.local?.url ?? item.object.webAddress?.url else { return }
+        if let disk = item.object.local, !isCurrent(disk) { view.notice("目标已变化，请重新选择。"); return }
+        let folder = project?.target ?? (item.kind == .folder ? item.object.local : nil)
+        let list = folder.map { alternateEditors(for: $0, excluding: project?.editor.app) }
+            ?? (item.object.webAddress == nil ? Self.handlers(url) : WebBrowsers.ordered(WebBrowsers.installed(), preferredID: preferences.webBrowserID))
+        guard !list.isEmpty else { view.notice(folder == nil ? "没有找到合适的应用。" : "没有找到其他兼容的编辑器。"); return }
+        if let folder {
+            var chosen: DiskObject?
+            let dialog = editorDialog(for: folder, editors: list, switching: project != nil) { chosen = $0 }
+            present(dialog) { [weak self] accepted in
+                if accepted, let chosen { self?.execute(item, action: .open, chosen: chosen) }
+            }
+            return
+        }
+        let dialog = Dialog("仅这次打开", size: NSSize(width: 480, height: 280), confirm: item.object.webAddress == nil ? "继续" : "打开")
+        _ = dialog.note(item.title, y: 17, height: 25, size: 17, title: true)
+        _ = dialog.note(item.object.local?.url.path ?? item.object.webAddress?.original ?? "", y: 48, height: 62)
+        let chooser = NSPopUpButton(frame: NSRect(x: 20, y: 115, width: 440, height: 34))
+        for handler in list {
+            let entry = NSMenuItem(title: handler.title + "  ·  " + handler.url.path, action: nil, keyEquivalent: "")
+            chooser.menu?.addItem(entry)
+        }
+        chooser.selectItem(at: 0)
+        dialog.surface.addSubview(chooser)
+        _ = dialog.note("只对本次操作生效，不改变系统默认应用。", y: 165, height: 44)
+        dialog.defaultOK = item.object.webAddress == nil
+        dialog.handleKey = { [weak dialog] event in
+            guard event.keyCode == 125 || event.keyCode == 126 else { return false }
+            guard event.modifierFlags.intersection([.command, .shift, .control, .option]).isEmpty else { return true }
+            let next = chooser.indexOfSelectedItem + (event.keyCode == 125 ? 1 : -1)
+            chooser.selectItem(at: min(max(0, next), list.count - 1))
+            dialog?.defaultOK = true
+            dialog?.makeFirstResponder(chooser)
+            return true
+        }
+        present(dialog, responder: dialog.defaultOK ? chooser : dialog.cancel) { [weak self] ok in
+            if ok, let app = list[safe: chooser.indexOfSelectedItem] { self?.execute(item, action: .open, chosen: app) }
+        }
+    }
+
+    static func handlers(_ url: URL) -> [DiskObject] {
+        let workspace = NSWorkspace.shared
+        let all = workspace.urlsForApplications(toOpen: url)
+        let first = workspace.urlForApplication(toOpen: url)
+        var seen = Set<String>()
+        return ([first].compactMap { $0 } + all).compactMap { url in
+            guard let app = AppCatalog.application(at: url)?.object.local, seen.insert(app.id).inserted else { return nil }
+            return app
+        }
+    }
+}

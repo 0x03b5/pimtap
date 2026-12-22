@@ -6,45 +6,30 @@
 
 PimTap is a macOS menu bar launcher built with Swift 6 and AppKit. Find apps by name, Chinese characters, pinyin, or initials. Search local files with Spotlight, reopen recent projects in JetBrains IDEs, Zed, VS Code, or Cursor, and optionally search bookmarks and open tabs. Everyday searches work offline without an account or plugins.
 
-> This repository contains the PimTap user guide. Build commands, tests, and offline demos require the full app source tree. Visit the [plugin market](https://github.com/0x03b5/pimtap-plugins) for public plugins and their source.
+> This repository contains the source for the **0.5.0 core launcher**. The [separate plugin market](https://github.com/0x03b5/pimtap-plugins) requires a host with plugin support. In this snapshot, Plugin Center and clipboard history are available only in the offline prototype.
 
-**Try it in 0.5.0.** Open the launcher and press ⌘/ for the quick guide, or try the offline project demo in the source tree (`docs/prototype/index.html#projects`). Type `tool` and press Tab to search recent projects in Toolbox. If you remember only the project name, type `prj` and press Tab to search across editors.
+**Try it in 0.5.0.** Open the launcher and press ⌘/ for the quick guide, or try the offline project demo in the source tree ([`docs/prototype/index.html#projects`](docs/prototype/index.html#projects)). Type `tool` and press Tab to search recent projects in Toolbox. If you remember only the project name, type `prj` and press Tab to search across editors.
 
-[Get started](#run-the-macos-app) · [Keyboard shortcuts](#everyday-shortcuts) · [Plugins](#built-in-features-and-plugins) · [Privacy](#data-and-permissions) · [Tests](#testing-and-validation) · [Documentation](#documentation)
+[Get started](#run-the-macos-app) · [Keyboard shortcuts](#everyday-shortcuts) · [Plugin market](https://github.com/0x03b5/pimtap-plugins) · [Privacy](#data-and-permissions) · [Tests](#testing-and-validation) · [Documentation](#documentation)
 
 ## Run the macOS app
 
 PimTap requires macOS 14 or later. If you already have a local build, double-click **`build/PimTap.app`** in Finder. To build from source, install the macOS Command Line Tools with Swift 6 and run these commands from the project root.
 
 ```sh
-./scripts/plugins.sh  # Optional local plugin market for development
 ./scripts/package.sh
 open build/PimTap.app
 ```
-
-For a build that downloads signed plugins from the public market, follow the GitHub market instructions (`Plugins/README.md#host-on-github`).
 
 The packaging script builds in Release mode, generates the app icon, and verifies the ad hoc signature before replacing the previous bundle. It also exports a 1024 × 1024 icon to `build/PimTap.png`. The default build needs no external Swift dependencies or full Xcode installation. It was tested on Apple Silicon with macOS 27.3 and Swift 6.4.4. Local builds are for testing and have not been notarized by Apple.
 
 **Check the running version at the top of the menu after updating.** If the old build is still running, choose **Quit PimTap** before opening the new bundle. Rebuilding leaves the old process in memory, and double-clicking can bring it back. Look for a rabbit in the menu bar from build 10 onward. Earlier builds used a magnifying glass.
 
 1. **Choose a shortcut.** Try ⌥⇧Space. PimTap registers it when you select **Save and Try**. You can record a different key combination or choose menu bar access only. If another app or macOS already uses the keys, choose another combination. PimTap preserves the existing binding.
-2. **Search for an app.** Type `Finder` and press Return to open it or switch to it. The next invocation starts with an empty field. For Chinese app names, try `jsq` for Calculator, `bwl` for Notes, `yinyue` for Music, or `wx` for WeChat if installed.
+2. **Search for an app.** Type `Finder` and press Return to open it or switch to it. The next invocation starts with an empty field. For Chinese app names, try `jsq` for Calculator, `bwl` for Notes, or `yinyue` for Music.
 3. **Find the launcher again.** Click the rabbit and choose **Show Launcher**. The same menu lets you change the shortcut, refresh apps and bookmarks, or quit. The rabbit hops once on hover unless Reduce Motion is on. Moving away or opening the menu stops the animation. PimTap stays out of the Dock. Press **⌘,** in the panel to open settings.
 
-To use **Command + grave accent**, select the preset in **Settings → Shortcuts** and save it, or record it directly. If macOS reserves it, change the window switching shortcut under **System Settings → Keyboard → Keyboard Shortcuts → Keyboard**, then save it in PimTap.
-
 To start quietly from the command line, run `open -g build/PimTap.app --args --background`. Even before shortcut setup, this starts in the menu bar and leaves your settings unchanged.
-
-**Adjust glass transparency** under **Settings → General**. Drag right for more transparency. Two previews update as you drag. Close settings to see the launcher. At 0% the background is solid. At 100% system blur and the input background remain. Reset restores 70%. This preference stays on this Mac. Reduce Transparency forces a solid background and Increase Contrast caps transparency at 25%.
-
-macOS 14 and 15 use standard window materials. On macOS 26 the search toolbar uses system glass. macOS 27 adds press feedback. Reduce Motion disables the interactive effects. Button positions and shortcuts stay consistent. Use the macOS 27 SDK for a single build with all supported effects. Building with the 26 SDK preserves regular glass but omits the newer press feedback even on macOS 27. See compatibility testing (`docs/NativeValidation.md#跨版本验收`).
-
-### Software updates
-
-Click the rabbit and choose **Check for Updates…** to check GitHub Releases for the latest stable version. Turn on daily checks under **Settings → Ranking & Privacy → Software Updates** for reminders. They are off by default. The menu shows the available version. You decide when to download, install, and restart.
-
-PimTap verifies signatures on both the update feed and app bundle. Checks contact only the release service and exclude search terms, files, clipboard data, and settings. Local builds without an update repository and public key stay offline. Install an update-enabled build manually the first time. See update configuration and publishing (`docs/Updates.md`).
 
 ### Upgrade from an earlier version
 
@@ -70,61 +55,14 @@ The switch reflects the registration of the current copy. If macOS requires appr
 | Select a result and action | ↑↓ selects a row. ←→ chooses an action at the bottom. Return runs it. Click the text to move the caret with ←→, then press ↓ to return to the row. |
 | Use numbered shortcuts | Hold ⌘ to see numbers on fully visible rows. ⌘ plus a number runs the default action. With no selection or multiple targets for one URL, it only selects. ⌥ plus a number selects an action. |
 | Pin and organize | ⌘D toggles a local pin. Press ↓ or ↑ in an empty field to expand Quick Access. ⌘↑ and ⌘↓ reorder pins. General can also show the last five items. |
-| Assign an app alias or shortcut | Open **Settings → Shortcuts → Add App**, search by name or pinyin, and press Return. Set an alias, a global shortcut, or both. Click an entry to edit it. |
 | Assign from a result | Choose **Set Alias** or click the keyboard icon in the preview. Exact aliases take priority. You can also bind files, folders, and bookmarks here and manage them under Shortcuts. |
 | Change scope | Use the source menu next to the field. Tab enters a folder, browser, or editor's recent projects. ⇧Tab returns. With Tab navigation enabled, use ⌃Tab to enter and Esc to go back. |
-| Clipboard and snippets | ⌥V opens the panel. Tab changes groups. ⌘S saves history as a snippet. ⌘N creates one. Background recording is off by default. |
-| Run a terminal command | Type `> pwd` and press Return. With history enabled, use ↑↓ to select, Tab to edit, and ⌘C to copy. |
 | Work with files | ⌘Y opens Quick Look. Space or Esc closes it. ⌘O chooses an app once. ⌘↩ reveals the item in Finder. ⌘C copies selected text first, otherwise the path or URL. |
 | Refresh or go back | ⌘R refreshes. ⌘↓ jumps to new results. Esc leaves the editor, scope, or panel one level at a time. Confirmation dialogs default to Cancel. Use Tab and Return to confirm. |
 
-Mixed search puts exact aliases and scope commands first, followed by apps matching the name, pinyin, or initials. Other results include apps matching only an installation path or bundle ID. Each group uses cumulative open counts shared across queries, modes, and scopes. Once you select or scroll, late results go to the end. General also offers Apps First and Documents First. In either mode, press Space at the empty root to switch temporarily.
+Mixed search puts exact aliases and scope commands first, then sorts by cumulative open counts across queries and scopes. Ties favor tabs, bookmarks, apps, folders, then files. After you select or scroll, late results go to the end. General also offers Apps First and Documents First. In either mode, press Space at the empty root to switch temporarily.
 
 During composition the input method handles candidate selection. Opening, revealing, or copying closes the unpinned panel. Canceling or copying can return focus to the original app. Failures keep the query. Clicking away clears an unpinned launcher and leaves focus in the new window. Pin the panel at the top right to retain results. Settings pause search and restore the original item and any still-valid action on return.
-
-### Built-in features and plugins
-
-Use the menu bar to open **Features** or **Plugin Center**. Press **⌘,** to reach both from Settings.
-
-**Features.** Calculator, Terminal, Clipboard, and Snippets have independent switches. Turning off Calculator also disables inline calculation. Turning off Terminal stops trigger parsing and history reads. Clipboard and Snippets share a panel and shortcut. Turning both off releases the shortcut. Disabling Clipboard stops recording, which you must re-enable separately. Disabling a feature keeps its data. Expired history stays hidden.
-
-**Plugin Market.** Search by name, author, or command. Review the version, size, and network permissions before installing. The app carries the market public key and an optional catalog snapshot. Reinstall plugins when migrating from bundled versions. Development builds read packages from `PluginMarket` next to the app. After moving the app, you can still import from the old directory. Online builds can refresh the signed [public catalog](https://github.com/0x03b5/pimtap-plugins) and download individual plugins.
-
-**Installed.** Turn on a plugin, enter its command, and press Return. With the command selected, press **⌘,** to return to Plugin Center. Turn it off before removing it. Enable it again after updating. Installation and activation stay local.
-
-**Local import.** Choose **Import Plugin…** and select a `.pimtapplugin` file, or enable automatic import and use **Import Folder…** to open the dedicated folder. Automatic import installs only new plugins and leaves them disabled. Both methods verify market signatures. See [plugin development and publishing](https://github.com/0x03b5/pimtap-plugins/blob/main/README.md).
-
-| Plugin | Command | Usage and data handling |
-| --- | --- | --- |
-| AI Quick Chat | `ask` or `ai` | Enter a trusted HTTPS Chat Completions endpoint, model, and key. Press ⌘↩ to review the destination and text before sending. Send only the current question by default, or include the immediately preceding exchange. Stopping cannot recall sent data. Providers may retain content or charge fees. Re-enter connection details after closing. |
-| JSON Formatter | `json` or `格式化` | Paste JSON in the editor. Press ⌘↩ to validate and indent, or compact and copy locally. Typing `json` alone also lets you select files. Use `json keyword` to filter files. |
-| Currency Converter | `fx` or `汇率` | Fetch public rates from `api.frankfurter.dev`. Swap currencies and reuse the table in the current window. Amounts and currency selections stay local. Dates come from the provider. Rates are for reference only. |
-
-Plugin panels start without your launcher text. Losing focus covers the content. Choose **Continue Viewing** to restore it. Esc closes the panel, discards unsaved content, and returns to the launcher.
-
-### Clipboard and snippets
-
-Press **⌥V**, type `clip` or `snippet` and press Return, or open **Clipboard & Snippets** from the menu bar. Change or remove a conflicting shortcut under **Settings → Features → Set Shortcut**. Snippets work with history recording off.
-
-- **Save content.** Press ⌘N to create a snippet or ⌘S to save a history item. Give it a title and group. Return inserts a line break and ⌘↩ saves. Use ⌘E to edit the title, group, or text. You can save, preview, and copy images. With an empty search field, ⌘⌫ requests deletion.
-- **Group and search.** All combines history and snippets by time. Search titles, content, sources, or group names. Tab and ⇧Tab switch groups while keeping the query. With Tab navigation, use ⌃Tab and ⌃⇧Tab. Click + to add a group, drag to reorder custom groups, or right-click to rename, recolor, or delete one. Deleting a group moves its snippets to the group named in the prompt.
-- **Preview and paste.** Select with ↑↓. Press ⌘Y or Space in an empty field to preview. ⌘C copies only, giving selected query text priority. Return or double-click runs the action shown at the bottom. Automatic paste requires **System Settings → Privacy & Security → Accessibility** and a verified original app, window, and text field. Opening from the menu bar or losing the target limits the action to copying. Text defaults to plain text. Right-click to preserve available rich formatting.
-- **Record history.** Open **… → History Settings**, enable background recording, and save. If prompted, allow pasting from other apps in System Settings. PimTap records newly copied single items of text, links, and images. Defaults are seven days and 200 entries, both configurable. Total storage is capped at 24 MB. Text is limited to 512 KB per item and converted PNG images to 6 MB. Copying a duplicate updates the original record. Press ⌘R to refresh. Paused periods stay empty. Clearing history preserves saved snippets and the system clipboard.
-- **Privacy and backup.** PimTap estimates the source from the frontmost app. Rapid switching or consecutive copies may cause gaps. Exclude apps by bundle ID. PimTap skips secure input and content marked sensitive or transient. Some apps leave passwords unmarked, so pause recording before handling secrets. History and snippets stay in separate local stores under `Clipboard.noindex/`, outside ranking and settings backups. Use **… → Back Up Snippets to File…** to save an unencrypted copy of groups and snippets locally or in iCloud Drive. Import deduplicates by ID and keeps existing items.
-
-### Run terminal commands
-
-Type `> pwd` and press Return to print the working directory. PimTap opens a tab in the frontmost terminal window, or creates a window if none exists. Older versions of Terminal may use a separate window when Automation cannot create tabs. You can also choose **Run Terminal Command** from All Sources. Commands must fit on one line within 4096 bytes. The terminal shell interprets pipes, quotes, and redirection. Review the entire command before running it.
-
-Under **Settings → Features → Terminal Settings**, change the trigger to `$`, `!`, or `%` and select Terminal or an installed copy of Ghostty. Ghostty is the default. Choose Terminal if Ghostty is unavailable. On first use, allow macOS Automation for the selected terminal. If you previously denied it, go to **System Settings → Privacy & Security → Automation → PimTap**. Ghostty needs AppleScript support enabled.
-
-History search defaults to Bash and Zsh. Only in command mode, PimTap reads up to the last 512 KB of each selected file, `~/.bash_history` and `~/.zsh_history`, and shows up to 50 matches. The trigger alone leaves history unselected. Use ↑↓ or ⌘ plus a number to select, Tab to edit, Return to run, and ⌘R to reload. Use ⌃Tab to edit with Tab navigation enabled. History can contain secrets. PimTap excludes commands from recents, ranking, and backups. Your shell may keep its own history.
-
-### Quit a specific app instance
-
-Type `kill` to preview running apps. Press Tab or Return to enter the list and filter by name, pinyin, or exact PID. You can also enter `kill app-name` and press Return, or click a preview item. The list shows the PID, main-process CPU usage, and resident memory of each instance. Press ⌘R to refresh and Esc to go back.
-
-Select a target with ↑↓ and press Return to request a normal quit. If it stops responding, press → to choose **Force Quit…**. Unsaved changes may be lost. Check the app name, PID, and path for either action. Both dialogs default to Cancel. Press Tab and Return to confirm. Select again if the app has restarted. Only regular macOS apps appear. Finder, PimTap, and background services are excluded.
 
 ### Find recent projects
 
@@ -150,26 +88,11 @@ JetBrains projects come from `~/Library/Application Support/JetBrains/<version>/
 
 Enter `calc`, `计算`, or `jisuan`, press Tab or Return, and try `128 × 3.5`. Return or ⌘C copies `448`. Press `=` to reuse the result, then ⌘Z immediately to undo. Parentheses, decimals, full-width symbols, and the four basic operations are supported. Approximate results indicate rounding and show up to 12 decimal places. Division by zero and incomplete expressions leave the panel open and the clipboard unchanged.
 
-Inline calculation under **Settings → Features** is off by default. Only complete expressions produce results. Plain numbers, common dates, ticket numbers, versions, URLs, paths, and exact aliases remain searchable. For example, `12-22` stays a query. Use `12 - 22` or enter the calculator to subtract. After inserting a result with `=`, press ⌘Z immediately to return to the original launcher query. The calculator runs locally without Spotlight, browser access, ranking, history, or recents.
-
-### Debug symbols for developers
-
-Packaging verifies and archives the matching `PimTap.dSYM` under `~/Library/Developer/PimTap/Symbols/` by default. Tagged and manual builds also retain encrypted Actions artifacts. See archiving and restoring debug symbols (`docs/Diagnostics.md#调试符号归档`).
-
-### Report a problem
-
-1. Record the time and time zone, steps, expected result, and what happened. Reopen PimTap after a crash before exporting.
-2. Choose **Backup & Diagnostics → Export Diagnostic Log…** from the rabbit menu or press **⌘,** to open Settings.
-3. For crashes, select **Include PimTap Crash Stacks** in the save dialog and choose a destination. This option starts off for every export. You can still export ordinary logs without a stack. macOS may take a moment to generate the report.
-4. Review the exported `.txt` in Finder before sharing it with your description. Leave out raw `.ips` reports, backups, settings directories, and sensitive information.
-
-With explicit confirmation, PimTap extracts up to three PimTap crash stacks from the current user's macOS reports over the last seven days. The export includes the time, exception type, build identifier for matching symbols, and call sites. It excludes device identifiers, registers, raw exception text, and other threads. Clearing local logs preserves crash reports managed by macOS.
-
-PimTap records launches, exits, and selected failures locally by default. An export includes up to 256 events from the last seven days, with UTC time, PimTap and macOS versions, architecture, event type, object category, and available error codes. It excludes queries, filenames, paths, URLs, clipboard contents, terminal commands, chat text, and keys. Logs stay out of automatic uploads and configuration backups. **Clear Logs…** removes local records. Delete exported files separately.
+Inline calculation under **Settings → General** is off by default. Only complete expressions produce results. Plain numbers, common dates, ticket numbers, versions, URLs, paths, and exact aliases remain searchable. For example, `12-22` stays a query. Use `12 - 22` or enter the calculator to subtract. After inserting a result with `=`, press ⌘Z immediately to return to the original launcher query. The calculator runs locally without Spotlight, browser access, ranking, history, or recents.
 
 ### Back up settings and move to another Mac
 
-Open **Backup & Diagnostics** from the menu bar or settings. Automatic backup is off by default. Manual import and export work without iCloud.
+Open **Backup & Restore** from the menu bar or settings. Automatic backup is off by default. Manual import and export work without iCloud.
 
 - **Manual export.** Choose **Export Settings…** and select search roots, excluded folders and rules, pins, and app bindings in the preview. Each app's alias and shortcut travel together. The file includes general settings and the launcher shortcut. Store the plaintext JSON in a trusted location.
 - **Automatic backup.** Choose **Select Folder and Enable…** and pick a private iCloud Drive folder, such as `PimTap Backups`. The first backup runs immediately. Later changes save after about two seconds. All eligible app bindings are included, even private aliases added later. Before enabling, choose whether to include search roots and pins, and whether to include exclusions. Both options default on for new setups. Upgrades keep previous choices and require you to enable newly introduced options. Changing them leaves old backups intact. Manual selections apply once.
@@ -190,7 +113,7 @@ Open **Backup & Diagnostics** from the menu bar or settings. Automatic backup is
 
 **Restore exclusions.** After mapping `~/Projects` to `~/工作`, the exclusion `~/Projects/缓存` becomes `~/工作/缓存`. Select exclusions in the preview. If the change would remove local pins, recents, or file and folder bindings, PimTap shows the affected count and asks again. Original files stay intact. If a local rule blocks a pin preview, restore the rules first and import the pin afterward.
 
-Ranking & Privacy can still export the older shared preferences format containing only Quick Access expansion, Tab navigation, and app aliases. PimTap accepts legacy files. Limits are 256 KiB, 256 app bindings, 256 search roots, and 256 excluded folders. Avoid copying `settings.json` directly. See backup design and error handling (`docs/Architecture.md#配置备份与恢复`).
+Ranking & Privacy can still export the older shared preferences format containing only Quick Access expansion, Tab navigation, and app aliases. PimTap accepts legacy files. Limits are 256 KiB, 256 app bindings, 256 search roots, and 256 excluded folders. Avoid copying `settings.json` directly. See backup design and error handling ([`docs/Architecture.md#配置备份与恢复`](docs/Architecture.md#配置备份与恢复)).
 
 ### Local files
 
@@ -222,7 +145,7 @@ Bookmarks and open tabs at the same URL appear separately. Visible Chrome and Ed
 
 ### Data and permissions
 
-Clipboard recording requires explicit opt-in. Launcher queries stay on your Mac. Automation controls enabled browser sources and terminal commands you run. Only automatic paste requires Accessibility. Screen Recording is unnecessary.
+Queries stay on your Mac. The launcher keeps no clipboard history. Explicit actions such as copying a path or opening a web page can write to the clipboard or pass a target to another app. Only enabled browser sources use Automation. No Accessibility or Screen Recording permission is required.
 
 **Full Disk Access is optional.** If granting a browser folder still leaves data inaccessible, open **Full Disk Access…** in Browser Sources and add the running PimTap copy in System Settings. Use **Show PimTap in Finder** to locate it. This permission also grants access to other protected data. Returning refreshes sources. Quit and reopen if macOS asks. Reading and switching tabs still needs Automation separately.
 
@@ -230,7 +153,7 @@ Local data lives in `~/Library/Application Support/PimTap/`. The `settings.json`
 
 ### Testing and validation
 
-GitHub Actions (`.github/workflows/ci.yml`) runs on pushes to `main`, pull requests, `v*` tags, and manual dispatch. It checks the extension, offline prototypes, Swift tests and benchmarks, offscreen native interactions, packaging, and signatures. Run checks requiring a live desktop, permissions, or an index locally.
+GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on pushes to `main`, pull requests, `v*` tags, and manual dispatch. It checks the extension, offline prototypes, Swift tests and benchmarks, offscreen native interactions, packaging, and signatures. Run checks requiring a live desktop, permissions, or an index locally.
 
 Tagged and manual runs retain test artifacts for 14 days, including the ad hoc signed app, source at the same commit, and `SHA256SUMS`. Extract them and run `shasum -a 256 -c SHA256SUMS`. Tags must match the app version, such as `v0.5.0` or `v0.5.0-beta.1`. The workflow leaves release publication to maintainers. These builds lack Apple notarization.
 
@@ -240,8 +163,6 @@ node --test Tests/BrowserExtension/tabs.test.mjs
 swift run NativeSmoke
 swift run NativeSmoke --offscreen --project-open
 swift run NativeSmoke --routes --require-spotlight
-swift run NativeSmoke --routes --quit-apps
-swift run NativeSmoke --reopen
 swift run NativeSmoke --require-spotlight --project-open --cycles --launch
 # Run ./scripts/package.sh first
 swift run NativeSmoke --packaged-startup --project-open
@@ -256,8 +177,6 @@ Native smoke tests briefly show AppKit windows, register and release shortcuts, 
 | --- | --- |
 | `--offscreen` | Native layout and single dispatch. |
 | `--routes` | Synthetic keystrokes delivered to real AppKit controls in isolated windows without depending on foreground focus. |
-| `--routes --quit-apps` | Cancel, quit, and force quit on only two instances of a temporary signed test app. |
-| `--reopen` | On an unlocked desktop, pressing Return restores a minimized test window or switches to a hidden app using the same process. |
 | `--require-spotlight` | Requires Spotlight to have indexed this project's `docs/` folder. |
 | `--cycles` and `--launch` | The former opens the panel and commits the first character 100 times. The latter actually opens or activates Calculator. |
 | `--project-open` | macOS dispatches a synthetic project folder to a temporary signed receiver. |
@@ -265,43 +184,43 @@ Native smoke tests briefly show AppKit windows, register and release shortcuts, 
 | `--installed-projects` | Run `swift run NativeSmoke --installed-projects` for read-only JetBrains checks. Reports matches, counts, and identity checks without project names or launching an IDE. |
 | `--installed-editors` | With Toolbox and Zed installed, add this to the full smoke test, `--routes`, or `--packaged-startup`. Checks the real app index, Tab, ⇧Tab, and preview buttons using temporary histories. Includes VS Code and Cursor when installed. |
 
-Builds and regression checks have run on two Apple Silicon Macs. See the native validation record and optional two-profile Chrome tests (`docs/NativeValidation.md`). Physical keyboards, live Chinese input candidates, full-screen Spaces, multiple displays, and VoiceOver still need hands-on testing.
+Builds and regression checks have run on two Apple Silicon Macs. See the native validation record and optional two-profile Chrome tests ([`docs/NativeValidation.md`](docs/NativeValidation.md)). Physical keyboards, live Chinese input candidates, full-screen Spaces, multiple displays, and VoiceOver still need hands-on testing.
 
 ## Try the interaction prototypes
 
-These offline design demos use synthetic data. See [built-in features and plugins](#built-in-features-and-plugins) for the native app's current capabilities. Self-service publishing, OCR, translation, and automatic synchronization remain design proposals.
+The demos use synthetic data. In this version, plugin installation, clipboard history, OCR, translation, and AI chat are simulations.
 
-Open the local daily demo (`docs/prototype/index.html#daily`) in a browser. Type `wx` and press Return. Use ⌥⇧Space or the relaunch button to search again. Type `设计`, press Tab to enter the folder, search for `纪要`, select the spring edition with ↓, and press ⌘C to simulate copying its path. An unpinned launcher closes after copying. The page leaves the system clipboard untouched.
+Open the local daily demo ([`docs/prototype/index.html#daily`](docs/prototype/index.html#daily)) in a browser. Type `wx` and press Return. Use ⌥⇧Space or the relaunch button to search again. Type `设计`, press Tab to enter the folder, search for `纪要`, select the spring edition with ↓, and press ⌘C to simulate copying its path. An unpinned launcher closes after copying. The page leaves the system clipboard untouched.
 
-The daily demo includes the calculator. The standalone Plugin Center (`docs/prototype/index.html#plugins`) lets you practice installation from scratch. Use the options at the top right to simulate a slow response, copy failure, or closed tab, or reset the demo. Return to mixed search (`docs/prototype/index.html`) for individual review scenarios. Each entry uses independent sample data. Reload to reset. No server or installation is needed. See continued use and focus (`docs/Interaction.md#日常试用与焦点归还`).
+The daily demo includes the calculator. The standalone Plugin Center ([`docs/prototype/index.html#plugins`](docs/prototype/index.html#plugins)) lets you practice installation from scratch. Use the options at the top right to simulate a slow response, copy failure, or closed tab, or reset the demo. Return to mixed search ([`docs/prototype/index.html`](docs/prototype/index.html)) for individual review scenarios. Each entry uses independent sample data. Reload to reset. No server or installation is needed. See continued use and focus ([`docs/Interaction.md#日常试用与焦点归还`](docs/Interaction.md#日常试用与焦点归还)).
 
-**Try a shortcut conflict.** Open first-run setup (`docs/prototype/index.html#keys`). The demo reserves ⌥Space. Choose ⌥⇧Space, save it, then try the new shortcut. Alternatively, choose menu bar access only and click **PimTap ▾** at the top left to reach the launcher or settings. The page simulates shortcuts. If your browser intercepts them, click a suggested shortcut and the relaunch button.
+**Try a shortcut conflict.** Open first-run setup ([`docs/prototype/index.html#keys`](docs/prototype/index.html#keys)). The demo reserves ⌥Space. Choose ⌥⇧Space, save it, then try the new shortcut. Alternatively, choose menu bar access only and click **PimTap ▾** at the top left to reach the launcher or settings. The page simulates shortcuts. If your browser intercepts them, click a suggested shortcut and the relaunch button.
 
 ### Three everyday tasks
 
-1. **Pin a result.** In Quick Access, reopen the launcher and press ↓ in the empty field. Type `企业微信` and press ⌘D. Clear the field and press ↑ to select the last pin. Move it with ⌘↑ or open Organize.
-2. **Change search priority.** Click the settings button or press **⌘,** and choose Documents First. Type `wx` to see `wx.txt`. Clear the field, press Space, and type `wx` again to see WeChat first. Reopening restores the default priority. The same settings include recently opened items.
-3. **Limit tab search.** Set Chrome tabs to scope-only in Browser Sources. Search `atlas 评审` at the root to find work bookmarks. Enter Open Tabs from the source menu to find the original window. See launching, pins, and sources (`docs/Interaction.md#唤起固定与来源设置`).
+1. **Pin a result.** In Quick Access, reopen the launcher and press ↓ in the empty field. Type `企业雾星` and press ⌘D. Clear the field and press ↑ to select the last pin. Move it with ⌘↑ or open Organize.
+2. **Change search priority.** Click the settings button or press **⌘,** and choose Documents First. Type `wx` to see `wx.txt`. Clear the field, press Space, and type `wx` again to see 雾星 first. Reopening restores the default priority. The same settings include recently opened items.
+3. **Limit tab search.** Set Chrome tabs to scope-only in Browser Sources. Search `atlas 评审` at the root to find work bookmarks. Enter Open Tabs from the source menu to find the original window. See launching, pins, and sources ([`docs/Interaction.md#唤起固定与来源设置`](docs/Interaction.md#唤起固定与来源设置)).
 
 ### More scenarios
 
-- Recent projects (`docs/prototype/index.html#projects`) starts on Toolbox. Press Tab and type `gateway` to compare two paths with the same name. In the daily demo, try `prj`, Tab, and `pt` for a folder shared by multiple editors.
-- In the daily demo (`docs/prototype/index.html#daily`), press ⌘/ and use the arrow keys to find the calculator. Open Ranking & Privacy to simulate previewing, importing, and undoing preferences. The page leaves actual preference files untouched.
-- In batched search (`docs/prototype/index.html#batches`), select the second row, a Chrome work window, with ↓. Show file results. Two PDFs with the same name appear at the end while the original window stays selected. Press ⌘↓ or use the new-results button to jump to the delivery copy, then ↓ for the spring copy. Try timeout and retry (`docs/Interaction.md#分批搜索与预览`).
-- In file preview (`docs/prototype/index.html#files`), select a copy of `评审纪要.pdf`. Click the keyboard icon, check the full path, and assign ⌃⌥K. Move to another row, use the shortcut, and check which copy opens. Press **⌘,** to change or remove the binding (`docs/Interaction.md#首次设置与快捷键`).
-- In URLs and windows (`docs/prototype/index.html#links`), try a URL shared by three windows. ⌘2 selects the personal Chrome window. Return switches to it. Compare a single matching page with a new URL. ⌘C simulates copying the address.
-- In file preview (`docs/prototype/index.html#files`), select the spring copy and press ⌘O. Check the path, select an app with ↑↓, and press Return to open once or Esc to cancel. Bookmarks also support a one-time browser choice (`docs/Interaction.md#完整网址与打开方式`).
+- Recent projects ([`docs/prototype/index.html#projects`](docs/prototype/index.html#projects)) starts on Toolbox. Press Tab and type `gateway` to compare two paths with the same name. In the daily demo, try `prj`, Tab, and `pt` for a folder shared by multiple editors.
+- In the daily demo ([`docs/prototype/index.html#daily`](docs/prototype/index.html#daily)), press ⌘/ and use the arrow keys to find the calculator. Open Ranking & Privacy to simulate previewing, importing, and undoing preferences. The page leaves actual preference files untouched.
+- In batched search ([`docs/prototype/index.html#batches`](docs/prototype/index.html#batches)), select the second row, a Chrome work window, with ↓. Show file results. Two PDFs with the same name appear at the end while the original window stays selected. Press ⌘↓ or use the new-results button to jump to the delivery copy, then ↓ for the spring copy. Try timeout and retry ([`docs/Interaction.md#分批搜索与预览`](docs/Interaction.md#分批搜索与预览)).
+- In file preview ([`docs/prototype/index.html#files`](docs/prototype/index.html#files)), select a copy of `评审纪要.pdf`. Click the keyboard icon, check the full path, and assign ⌃⌥K. Move to another row, use the shortcut, and check which copy opens. Press **⌘,** to change or remove the binding ([`docs/Interaction.md#首次设置与快捷键`](docs/Interaction.md#首次设置与快捷键)).
+- In URLs and windows ([`docs/prototype/index.html#links`](docs/prototype/index.html#links)), try a URL shared by three windows. ⌘2 selects the personal Chrome window. Return switches to it. Compare a single matching page with a new URL. ⌘C simulates copying the address.
+- In file preview ([`docs/prototype/index.html#files`](docs/prototype/index.html#files)), select the spring copy and press ⌘O. Check the path, select an app with ↑↓, and press Return to open once or Esc to cancel. Bookmarks also support a one-time browser choice ([`docs/Interaction.md#完整网址与打开方式`](docs/Interaction.md#完整网址与打开方式)).
 - In the browser scenario, simulate closing Chrome work window 1. Press Return to detect the change, then Return again to refresh. Tab limits the list to the Chrome work profile. Press ↓ and Return to switch to window 3. Alternatively, choose a personal window after refresh to review the profile-change confirmation.
 - Press ⌘A, type `pdf`, and press ↓ once to select the second report. Type `tabs` and press Tab to inspect the read-only Edge example.
 - In mixed search, the first row is `设计资源`. Click the search text, move the caret with ←→, press ↓ to return to the row, and press Tab to enter the folder. Type `pdf 报告`, press ⌘Y to preview, Esc to close, and ⇧Tab to return.
-- In file preview (`docs/prototype/index.html#files`), press ↓ to compare two copies of `评审纪要.pdf`. Simulate a missed pinyin result and press ⌃↩ to keep `yanggao` while browsing the current folder. In folder browsing, use → to enter and ← in an empty field to go back. Try NAS disconnection and a replacement volume with the same name. After restoring the original, select again with ⌘1 and press Return to open.
+- In file preview ([`docs/prototype/index.html#files`](docs/prototype/index.html#files)), press ↓ to compare two copies of `评审纪要.pdf`. Simulate a missed pinyin result and press ⌃↩ to keep `yanggao` while browsing the current folder. In folder browsing, use → to enter and ← in an empty field to go back. Try NAS disconnection and a replacement volume with the same name. After restoring the original, select again with ⌘1 and press Return to open.
 - Choose the sample `wx`, press ↓ and Return for `wx.txt`, then search and choose it again. It moves to the top. Inspect the ranking explanation, forget a match, pause learning, or clear history.
-- Search for WeChat with `wx` or enter bookmarks with `bmk` and Tab. Use ←→ to select an action and Return to run it.
-- In Plugin Center (`docs/prototype/index.html#plugins`), discover, install, and enable the local calculator. Return to mixed search, type `calc`, press Tab, enter `128*3.5`, and press Return to simulate copying 448. Inline detection has its own switch.
+- Search for 雾星 with `wx` or enter bookmarks with `bmk` and Tab. Use ←→ to select an action and Return to run it.
+- In Plugin Center ([`docs/prototype/index.html#plugins`](docs/prototype/index.html#plugins)), discover, install, and enable the local calculator. Return to mixed search, type `calc`, press Tab, enter `128*3.5`, and press Return to simulate copying 448. Inline detection has its own switch.
 - Enable clipboard history and background recording separately, then hide the launcher entry. Check the recording reminder and try pausing, clearing, and disabling. Under available updates, review new web destinations or retain the old release.
-- The standalone clipboard demo (`docs/prototype/index.html#clipboard`) has five fictional entries and leaves plugins unchanged. Select the second, simulate duplicate and new copies, and refresh with ⌘R. Change windows, press Return, then → and Return to try copy-only behavior. Enable clipboard history in Plugin Center for the three entry points (`docs/Interaction.md#剪贴板历史与独立窗口`).
-- The screenshot translation demo (`docs/prototype/index.html#translate`) starts with a fictional boarding pass. Correct gate B8 and try a new selection. Press Esc to keep the draft. Redact the booking number, confirm, and inspect the cloud preview. See combined and standalone workflows (`docs/Interaction.md#截图识字与翻译`).
-- In the AI chat demo (`docs/prototype/index.html#ai`), include only the last exchange in a follow-up, enter `再短一点`, and press ⌘↩ to review all three text segments. Return cancels by default. Tab to the simulated send button and press Return. Esc stops generation. See chat controls (`docs/Interaction.md#ai-快速对话`) for a blank draft, provider setup, and OCR input.
+- The standalone clipboard demo ([`docs/prototype/index.html#clipboard`](docs/prototype/index.html#clipboard)) has five fictional entries and leaves plugins unchanged. Select the second, simulate duplicate and new copies, and refresh with ⌘R. Change windows, press Return, then → and Return to try copy-only behavior. Enable clipboard history in Plugin Center for the three entry points ([`docs/Interaction.md#剪贴板历史与独立窗口`](docs/Interaction.md#剪贴板历史与独立窗口)).
+- The screenshot translation demo ([`docs/prototype/index.html#translate`](docs/prototype/index.html#translate)) starts with a fictional boarding pass. Correct gate B8 and try a new selection. Press Esc to keep the draft. Redact the booking number, confirm, and inspect the cloud preview. See combined and standalone workflows ([`docs/Interaction.md#截图识字与翻译`](docs/Interaction.md#截图识字与翻译)).
+- In the AI chat demo ([`docs/prototype/index.html#ai`](docs/prototype/index.html#ai)), include only the last exchange in a follow-up, enter `再短一点`, and press ⌘↩ to review all three text segments. Return cancels by default. Tab to the simulated send button and press Return. Esc stops generation. See chat controls ([`docs/Interaction.md#ai-快速对话`](docs/Interaction.md#ai-快速对话)) for a blank draft, provider setup, and OCR input.
 
 The prototypes simulate opening, copying, and permissions. Settings stay in page memory. The demos do not read real tabs, files, screens, selections, clipboard contents, or keys. OCR, translation, and chat use fixed samples. Simulated requests stay offline. Verify permissions, focus, and input methods in the native app.
 
@@ -311,13 +230,15 @@ The detailed design and validation documents are in Simplified Chinese. They inc
 
 | Document | Topics |
 | --- | --- |
-| Product requirements (`docs/PRD.md`) | Goals, release scope, and acceptance criteria |
-| Interface and interactions (`docs/Interaction.md`) | Launching, scopes, actions, input method priority, and screen states |
-| Architecture (`docs/Architecture.md`) | Native windows, search pipeline, browser integration, privacy, and persistence |
-| Plugin design (`docs/Plugins.md`) | Installation, permissions, commands, lifecycle, and isolation |
-| Milestones and validation (`docs/Validation.md`) | Early technical checks, iteration order, and a two-Mac test template |
-| Native validation (`docs/NativeValidation.md`) | Test coverage, performance samples, and reproducible two-profile Chrome tests |
+| [Product requirements](docs/PRD.md) | Goals, release scope, and acceptance criteria |
+| [Interface and interactions](docs/Interaction.md) | Launching, scopes, actions, input method priority, and screen states |
+| [Architecture](docs/Architecture.md) | Native windows, search pipeline, browser integration, privacy, and persistence |
+| [Plugin design](docs/Plugins.md) | Installation, permissions, commands, lifecycle, and isolation |
+| [Milestones and validation](docs/Validation.md) | Early technical checks, iteration order, and a two-Mac test template |
+| [Native validation](docs/NativeValidation.md) | Test coverage, performance samples, and reproducible two-profile Chrome tests |
 
 ## License
 
-PimTap is licensed under the [GNU General Public License, version 3](https://www.gnu.org/licenses/gpl-3.0.html) (SPDX `GPL-3.0-only`). You may use, modify, and distribute it under those terms. When distributing the app, include the license and the complete corresponding source code for that version.
+PimTap is licensed under the [GNU General Public License, version 3](LICENSE) (SPDX `GPL-3.0-only`). You may use, modify, and distribute it under those terms. When distributing the app, include the license and the complete corresponding source code for that version.
+
+The rabbit illustration in the app icon was created with generative AI. Third-party product names and trademarks belong to their respective owners. They identify compatible software and integrations. PimTap is independent and has no affiliation with or endorsement from those owners.

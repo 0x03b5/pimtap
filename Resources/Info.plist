@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>PimTap</string>
+    <key>CFBundleDisplayName</key><string>PimTap</string>
+    <key>CFBundleIdentifier</key><string>org.pimtap.app</string>
+    <key>CFBundleDevelopmentRegion</key><string>zh-Hans</string>
+    <key>CFBundleExecutable</key><string>PimTap</string>
+    <key>CFBundleIconFile</key><string>PimTap</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>0.5.0</string>
+    <key>CFBundleVersion</key><string>19</string>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>LSUIElement</key><true/>
+    <key>LSMultipleInstancesProhibited</key><true/>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
+    <key>NSAppleEventsUsageDescription</key><string>按你的设置搜索浏览器书签和普通窗口标签的标题与网址，并在你选择后切回原标签。</string>
+    <key>NSDesktopFolderUsageDescription</key><string>仅在选择桌面目录后，用于搜索和预览其中的本地文件。</string>
+    <key>NSDocumentsFolderUsageDescription</key><string>仅在选择文稿目录后，用于搜索和预览其中的本地文件。</string>
+    <key>NSDownloadsFolderUsageDescription</key><string>仅在选择下载目录后，用于搜索和预览其中的本地文件。</string>
+    <key>NSRemovableVolumesUsageDescription</key><string>用于查找你明确选择的本地卷上的文件。</string>
+</dict>
+</plist>

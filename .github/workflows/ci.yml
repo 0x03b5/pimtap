@@ -1,0 +1,76 @@
+name: PimTap CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  macos:
+    runs-on: macos-26
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Show toolchain
+        run: |
+          sw_vers
+          swift --version
+          node --version
+      - name: Test browser extension
+        run: node --test Tests/BrowserExtension/*.test.mjs
+      - name: Test offline prototype
+        run: |
+          npm install --prefix "$RUNNER_TEMP/qa" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          NODE_PATH="$RUNNER_TEMP/qa/node_modules" node Tests/Prototype/run.mjs
+      - name: Test Swift package including benchmarks
+        run: PIMTAP_BENCHMARK=1 swift test -c release --no-parallel --disable-xctest
+      - name: Exercise AppKit offscreen
+        run: swift run NativeSmoke --offscreen
+      - name: Package and verify app
+        run: |
+          ./scripts/package.sh
+          cmp LICENSE build/PimTap.app/Contents/Resources/LICENSE
+          codesign --verify --deep --strict build/PimTap.app
+      - name: Archive test build and corresponding source
+        if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+        run: |
+          app=build/PimTap.app
+          version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            if [[ "$GITHUB_REF_NAME" != "v$version" && "$GITHUB_REF_NAME" != "v$version-"?* ]]; then
+              echo "::error::Tag must match the app version v$version or a prerelease of it."
+              exit 1
+            fi
+          fi
+          mkdir build/dist
+          base="PimTap-$version-${GITHUB_SHA:0:12}"
+          ditto -c -k --keepParent "$app" "build/dist/$base-$(uname -m)-adhoc.zip"
+          git archive --format=zip --prefix="$base/" -o "build/dist/$base-source.zip" HEAD
+          cd build/dist
+          shasum -a 256 ./*.zip > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+        with:
+          name: PimTap-adhoc-${{ github.sha }}
+          path: build/dist/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

@@ -1,0 +1,134 @@
+import AppKit
+
+/// Track the existing button, leaving hit testing, menu presentation and tint to AppKit.
+@MainActor
+final class MenuRabbit: NSObject {
+    private weak var item: NSStatusItem?
+    private let idle: NSImage
+    private let reduceMotion: () -> Bool
+    private var tracking: NSTrackingArea?
+    private var hovering = false
+    private weak var trackingMenu: NSMenu?
+    private var animation: Task<Void, Never>?
+    private lazy var frames = (1..<20).map { Self.frame(idle, at: CGFloat($0) / 20) }
+
+    init(item: NSStatusItem, image: NSImage,
+         reduceMotion: @escaping () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }) {
+        self.item = item
+        idle = image
+        self.reduceMotion = reduceMotion
+        super.init()
+        guard let button = item.button else { return }
+        button.image = image
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
+        button.addTrackingArea(area)
+        tracking = area
+        for name in [NSMenu.didBeginTrackingNotification, NSMenu.didEndTrackingNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(menuChanged), name: name, object: nil)
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(motionChanged),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+    }
+
+    @objc(mouseEntered:) func mouseEntered(with event: NSEvent) {
+        guard !hovering, trackingMenu == nil, item?.button?.isEnabled == true else { return }
+        hovering = true
+        guard !reduceMotion() else { return }
+        animation = Task { [weak self] in
+            // Moving past other menu extras shouldn't set the rabbit off.
+            do {
+                try await Task.sleep(for: .milliseconds(55))
+                guard let self, !Task.isCancelled else { return }
+                for frame in frames {
+                    item?.button?.image = frame
+                    try await Task.sleep(for: .milliseconds(24))
+                    try Task.checkCancellation()
+                }
+                stop()
+            } catch { /* Cancellation already restored the template. */ }
+        }
+    }
+
+    @objc(mouseExited:) func mouseExited(with event: NSEvent) { reset() }
+
+    @objc private func menuChanged(_ note: Notification) {
+        guard let menu = note.object as? NSMenu else { return }
+        if note.name == NSMenu.didBeginTrackingNotification {
+            guard menu === item?.menu else { return }
+            trackingMenu = menu
+        } else {
+            // Updating shortcuts may have replaced the status menu while it was open.
+            guard menu === trackingMenu else { return }
+            trackingMenu = nil
+        }
+        reset()
+    }
+
+    @objc private func motionChanged(_ note: Notification) {
+        if reduceMotion() { stop() }
+    }
+
+    private func stop() {
+        guard let animation else { return }
+        animation.cancel()
+        self.animation = nil
+        if item?.button?.image !== idle { item?.button?.image = idle }
+    }
+
+    func reset() {
+        hovering = false
+        stop()
+    }
+
+    func detach() {
+        reset()
+        if let tracking { item?.button?.removeTrackingArea(tracking) }
+        tracking = nil
+        item = nil
+        NotificationCenter.default.removeObserver(self)
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
+    }
+
+    /// The 18-point mark sits in the centre of a square 22-point status button.
+    static func frame(_ image: NSImage, at t: CGFloat) -> NSImage {
+        let frame = NSImage(size: NSSize(width: 22, height: 22), flipped: false) { _ in
+            // Draw the vector representation directly. A rotated NSImage can reuse a 1× bitmap cache.
+            guard let context = NSGraphicsContext.current?.cgContext,
+                  let glyph = image.representations.first else { return false }
+            func arc(_ center: CGFloat, _ radius: CGFloat) -> CGFloat {
+                let u = (t - center) / radius
+                return max(0, 1 - u * u)
+            }
+            let lift = arc(0.44, 0.29)
+            let press = arc(0.11, 0.11) + 0.75 * arc(0.78, 0.10)
+            let pitch = 0.11 * arc(0.27, 0.19) - 0.07 * arc(0.63, 0.18)
+            // The star in PimTapMark.svg is centred at (32, 4) in its 36-unit viewBox.
+            let star = CGRect(x: 14, y: 14, width: 4, height: 4)
+            let bounds = CGRect(x: 0, y: 0, width: 18, height: 18)
+            context.saveGState()
+            context.translateBy(x: 11 + 0.45 * lift, y: 11 + 1.85 * lift - 0.85 * press)
+            context.rotate(by: pitch)
+            context.scaleBy(x: 1 + 0.05 * press, y: 1 - 0.12 * press)
+            context.translateBy(x: -9, y: -9)
+            context.addRect(bounds)
+            context.addEllipse(in: star)
+            context.clip(using: .evenOdd)
+            glyph.draw(in: bounds)
+            context.restoreGState()
+
+            context.saveGState()
+            context.translateBy(x: 18 + 1.15 * lift, y: 18 + 0.9 * lift)
+            context.rotate(by: .pi / 2 * min(1, max(0, (t - 0.28) / 0.5)))
+            let sparkle = 1 - 0.42 * lift + 0.38 * arc(0.74, 0.17)
+            context.scaleBy(x: sparkle, y: sparkle)
+            context.translateBy(x: -16, y: -16)
+            context.addEllipse(in: star)
+            context.clip()
+            glyph.draw(in: bounds)
+            context.restoreGState()
+            return true
+        }
+        frame.isTemplate = true
+        return frame
+    }
+}

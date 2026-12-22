@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "PimTap Bridge",
+  "description": "仅在本机启动器要求时提供普通窗口的标题与网址，按标签 ID 重验并切回原页。",
+  "version": "0.3.1",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtyqje0DPy0cG9Pt6Ld9HCdkFIvfqMqeT2VHpzW4ukUDFf0E+SAfxC0XJ4NvG18Dq+zgOJs56o17g1sOa6t/NWzC+jvR2LTr0McoWJoP5TXRqAogbCHAVXxh4S6xkhWFkO+tOtHihAQKJRpmSUe0dXFXWqQrKV7xh2TLlkGoXNYanPFt8EIIHBFTq3ZUGPKBjzJR9vunuhADhCOl/IkxaLWPEifH/nlNCIig6hm3gLRh5ObqNZhejcIXvFgrB6YS8AcUZZ5cLdDV7jhYxu55h4clWa89dIfLMAn4BJfbuUGQkz+UNtNCNw5hm3usU7dfdJbniQhECuQY/MfFMMDZ0GQIDAQAB",
+  "permissions": ["tabs", "nativeMessaging", "storage"],
+  "incognito": "not_allowed",
+  "background": { "service_worker": "worker.js" },
+  "action": { "default_title": "连接本机 PimTap" },
+  "options_ui": { "page": "options.html", "open_in_tab": false }
+}

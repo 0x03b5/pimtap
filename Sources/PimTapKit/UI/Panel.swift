@@ -1,0 +1,135 @@
+import AppKit
+
+class KeyPanel: NSPanel {
+    var intercept: ((NSEvent) -> Bool)?
+    var flags: ((NSEvent.ModifierFlags) -> Void)?
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.type == .keyDown && event.modifierFlags.contains(.command), intercept?(event) == true { return true }
+        return super.performKeyEquivalent(with: event)
+    }
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .flagsChanged { flags?(event.modifierFlags) }
+        if event.type == .keyDown, intercept?(event) == true { return }
+        super.sendEvent(event)
+    }
+
+    init(title: String, size: NSSize, floating: Bool = false) {
+        let style: StyleMask = floating ? [.borderless, .nonactivatingPanel] : [.titled, .closable, .nonactivatingPanel]
+        super.init(contentRect: NSRect(origin: .zero, size: size), styleMask: style, backing: .buffered, defer: false)
+        self.title = title
+        isReleasedWhenClosed = false
+        level = .floating
+        hidesOnDeactivate = false
+        becomesKeyOnlyIfNeeded = false
+        worksWhenModal = true
+        isFloatingPanel = true
+        animationBehavior = .none
+        collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient, .ignoresCycle]
+        hasShadow = true
+        if floating { isOpaque = false; backgroundColor = .clear }
+    }
+}
+
+final class QueryField: NSTextField {
+    var didClick: (() -> Void)?
+    override func mouseDown(with event: NSEvent) { didClick?(); super.mouseDown(with: event) }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    var editor: NSTextView? { currentEditor() as? NSTextView }
+    var isComposing: Bool { editor?.hasMarkedText() == true }
+    var selection: NSRange { editor?.selectedRange() ?? NSRange(location: 0, length: 0) }
+
+    init() {
+        super.init(frame: .zero)
+        placeholderString = "搜索应用、文件或网页"
+        isBordered = false
+        drawsBackground = false
+        isEditable = true
+        isSelectable = true
+        usesSingleLineMode = true
+        cell?.isScrollable = true
+        font = .systemFont(ofSize: 25, weight: .regular)
+        focusRingType = .none
+        setAccessibilityLabel("搜索应用、文件或网页")
+        allowsEditingTextAttributes = false
+        maximumNumberOfLines = 1
+        lineBreakMode = .byClipping
+    }
+    required init?(coder: NSCoder) { fatalError() }
+}
+
+final class SearchPanel: KeyPanel {
+    let view = SearchSurface()
+    private var visibleSpace = NSRect.zero
+    private var anchor: CGFloat = 0
+    private var origin: CGFloat = 0
+    private var width: CGFloat = 0
+
+    init() {
+        super.init(title: "PimTap", size: Style.fullSize, floating: true)
+        let glass = NSVisualEffectView(frame: NSRect(origin: .zero, size: Style.fullSize))
+        glass.blendingMode = .behindWindow
+        glass.material = .popover
+        glass.state = .active
+        glass.wantsLayer = true
+        // Behind-window material and the window shadow use the effect mask.
+        // The layer clips the subviews, which the effect mask does not cover.
+        let radius: CGFloat = 19
+        let side = 2 * radius + 1
+        let mask = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+            return true
+        }
+        mask.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
+        mask.resizingMode = .stretch
+        glass.maskImage = mask
+        glass.layer?.cornerRadius = radius
+        glass.layer?.masksToBounds = true
+        glass.layer?.borderWidth = 1
+        glass.layer?.borderColor = NSColor.white.withAlphaComponent(0.19).cgColor
+        contentView = glass
+        view.frame = glass.bounds
+        view.autoresizingMask = [.width, .height]
+        glass.addSubview(view)
+        initialFirstResponder = view.input
+        isMovableByWindowBackground = false
+        setAccessibilityLabel("PimTap 搜索")
+    }
+
+    func position(mouseScreen: Bool, expanded: Bool) {
+        let screen = mouseScreen ? NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } : NSScreen.screens.first
+        guard let area = (screen ?? NSScreen.main ?? NSScreen.screens.first)?.visibleFrame else { return }
+        visibleSpace = area.insetBy(dx: 10, dy: 10)
+        width = min(Style.fullSize.width, visibleSpace.width)
+        origin = floor(visibleSpace.midX - width / 2)
+        anchor = floor(visibleSpace.maxY - max(0, visibleSpace.height - Style.fullSize.height) * 0.36)
+        expand(expanded)
+    }
+
+    func expand(_ show: Bool, calculating: Bool = false) {
+        guard width > 0 else { return }
+        let expandedHeight: CGFloat = calculating ? 346 : Style.fullSize.height
+        let height = show ? min(expandedHeight, visibleSpace.height) : Style.headingHeight
+        let rect = NSRect(x: origin, y: anchor - height, width: width, height: height)
+        view.setExpanded(show)
+        if frame != rect { setFrame(rect, display: false, animate: false) }
+        contentView?.layoutSubtreeIfNeeded()
+    }
+
+    func focus(selectAll: Bool = false) {
+        makeKeyAndOrderFront(nil)
+        let field = view.input
+        if field.editor == nil { makeFirstResponder(field) }
+        guard let editor = field.editor else { return }
+        editor.isAutomaticTextReplacementEnabled = false
+        editor.isAutomaticSpellingCorrectionEnabled = false
+        editor.isAutomaticQuoteSubstitutionEnabled = false
+        editor.isAutomaticDashSubstitutionEnabled = false
+        editor.isContinuousSpellCheckingEnabled = false
+        editor.isAutomaticTextCompletionEnabled = false
+        editor.insertionPointColor = Style.blue
+        if selectAll { editor.selectAll(nil) }
+    }
+}
