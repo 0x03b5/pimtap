@@ -58,7 +58,7 @@ final class Settings: NSObject, NSWindowDelegate {
     var resolve: ((SavedTarget) -> Item?)?
     var applicationIndex: () -> [Item]? = { nil }
     var lastImport: PreferenceImport.Receipt?
-    weak var preferencePicker: NSSavePanel?
+    weak var preferencePicker: NSPanel?
     var page: SettingsPage = .general
     var firstRun = false
     var object: Item?
@@ -262,7 +262,7 @@ final class Settings: NSObject, NSWindowDelegate {
         cancelMarketTask()
         let picker = preferencePicker
         preferencePicker = nil
-        picker?.cancel(nil)
+        (picker as? NSSavePanel)?.cancel(nil)
         helpDialog?.completion = nil
         helpDialog?.end(false)
         helpDialog = nil

@@ -1173,7 +1173,18 @@ final class NativeChecks {
         // A picker exists before its first appearance and during dismissal.
         // Simulate that interval without displaying a system file dialog.
         let privacySegment = settings.tabs.selectedSegment
-        for picker in [NSOpenPanel(), NSSavePanel()] {
+        // On headless Intel runners the XPC file-panel service can return nil
+        // even for AppKit's non-optional initializers, silently ending iteration.
+        let useFixtures = ProcessInfo.processInfo.environment["PIMTAP_TEST_FIXTURE_PANELS"] == "1"
+        let beforePickers = self.checks
+        for opening in [true, false] {
+            let picker: NSPanel
+            if useFixtures {
+                picker = NSPanel(contentRect: .zero, styleMask: .titled, backing: .buffered, defer: true)
+                picker.title = opening ? "Open" : "Save"
+            } else {
+                picker = opening ? NSOpenPanel() : NSSavePanel()
+            }
             settings.preferencePicker = picker
             settings.undoImport()
             try check(settings.lastImport != nil && local.value.expanded, "a pending file panel blocks undo")
@@ -1188,6 +1199,7 @@ final class NativeChecks {
                       "parent navigation and Escape cannot dismiss a pending file panel")
             settings.preferencePicker = nil
         }
+        guard self.checks == beforePickers + 6 else { throw SmokeFailure("incomplete file panel checks") }
         settings.applicationIndex = { nil }
         settings.undoImport()
         try check(settings.lastImport != nil && local.value.expanded, "scanner busy keeps undo available")
@@ -1611,7 +1623,7 @@ final class NativeChecks {
                       "Escape or default Return preserves the log and restores focus")
         }
         export.performClick(nil)
-        guard let picker = settings.preferencePicker else { throw SmokeFailure("missing diagnostic save panel") }
+        guard let picker = settings.preferencePicker as? NSSavePanel else { throw SmokeFailure("missing diagnostic save panel") }
         try check(picker.nameFieldStringValue.hasSuffix(".txt"), "diagnostic export uses a text file")
         guard let include = picker.accessoryView as? Check else { throw SmokeFailure("missing crash stack choice") }
         try check(include.state == .off && include.acceptsFirstResponder, "crash stacks require an explicit choice")
@@ -1622,7 +1634,7 @@ final class NativeChecks {
             settings.presentedDialog == nil && self.manager.fileExists(atPath: file.path)
         }
         export.performClick(nil)
-        guard let next = settings.preferencePicker else { throw SmokeFailure("missing second diagnostic save panel") }
+        guard let next = settings.preferencePicker as? NSSavePanel else { throw SmokeFailure("missing second diagnostic save panel") }
         try check((next.accessoryView as? Check)?.state == .off, "new export does not inherit consent")
         next.cancel(nil)
         try await eventually("dismiss second diagnostic export") {

@@ -51,6 +51,8 @@ jobs:
             # Use fixture icons only in the debug tests on this hosted Intel image.
             export PIMTAP_TEST_FIXTURE_ICONS=1
             echo "PIMTAP_TEST_FIXTURE_ICONS=1" >> "$GITHUB_ENV"
+            # The headless image also lacks a reliable Open/Save panel XPC service.
+            echo "PIMTAP_TEST_FIXTURE_PANELS=1" >> "$GITHUB_ENV"
           fi
           swift test "${macos_flags[@]}" --no-parallel --disable-xctest
       - name: Build signed test plugins
