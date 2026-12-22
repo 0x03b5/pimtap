@@ -19,19 +19,28 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [15, 26]
-    runs-on: macos-${{ matrix.os }}-intel
-    timeout-minutes: 20
+        include:
+          - os: 15
+            runner: macos-15-intel
+          - os: 26
+            runner: macos-26
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Test Swift and AppKit on older systems
-        shell: bash
+      - name: Verify macOS and run Swift tests
+        env:
+          RUNNER_MAJOR: ${{ matrix.os }}
         run: |
           if [[ "$RUNNER_MAJOR" == 15 ]]; then
             export DEVELOPER_DIR=/Applications/Xcode_16.4.app/Contents/Developer
             test -d "$DEVELOPER_DIR"
+            echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
           fi
           sw_vers
           swift --version
@@ -39,13 +48,18 @@ jobs:
           verify_macos_runner "$RUNNER_MAJOR"
           verify_macos_target
           swift test "${macos_flags[@]}" --no-parallel --disable-xctest
-          ./scripts/plugins.sh
+      - name: Build signed test plugins
+        run: ./scripts/plugins.sh
+      - name: Exercise AppKit in English and Simplified Chinese
+        env:
+          NSUnbufferedIO: 'YES'
+        run: |
+          source scripts/macos-sdk.sh
           for language in en zh-Hans; do
             PIMTAP_TEST_MARKET="$PWD/build/PluginMarket" swift run "${macos_flags[@]}" NativeSmoke --offscreen -AppleLanguages "($language)"
           done
-          ./scripts/package.sh
-        env:
-          RUNNER_MAJOR: ${{ matrix.os }}
+      - name: Package and verify compatibility build
+        run: ./scripts/package.sh
 
   macos:
     needs: compatibility

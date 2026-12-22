@@ -55,7 +55,17 @@ enum TerminalApp: String, CaseIterable, Codable, Sendable {
         }) {
             app = running
         } else {
-            app = try await NSWorkspace.shared.openApplication(at: url, configuration: launchConfiguration())
+            // The macOS 15 SDK's async overload sends OpenConfiguration across
+            // isolation boundaries. Keep it on the main actor and return only a PID.
+            let launchedPID: pid_t = try await withCheckedThrowingContinuation { continuation in
+                NSWorkspace.shared.openApplication(at: url, configuration: launchConfiguration()) { launched, error in
+                    if let error { continuation.resume(throwing: error) }
+                    else if let launched { continuation.resume(returning: launched.processIdentifier) }
+                    else { continuation.resume(throwing: Failure.unavailable) }
+                }
+            }
+            guard let launched = NSRunningApplication(processIdentifier: launchedPID) else { throw Failure.unavailable }
+            app = launched
         }
         guard !app.isTerminated, app.bundleIdentifier == bundleID, app.bundleURL?.path == url.path else { throw Failure.unavailable }
         let pid = app.processIdentifier
@@ -74,7 +84,7 @@ enum TerminalApp: String, CaseIterable, Codable, Sendable {
 
     // The normal open/reopen event may create an untitled window before the
     // command arrives. Launch without opening a document, even in a startup race.
-    @MainActor func launchConfiguration() -> sending NSWorkspace.OpenConfiguration {
+    @MainActor func launchConfiguration() -> NSWorkspace.OpenConfiguration {
         let config = NSWorkspace.OpenConfiguration()
         config.addsToRecentItems = false
         config.activates = false
