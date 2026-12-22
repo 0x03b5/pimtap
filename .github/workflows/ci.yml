@@ -23,7 +23,7 @@ jobs:
           - os: 15
             runner: macos-15-intel
           - os: 26
-            runner: macos-26
+            runner: macos-26-intel
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     defaults:
