@@ -717,7 +717,7 @@ extension Settings {
                 picker.item(at: index)?.isEnabled = false
                 continue
             }
-            let icon = NSWorkspace.shared.icon(forFile: url.path)
+            let icon = Icons.shared.fileIcon(at: url)
             icon.size = NSSize(width: 16, height: 16)
             picker.item(at: index)?.image = icon
         }

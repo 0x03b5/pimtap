@@ -50,7 +50,7 @@ private final class ClipRow: Canvas {
         if let data = clip.png, let cg = ClipBoard.image(data, pixels: 100) {
             icon.image = NSImage(cgImage: cg, size: .zero)
         } else if !clip.source.isEmpty, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: clip.source) {
-            icon.image = NSWorkspace.shared.icon(forFile: url.path)
+            icon.image = Icons.shared.fileIcon(at: url)
         } else {
             icon.image = Style.icon(clip.isLink ? "link" : clip.isSnippet ? "doc.text" : "doc.on.clipboard", size: 24)
         }

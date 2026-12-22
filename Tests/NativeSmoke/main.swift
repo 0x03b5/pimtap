@@ -1874,10 +1874,6 @@ final class NativeChecks {
     }
 
     func offscreen() async throws {
-        if CommandLine.arguments.contains("--fixture-browser-icon") {
-            guard let badge = Style.icon("globe", size: 32) else { throw SmokeFailure("fixture browser badge") }
-            Icons.shared.browserIconFixture = badge
-        }
         try manager.createDirectory(at: scratch, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         try manager.createDirectory(at: output, withIntermediateDirectories: true)
         defer {

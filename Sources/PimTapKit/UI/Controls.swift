@@ -179,25 +179,37 @@ final class Icons {
     func image(for disk: DiskObject) -> NSImage {
         let key = (disk.kind == .app ? disk.id : disk.kind == .folder ? "folder" : "type:" + disk.url.pathExtension) as NSString
         if let existing = cache.object(forKey: key) { return existing }
-        let image: NSImage
-        if disk.kind == .app {
-            image = NSWorkspace.shared.icon(forFile: disk.url.path)
-        } else if disk.kind == .folder {
-            image = NSWorkspace.shared.icon(for: .folder)
-        } else {
-            image = NSWorkspace.shared.icon(for: UTType(filenameExtension: disk.url.pathExtension) ?? .data)
-        }
+        let image = diskIcon(disk)
         cache.setObject(image, forKey: key, cost: 128 * 128 * 4)
         return image
     }
 
     #if DEBUG
-    var browserIconFixture: NSImage?
+    // IconServices can stall on the hosted Intel image, including during deferred drawing.
+    private let workspaceFixture: NSImage? = ProcessInfo.processInfo.environment["PIMTAP_TEST_FIXTURE_ICONS"] == "1"
+        ? Style.icon("globe", size: 32) : nil
     #endif
+
+    func fileIcon(at url: URL) -> NSImage {
+        #if DEBUG
+        // Menu items resize their own copy of the image.
+        if let image = workspaceFixture?.copy() as? NSImage { return image }
+        #endif
+        return NSWorkspace.shared.icon(forFile: url.path)
+    }
+
+    private func diskIcon(_ disk: DiskObject) -> NSImage {
+        if disk.kind == .app { return fileIcon(at: disk.url) }
+        #if DEBUG
+        if let workspaceFixture { return workspaceFixture }
+        #endif
+        if disk.kind == .folder { return NSWorkspace.shared.icon(for: .folder) }
+        return NSWorkspace.shared.icon(for: UTType(filenameExtension: disk.url.pathExtension) ?? .data)
+    }
 
     func browserIcon(_ browser: Browser) -> NSImage {
         #if DEBUG
-        if let browserIconFixture { return browserIconFixture }
+        if let workspaceFixture { return workspaceFixture }
         #endif
         let workspace = NSWorkspace.shared
         guard let url = workspace.urlForApplication(withBundleIdentifier: browser.bundleID) else {
@@ -214,7 +226,7 @@ final class Icons {
     func image(for item: Item) -> NSImage? {
         switch item.object {
         case let .local(disk): return image(for: disk)
-        case let .running(app): return NSWorkspace.shared.icon(forFile: app.url.path)
+        case let .running(app): return fileIcon(at: app.url)
         case let .address(_, app): return image(for: app)
         case let .project(project): return image(for: project.editor.app)
         case .bookmark: return Style.icon("bookmark.circle.fill", size: 44)

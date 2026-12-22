@@ -47,12 +47,15 @@ jobs:
           source scripts/macos-sdk.sh
           verify_macos_runner "$RUNNER_MAJOR"
           verify_macos_target
+          if [[ "$RUNNER_MAJOR" == 26 ]]; then
+            # Use fixture icons only in the debug tests on this hosted Intel image.
+            export PIMTAP_TEST_FIXTURE_ICONS=1
+            echo "PIMTAP_TEST_FIXTURE_ICONS=1" >> "$GITHUB_ENV"
+          fi
           swift test "${macos_flags[@]}" --no-parallel --disable-xctest
       - name: Build signed test plugins
         run: ./scripts/plugins.sh
       - name: Exercise AppKit in English and Simplified Chinese
-        env:
-          RUNNER_MAJOR: ${{ matrix.os }}
         run: |
           source scripts/macos-sdk.sh
           swift build "${macos_flags[@]}" --product NativeSmoke
@@ -61,9 +64,6 @@ jobs:
           python3 - "$bin/NativeSmoke" <<'PYTHON'
           import os, pathlib, subprocess, sys
           args = [sys.argv[1], '--offscreen']
-          # Avoid depending on the hosted Intel image's installed browser artwork.
-          if os.environ['RUNNER_MAJOR'] == '26':
-              args.append('--fixture-browser-icon')
           for language in ['en', 'zh-Hans']:
               with subprocess.Popen(args + ['-AppleLanguages', f'({language})']) as smoke:
                   for seconds in [90, 240]:
