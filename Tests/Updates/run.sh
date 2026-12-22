@@ -5,7 +5,9 @@ cd "$(dirname "$0")/../.."
 work=$(mktemp -d "${TMPDIR:-/tmp}/PimTap update.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 cp -R Package.swift LICENSE Resources Sources Tests scripts "$work/"
-mkdir "$work/Plugins"
+# The public icon generator reads the published artwork from docs.
+mkdir "$work/docs" "$work/Plugins"
+cp docs/PimTap.png "$work/docs/"
 cp -R Plugins/Logic "$work/Plugins/"
 mkdir "$work/build"
 for archive in build/Sparkle-*.tar.xz(N); do cp "$archive" "$work/build/"; done
