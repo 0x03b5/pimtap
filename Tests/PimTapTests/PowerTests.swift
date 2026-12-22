@@ -24,6 +24,20 @@ import Testing
     #expect(PowerCommand.matches(Query("息屏")) == [.display])
 }
 
+@Test func powerCommandScopeAndRawInputLimits() {
+    let query = Query("  WAKE  2H  ", scope: .category(.all))
+    #expect(query.normalized == "wake 2h")
+    #expect(PowerCommand.matches(query) == [.wake(.two, lid: false)])
+    #expect(PowerCommand.matches(Query("合盖 2", scope: .category(.apps))).isEmpty)
+    #expect(PowerCommand.matches(Query("clean", scope: .browser(.chrome))).isEmpty)
+    for command in ["wake\t2h", "合盖\n2", "clean\u{0}", "kb\u{200E}"] {
+        #expect(PowerCommand.matches(Query(command)).isEmpty)
+    }
+    let boundary = "息屏" + String(repeating: " ", count: 128 - "息屏".utf8.count)
+    #expect(PowerCommand.matches(Query(boundary)) == [.display])
+    #expect(PowerCommand.matches(Query(boundary + " ")).isEmpty)
+}
+
 @MainActor @Test func utilityResultsNeedExplicitSelectionAndDoNotBecomeShellCommands() throws {
     let f = try Fixture()
     defer { f.remove() }

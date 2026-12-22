@@ -22,9 +22,13 @@ enum PowerCommand: Hashable, Sendable {
     case wake(WakeDuration?, lid: Bool), stop, display, keyboard, invalid
 
     static func matches(_ query: Query) -> [Self] {
-        guard query.scope.category == .all, query.raw.utf8.count <= 128,
-              !query.raw.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else { return [] }
-        let input = query.normalized
+        guard query.scope == .root || query.scope == .category(.all) else { return [] }
+        // Reject control characters before normalization can turn them into spaces.
+        guard query.raw.utf8.count <= 128, query.raw.rangeOfCharacter(from: .controlCharacters) == nil else { return [] }
+        return parse(query.normalized)
+    }
+
+    private static func parse(_ input: String) -> [Self] {
         switch input {
         case "clean", "清洁", "qingjie": return [.display, .keyboard]
         case "screen", "screen cleaning", "clean screen", "息屏", "屏幕清洁", "清洁屏幕", "pingmuqingjie", "xiping": return [.display]
