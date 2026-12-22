@@ -1,5 +1,6 @@
 import AppKit
 import PowerSupport
+import Security
 import Testing
 @testable import PimTapKit
 
@@ -39,6 +40,20 @@ import Testing
     session.type("wake 2")
     #expect(session.results.selected?.object == .utility(.wake(.two, lid: false)))
     session.close()
+}
+
+@Test func lidPeerRequirementsCompileForBothEndsWithoutSigningTheTestRunner() throws {
+    let team = "A123456789"
+    for peer in ["org.pimtap.app", LidPolicy.name] {
+        let rule = try #require(LidPolicy.requirement(for: peer, team: team))
+        var parsed: SecRequirement?
+        let status = SecRequirementCreateWithString(rule as CFString, [], &parsed)
+        #expect(status == errSecSuccess && parsed != nil)
+        #expect(rule.contains("identifier \"\(peer)\""))
+        #expect(rule.contains(team))
+    }
+    #expect(LidPolicy.requirement(for: "org.pimtap.other", team: team) == nil)
+    #expect(LidPolicy.requirement(for: LidPolicy.name, team: "") == nil)
 }
 
 @Test func ownerOnlyLeaseUsesAbsoluteDeadlineEvenWithContinuousRenewals() throws {

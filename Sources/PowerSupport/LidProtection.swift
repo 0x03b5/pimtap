@@ -25,9 +25,17 @@ public enum LidPolicy {
         guard SecCodeCopySelf([], &code) == errSecSuccess, let code,
               SecCodeCopyStaticCode(code, [], &identity) == errSecSuccess, let identity,
               SecCodeCopySigningInformation(identity, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
-              let team = (info as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String,
+              let team = (info as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String else { return nil }
+        return requirement(for: identifier, team: team)
+    }
+
+    package static func requirement(for identifier: String, team: String) -> String? {
+        guard identifier == name || identifier == "org.pimtap.app",
               team.wholeMatch(of: /[A-Z0-9]{10}/) != nil else { return nil }
-        return "anchor apple generic and identifier \"\(identifier)\" and certificate leaf[subject.OU] = \"\(team)\" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and not entitlement[\"com.apple.security.get-task-allow\"] exists"
+        let rule = "anchor apple generic and identifier \"\(identifier)\" and certificate leaf[subject.OU] = \"\(team)\" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and ! (entitlement[\"com.apple.security.get-task-allow\"] exists)"
+        var parsed: SecRequirement?
+        guard SecRequirementCreateWithString(rule as CFString, [], &parsed) == errSecSuccess, parsed != nil else { return nil }
+        return rule
     }
 
     public static var hardware: String? {
