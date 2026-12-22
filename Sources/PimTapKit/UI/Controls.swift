@@ -191,7 +191,14 @@ final class Icons {
         return image
     }
 
+    #if DEBUG
+    var browserIconFixture: NSImage?
+    #endif
+
     func browserIcon(_ browser: Browser) -> NSImage {
+        #if DEBUG
+        if let browserIconFixture { return browserIconFixture }
+        #endif
         let workspace = NSWorkspace.shared
         guard let url = workspace.urlForApplication(withBundleIdentifier: browser.bundleID) else {
             // A tab can outlive its browser. Never cache a document icon as the app icon.

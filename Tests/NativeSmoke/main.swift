@@ -29,6 +29,7 @@ final class NativeChecks {
         if !condition { throw SmokeFailure(name) }
         checks += 1
         print("PASS · " + name)
+        fflush(nil)
     }
 
     func capture(_ view: NSView, _ tag: String) throws {
@@ -1279,6 +1280,7 @@ final class NativeChecks {
         try check(session.results.rows.map(\.item.kind) == [.tab, .tab, .bookmark] && launcher.selected?.id == tabs[0].id,
                   "later tabs precede a saved copy without hiding the bookmark")
         let fallback = Icons.shared.browserIcon(.chrome)
+        try check(fallback.size.width > 0 && fallback.size.height > 0, "browser badge available before favicon delivery")
         try await eventually("visible tab favicon delivered to preview") {
             self.launcher.view.preview.imageView.image !== fallback
         }
@@ -1872,6 +1874,10 @@ final class NativeChecks {
     }
 
     func offscreen() async throws {
+        if CommandLine.arguments.contains("--fixture-browser-icon") {
+            guard let badge = Style.icon("globe", size: 32) else { throw SmokeFailure("fixture browser badge") }
+            Icons.shared.browserIconFixture = badge
+        }
         try manager.createDirectory(at: scratch, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         try manager.createDirectory(at: output, withIntermediateDirectories: true)
         defer {

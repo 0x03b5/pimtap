@@ -52,12 +52,35 @@ jobs:
         run: ./scripts/plugins.sh
       - name: Exercise AppKit in English and Simplified Chinese
         env:
-          NSUnbufferedIO: 'YES'
+          RUNNER_MAJOR: ${{ matrix.os }}
         run: |
           source scripts/macos-sdk.sh
-          for language in en zh-Hans; do
-            PIMTAP_TEST_MARKET="$PWD/build/PluginMarket" swift run "${macos_flags[@]}" NativeSmoke --offscreen -AppleLanguages "($language)"
-          done
+          swift build "${macos_flags[@]}" --product NativeSmoke
+          bin=$(swift build "${macos_flags[@]}" --show-bin-path)
+          export PIMTAP_TEST_MARKET="$PWD/build/PluginMarket"
+          python3 - "$bin/NativeSmoke" <<'PYTHON'
+          import os, pathlib, subprocess, sys
+          args = [sys.argv[1], '--offscreen']
+          # Avoid depending on the hosted Intel image's installed browser artwork.
+          if os.environ['RUNNER_MAJOR'] == '26':
+              args.append('--fixture-browser-icon')
+          for language in ['en', 'zh-Hans']:
+              with subprocess.Popen(args + ['-AppleLanguages', f'({language})']) as smoke:
+                  for seconds in [90, 240]:
+                      try:
+                          smoke.wait(timeout=seconds)
+                          break
+                      except subprocess.TimeoutExpired:
+                          report = pathlib.Path(os.environ['RUNNER_TEMP']) / f'stack-{language}-{seconds}.txt'
+                          subprocess.run(['sample', str(smoke.pid), '2', '20', '-file', str(report)], check=False)
+                          if report.exists():
+                              print(''.join(report.read_text(errors='replace').splitlines(keepends=True)[:140]), flush=True)
+                  else:
+                      smoke.kill()
+                      sys.exit(f'NativeSmoke timed out ({language})')
+                  if smoke.returncode:
+                      sys.exit(f'NativeSmoke failed ({language}, status {smoke.returncode})')
+          PYTHON
       - name: Package and verify compatibility build
         run: ./scripts/package.sh
 
