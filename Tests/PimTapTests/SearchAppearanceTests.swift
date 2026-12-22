@@ -164,6 +164,13 @@ private final class AppearancePanel: NSPanel {
             #expect(view.bounds.contains(rect) && rect.minX >= view.input.frame.maxX)
             let point = view.convert(NSPoint(x: rect.midX, y: rect.midY), to: view.superview)
             #expect(view.hitTest(point) === button)
+            for x in [rect.minX + 1, rect.maxX - 1] {
+                let edge = view.convert(NSPoint(x: x, y: rect.midY), to: view.superview)
+                #expect(view.hitTest(edge) === button)
+            }
+            button.isHidden = true
+            #expect(view.hitTest(point) !== button)
+            button.isHidden = false
         }
         #expect(view.list.emphasizeSelection)
         #expect(initial.filter { $0.keyHint == "↩" }.map(\.title) == [L.text("actions.open")])

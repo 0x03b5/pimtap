@@ -67,6 +67,18 @@ final class SearchToolbar: Canvas {
         #endif
     }
 
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        // On macOS 26 the glass container can miss its content in a deferred
+        // window. Only retry hits that stopped at the toolbar itself.
+        guard hit === self, !controls.isHiddenOrHasHiddenAncestor else { return hit }
+        let location = controls.convert(point, from: superview)
+        for button in [settings, pin, filter] where !button.isHidden && button.frame.contains(location) {
+            return button.hitTest(location) ?? hit
+        }
+        return hit
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         guard highContrast else { return }
@@ -79,6 +91,9 @@ final class SearchToolbar: Canvas {
         let width = max(62, min(compact ? 105 : 144, ceil(filter.intrinsicContentSize.width) + 10))
         let groupWidth = width + 2 * side + 24
         place(right - groupWidth, (Style.headingHeight - height) / 2, groupWidth, height)
+        // Do not depend on the first display pass to size a zero-frame glass view.
+        if let material, material.frame != bounds { material.frame = bounds }
+        if controls.frame != bounds { controls.frame = bounds }
         filter.place(6, 4, width, 34)
         divider.place(width + 10, 12, 1, 18)
         pin.place(width + 15, 4, side, 34)
