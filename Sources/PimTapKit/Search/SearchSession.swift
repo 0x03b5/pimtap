@@ -416,11 +416,23 @@ final class SearchSession {
         calculating = scope == .category(.calculator) || direct != nil
         if scope != .category(.calculator) { fillOrigin = nil }
         changingDemand = true
-        let needsWeb = !inTerminal && !calculating && !scope.inProjects && !localQuitSearch && !isQuick && !q.isPath && !q.folderOnly && !q.fullText && q.suffix == nil
+        let utilities = !inTerminal && prefs.aliases[q.normalized] == nil ? PowerCommand.matches(q) : []
+        let needsWeb = utilities.isEmpty && !inTerminal && !calculating && !scope.inProjects && !localQuitSearch && !isQuick && !q.isPath && !q.folderOnly && !q.fullText && q.suffix == nil
         tabScope = needsWeb ? scope : nil
         if tabScope == nil { tabPartial = false }
         tabPending = demandTabs?(tabScope) ?? false
         changingDemand = false
+        if !utilities.isEmpty {
+            projects.clear()
+            tabs.removeAll()
+            tabPending = false
+            results.numberSelectsOnly = true
+            if utilities.count > 1, select == .first { results.select(nil) }
+            base = utilities.map { Hit(Item(.utility($0), title: $0.title, subtitle: $0.detail), rank: 1) }
+            results.merge(base, generation: token)
+            didUpdate?()
+            return
+        }
         displayRunningApps(q)
         if let commandInput {
             tabs.removeAll()

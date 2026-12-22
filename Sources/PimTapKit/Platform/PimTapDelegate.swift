@@ -3,6 +3,7 @@ import Darwin
 
 @MainActor
 public final class PimTapDelegate: NSObject, NSApplicationDelegate {
+    private let utilities = PowerController()
     private var status: NSStatusItem?
     private var menuRabbit: MenuRabbit?
     private let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
@@ -40,6 +41,10 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         makeMenu()
+        utilities.launcher = launcher
+        utilities.changed = { [weak self] in self?.updateMenu() }
+        launcher.runUtility = { [weak self] in self?.utilities.run($0) }
+        utilities.observe()
         connectSettings()
         settings.updates.onChange = { [weak self] in self?.updateMenu() }
         settings.updates.start()
@@ -108,6 +113,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         clipMonitor?.stop()
         try? store.plugins.watchInbox(false)
         if let clips, clips.panel.isVisible { clips.close(resume: false) }
+        utilities.shutdown()
         keys.stop()
         bookmarks.stop()
         automation.stop()
@@ -173,6 +179,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         menuRabbit?.hint = title + " · " + key
         let menu = NSMenu(title: "PimTap")
         menu.addItem(.sectionHeader(title: title))
+        utilities.addActiveItems(to: menu)
         menu.addItem(MenuItem(L.text("pimTapDelegate.showLauncher"), icon: "magnifyingglass", hint: key) { [weak self] in
             guard let self else { return }
             if settings.isOpen { settings.focus() }
@@ -194,6 +201,13 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
             launcher.show()
             launcher.showGuide()
         })
+        utilities.addCommands(to: menu) { [weak self] command in
+            guard let self else { return }
+            if let dialog = launcher.openDialog { dialog.makeKeyAndOrderFront(nil); return }
+            if settings.isOpen { settings.focus(); return }
+            guard releaseClips(), launcher.pluginProcess == nil else { return }
+            utilities.run(command)
+        }
         if missingShortcut {
             menu.addItem(MenuItem(L.text("pimTapDelegate.launcherShortcutUnavailableSetAnother"), icon: "exclamationmark.triangle") { [weak self] in
                 self?.openSettings(.keys)
@@ -336,6 +350,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func trigger(_ target: HotTarget) {
+        guard !utilities.blockingKeys else { return }
         if settings.isOpen {
             settings.handleRegisteredShortcut(keys.active(target))
             return

@@ -124,6 +124,22 @@ Type `kill` to preview running apps. Press Tab or Return to enter the list and f
 
 Select a target with ↑↓ and press Return to request a normal quit. If it stops responding, press → to choose **Force Quit…**. Unsaved changes may be lost. Check the app name, PID, and path for either action. Both dialogs default to Cancel. Press Tab and Return to confirm. Select again if the app has restarted. Only regular macOS apps appear. Finder, PimTap, and background services are excluded.
 
+### Keep Awake and cleaning
+
+Search for these commands in the main launcher or click the rabbit in the menu bar. English and Chinese commands work in either language.
+
+| Command | What happens |
+| --- | --- |
+| `wake` or `保持唤醒` | Pick 1, 2, 4, 8, 12 or 24 hours, or ∞. The display can turn off. Use `wake 4h` or `wake inf` to start directly. |
+| `lid 4h` or `合盖 4h` | Review closed-lid protection. Requires AC power and a supported build. |
+| `wake off` or `停止唤醒` | End the session. You can also stop or change the duration in the rabbit menu. |
+| `screen` or `息屏` | Turn off the displays. Press any ordinary key to wake them. Pointer movement may also wake them. Normal lock settings apply. |
+| `kb` or `键盘清洁` | Pause keyboard input for five minutes. Wait for **Ready to clean**. Click **End** in the floating window or use the first action in the rabbit menu to stop early. |
+
+Keyboard cleaning needs Accessibility access. Grant it in **System Settings → Privacy & Security → Accessibility**, then run the command again. Input is not recorded. The mouse and trackpad remain usable. Avoid the power and Touch ID keys. Secure input, screen sleep or lost access can end cleaning early. Remote keystrokes may also be blocked. Finish keyboard cleaning before turning off the display.
+
+**For remote access**, keep the lid open with standard builds. Idle sleep prevention alone cannot prevent sleep when the lid closes. Closed-lid protection requires an approved, signed and notarized helper on a verified Mac and OS version. It temporarily changes a system-wide sleep setting. Unplugging or excessive heat ends protection even for ∞. Keep the Mac ventilated, stop before packing it, and test the actual remote picture and controls before leaving. PimTap does not enable remote access or bypass the lock screen. [Build and recovery notes](docs/LidService.md).
+
 ### Find recent projects
 
 Search for an app and select a result marked **Recent Projects Tab**. **Press Tab, enter a project keyword, and press Return.** Return on the app row opens or switches to the app. You can also click the Tab button or a project in the preview.

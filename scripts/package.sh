@@ -100,7 +100,7 @@ if [[ -n "$repo" ]]; then
 fi
 /usr/bin/install -m 755 "$bin/PimTap" "$contents/MacOS/PimTap"
 /usr/bin/plutil -lint "$contents/Info.plist"
-/usr/bin/codesign --force --sign - --timestamp=none "$app"
+source scripts/package-power.sh
 /usr/bin/codesign --verify --strict --deep "$app"
 symbols=$(./scripts/archive-symbols.sh "$app" "$bin/PimTap.dSYM")
 echo "已归档调试符号 $symbols"

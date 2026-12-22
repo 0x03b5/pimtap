@@ -213,6 +213,7 @@ final class Icons {
         case .bookmark: return Style.icon("bookmark.circle.fill", size: 44)
         case .tab(let tab): return browserIcon(tab.browser)
         case .command: return Style.icon("terminal.fill", size: 36)
+        case .utility(let command): return Style.icon(command.symbol, size: 36)
         case .calculation, .entry(.calculator): return Style.icon("plus.forwardslash.minus", size: 36)
         case .entry(.recentProjects): return Style.icon("clock.arrow.circlepath", size: 40)
         case .plugin(let command): return command.icon(size: 36)

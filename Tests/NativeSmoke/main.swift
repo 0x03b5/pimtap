@@ -1888,6 +1888,7 @@ final class NativeChecks {
         try await exerciseBrowserRows()
         try await exerciseWebOpening()
         try exercisePreferenceReview()
+        try exercisePower()
         try exerciseCalculation()
         try await exerciseProjects(offscreen: true)
         if CommandLine.arguments.contains("--project-open") {

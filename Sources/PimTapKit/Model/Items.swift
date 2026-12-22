@@ -182,6 +182,7 @@ enum Object: Hashable, Sendable {
     case bookmark(Bookmark)
     case tab(Tab)
     case address(WebAddress, application: DiskObject)
+    case utility(PowerCommand)
     case entry(Category)
     case plugin(PluginCommand)
     case project(EditorProject)
@@ -207,6 +208,7 @@ enum Object: Hashable, Sendable {
         case .address: .address
         case .entry, .plugin: .entry
         case .project: .project
+        case .utility: .entry
         case .calculation: .calculation
         case .command: .command
         }
@@ -223,6 +225,7 @@ enum Object: Hashable, Sendable {
         case let .tab(tab): "tab/\(tab.browser)/\(tab.session)/\(tab.window)/\(tab.number)/\(tab.address.original)"
         case let .address(address, app): "address/\(app.id)/\(address.original)"
         case let .plugin(command): "plugin/" + command.id
+        case let .utility(command): "power/" + command.id
         case let .entry(category): "entry/\(category.rawValue)"
         }
     }

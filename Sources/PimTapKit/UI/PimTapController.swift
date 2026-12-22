@@ -25,6 +25,7 @@ enum SettingsPage: String, CaseIterable {
 @MainActor
 final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     let panel = SearchPanel()
+    var runUtility: ((PowerCommand) -> Void)?
     let session: SearchSession
     let pasteboard: NSPasteboard
     let store: PreferenceStore

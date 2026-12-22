@@ -15,6 +15,11 @@ extension PimTapController {
             return
         }
         switch action {
+        case .setWake, .endWake, .cleanKeys, .sleepDisplay:
+            guard openDialog == nil, case .utility(let command) = item.object,
+                  (field.editor?.string ?? field.stringValue) == session.text,
+                  PowerCommand.matches(session.query).contains(command) else { return }
+            runUtility?(command)
         case .runCommand, .editCommand, .copyCommand:
             guard preferences.enabled(.terminal), case .command(let command) = item.object, session.inTerminal else { return }
             switch action {
@@ -157,7 +162,7 @@ extension PimTapController {
 
     func revalidate(_ item: Item) async -> Bool {
         switch item.object {
-        case .entry, .plugin, .calculation, .command: return false
+        case .utility, .entry, .plugin, .calculation, .command: return false
         case .running(let app): return app.resolve() != nil
         case .project(let project):
             let catalog = session.projects

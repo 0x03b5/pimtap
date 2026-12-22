@@ -1,6 +1,7 @@
 import Foundation
 
 enum Action: String, CaseIterable {
+    case setWake, endWake, cleanKeys, sleepDisplay
     case open = "打开", activate = "切换到", enter = "进入范围", level = "浏览本层", projects = "最近项目"
     case reveal = "访达中显示", copyPath = "复制路径", copyFile = "复制文件", copyURL = "复制网址"
     case alias = "设置别名", inspect = "快速查看", openWith = "打开方式…", switchTab = "切回原页"
@@ -13,6 +14,10 @@ enum Action: String, CaseIterable {
 
     var displayName: String {
         switch self {
+        case .setWake: L.text("power.wakeAction")
+        case .endWake: L.text("power.stop")
+        case .cleanKeys: L.text("power.keyboardAction")
+        case .sleepDisplay: L.text("power.screenAction")
         case .open: L.text("actions.open")
         case .activate: L.text("actions.switchTo")
         case .enter: L.text("actions.enterScope")
@@ -44,6 +49,10 @@ enum Action: String, CaseIterable {
 
     var symbol: String {
         switch self {
+        case .setWake: "cup.and.saucer"
+        case .endWake: "stop.circle"
+        case .cleanKeys: "keyboard"
+        case .sleepDisplay: "display"
         case .open: "arrow.up.forward.app"
         case .activate: "macwindow.on.rectangle"
         case .enter: "arrow.right.to.line"
@@ -72,6 +81,7 @@ enum Action: String, CaseIterable {
         let alias: [Action] = canSave ? [.alias] : []
         switch item.object {
         case .command(let command): return command.source == nil ? [.runCommand, .copyCommand] : [.runCommand, .editCommand, .copyCommand]
+        case .utility(let command): return command.action.map { [$0] } ?? []
         case .calculation: return [.copyAnswer, .reuseAnswer]
         case .running: return [.quit, .forceQuit, .reveal, .copyPath]
         case .plugin: return [.open, .managePlugin]

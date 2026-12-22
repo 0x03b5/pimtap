@@ -3,7 +3,7 @@ import AppKit
 /// Each example opens a scope or a settings pane. Showing this panel only uses
 /// the application index and never needs to load an editor history.
 struct GuideRow {
-    enum Target: Equatable { case scope(Scope), settings(SettingsPage) }
+    enum Target: Equatable { case scope(Scope), settings(SettingsPage), utilities }
     let title: String
     let description: String
     let keys: String
@@ -32,6 +32,8 @@ struct GuideRow {
                              symbol: "terminal", target: .settings(.terminal)))
         rows.append(GuideRow(title: L.text("pimTapController.backupAndDiagnostics"), description: L.text("quickGuide.backUpOrRestoreSettings"), keys: L.text("quickGuide.settings"),
                              symbol: "arrow.left.arrow.right", target: .settings(.backup)))
+        rows.append(GuideRow(title: L.text("power.guide"), description: L.text("power.guideHint"),
+                             keys: "wake", symbol: "cup.and.saucer", target: .utilities))
         return rows.filter { row in
             switch row.target {
             case .scope(.category(let category)): preferences.allows(category)
@@ -148,6 +150,8 @@ extension PimTapController {
         present(dialog, responder: first) { [weak self] ok in
             guard let self, ok, let chosen else { return }
             switch chosen {
+            case .utilities:
+                navigate { session.start(); session.type("wake") }
             case .scope(let next):
                 if let host = next.projectHost, !session.applications.contains(where: { $0.object.local == host }) || !isCurrent(host) {
                     view.notice(L.text("quickGuide.editorChangedPressRAnd"))

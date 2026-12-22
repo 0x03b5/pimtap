@@ -114,6 +114,9 @@ final class Preview: NSScrollView {
         case .plugin(let command):
             location.stringValue = command.displayDetail
             rows = [(L.text("preview.command"), command.keywords[0]), (L.text("preview.openPanel"), "↩"), (L.text("preview.back"), "Esc")]
+        case .utility(let command):
+            location.stringValue = command.detail
+            rows = [(L.text("power.command"), item.title)]
         case .entry(let category):
             let activate = preferences.keyboardNavigation ? L.text("preview.tabOr") : L.text("preview.tabOrLabel")
             let back = preferences.keyboardNavigation ? "Esc" : L.text("preview.tabOrEsc")
