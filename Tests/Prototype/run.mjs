@@ -1,8 +1,10 @@
 // Optional, offline UI regression for the single-file prototype. No browser profile is reused.
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright-core');
-const proto = new URL('../../docs/prototype/index.html', import.meta.url).href;
+const html = await readFile(new URL('../../docs/prototype/index.html', import.meta.url));
+const proto = 'https://prototype.invalid/index.html';
 const browser = await chromium.launch({
   executablePath: process.env.PIMTAP_CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   headless: true,
@@ -12,8 +14,17 @@ try {
   const page = await browser.newPage({ offline: true, locale: 'zh-CN', colorScheme: 'light' });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
-  page.on('request', r => { if (!r.url().startsWith('file:')) errors.push('unexpected network request'); });
-  page.setDefaultTimeout(3000);
+  // Serve the fixture in memory so the browser needs no access to the checkout.
+  await page.route('**/*', route => {
+    const request = route.request();
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame() &&
+        request.url().split('#')[0] === proto) {
+      return route.fulfill({ contentType: 'text/html; charset=utf-8', body: html });
+    }
+    errors.push('unexpected network request');
+    return route.abort();
+  });
+  page.setDefaultTimeout(process.env.CI ? 10000 : 3000);
   const find = selector => page.locator(selector);
   const key = chord => page.keyboard.press(chord);
   const click = cmd => find('[data-do="' + cmd + '"]:not([inert] *)').first().click();
@@ -25,6 +36,7 @@ try {
     await page.goto('about:blank');
     await page.goto(proto + '#' + name);
     assert.deepEqual(errors, [], name);
+    assert.equal(await page.title(), 'PimTap · 交互原型', name);
   };
   const pass = label => { assert.deepEqual(errors, []); console.log('PASS', label); };
 
