@@ -45,8 +45,8 @@ extension ClipController {
             menu.addItem(MenuItem(L.text("clipDialogs.deleteGroup"), icon: "trash") { [weak self] in
                 self?.confirm(L.text("clipDialogs.deleteGroupLabel"), L.text("clipDialogs.deleteItsSnippetsWillMove", group.name, fallback.name), L.text("clipDialogs.moveDelete")) { [weak self] in
                     guard let self else { return }
-                    if library.edit({ $0.removeGroup(group.id) }) { changeScope(.group(fallback.id)) }
-                    else { notice(library.problem) }
+                    if self.library.edit({ $0.removeGroup(group.id) }) { self.changeScope(.group(fallback.id)) }
+                    else { self.notice(self.library.problem) }
                 }
             })
         }
@@ -88,8 +88,8 @@ extension ClipController {
                 menu.addItem(MenuItem(L.text("clipDialogs.clearHistory"), icon: "trash") { [weak self] in
                     self?.confirm(L.text("clipDialogs.clearClipboardHistory"), L.text("clipDialogs.deleteAllHistoryIncludingItems"), L.text("clipDialogs.clearHistoryLabel")) { [weak self] in
                         guard let self else { return }
-                        if options.recording { monitor.reset() }
-                        if library.clear() { reload(selectFirst: false) } else { notice(library.problem) }
+                        if self.options.recording { self.monitor.reset() }
+                        if self.library.clear() { self.reload(selectFirst: false) } else { self.notice(self.library.problem) }
                     }
                 })
             }

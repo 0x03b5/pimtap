@@ -74,7 +74,7 @@ enum TerminalApp: String, CaseIterable, Codable, Sendable {
 
     // The normal open/reopen event may create an untitled window before the
     // command arrives. Launch without opening a document, even in a startup race.
-    @MainActor func launchConfiguration() -> NSWorkspace.OpenConfiguration {
+    @MainActor func launchConfiguration() -> sending NSWorkspace.OpenConfiguration {
         let config = NSWorkspace.OpenConfiguration()
         config.addsToRecentItems = false
         config.activates = false
