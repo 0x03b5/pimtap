@@ -573,7 +573,10 @@ extension PimTapDelegate {
         let menu = NSMenu()
         if let index = session.results.selectedIndex {
             let hit = session.results.rows[index]
-            let labels = [L.text("pimTapDelegate.exactAlias"), L.text("pimTapDelegate.fullName"), L.text("pimTapDelegate.namePinyinOrInitialsPrefix"), L.text("pimTapDelegate.titleWordPrefix"), L.text("pimTapDelegate.nameOrPinyinContainsQuery"), L.text("pimTapDelegate.pathUrlOrOtherInfo")]
+            let labels = [L.text("pimTapDelegate.exactAlias"), L.text("pimTapDelegate.fullName"),
+                          L.text("pimTapDelegate.namePinyinOrInitialsPrefix"), L.text("pimTapDelegate.titleWordPrefix"),
+                          L.text("pimTapDelegate.nameOrPinyinContainsQuery"), L.text("pimTapDelegate.pathUrlOrOtherInfo"),
+                          L.text("pimTapDelegate.fuzzyPinyin")]
             let reason = if session.scope.isSingleLevel { L.text("pimTapDelegate.sortedByNameInThis") }
                 else if session.address != nil { hit.item.kind == .address ? L.text("pimTapDelegate.availableBrowsers") : L.text("pimTapDelegate.exactUrlMatch") }
                 else if session.query.isPath { L.text("pimTapDelegate.specifiedPath") }

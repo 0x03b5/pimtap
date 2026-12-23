@@ -275,7 +275,8 @@ final class Item: Sendable {
         self.id = object.id
         self.title = title
         self.subtitle = subtitle
-        self.index = SearchIndex(names: [title] + alternatives, extra: [subtitle] + keywords, splitWords: splitWords)
+        self.index = SearchIndex(names: [title] + alternatives, extra: [subtitle] + keywords,
+                                 splitWords: splitWords, fuzzyPinyin: object.kind == .app)
     }
 
     convenience init(_ disk: DiskObject, relativeTo folder: URL? = nil, alternatives: [String] = [], keywords: [String] = []) {

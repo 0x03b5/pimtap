@@ -642,6 +642,7 @@
 "pimTapDelegate.exactUrlMatch" = "Exact URL match";
 "pimTapDelegate.features" = "Features…";
 "pimTapDelegate.fullName" = "Full name";
+"pimTapDelegate.fuzzyPinyin" = "Fuzzy pinyin match";
 "pimTapDelegate.includingAccountFiles" = "{1} (including account files)";
 "pimTapDelegate.launcherShortcutUnavailable" = "Launcher shortcut unavailable";
 "pimTapDelegate.launcherShortcutUnavailableSetAnother" = "Launcher shortcut unavailable. Set another…";

@@ -15,6 +15,44 @@ import Testing
     }
 }
 
+@Test func appSearchToleratesMissingSyllableFinalG() throws {
+    let fixture = try Fixture()
+    defer { fixture.remove() }
+    let folder = try fixture.folder("Video.app")
+    let disk = try #require(DiskObject.read(folder.url, appID: "test.video", name: "Video"))
+    let video = Item(disk, alternatives: ["腾寻视频"], keywords: ["stream"])
+    for term in ["腾寻", "tengxun", "tx"] {
+        #expect(Query(term).match(video)?.rank == 2)
+    }
+    #expect(Query("video").match(video)?.rank == 1)
+    for term in ["tenx", "tenxu", "tenxun", "ＴＥＮＸＵＮ", "tenxunshipin", "tenxun 视频", "tenxun stream", "stream tenxun"] {
+        #expect(Query(term).match(video)?.rank == SearchIndex.fuzzyPinyinRank)
+    }
+    #expect(Query("tenxun 会议").match(video) == nil)
+    #expect(Query("tenxun").match(video, aliases: ["tenxun": video.id])?.rank == 0)
+    let file = Item(try #require(DiskObject.read(fixture.file("腾寻视频.txt"))))
+    #expect(Query("tenxun").match(file) == nil)
+}
+
+@Test func fuzzyPinyinRespectsSyllableBoundariesAndSortsAfterDirectHits() throws {
+    let fixture = try Fixture()
+    defer { fixture.remove() }
+    func app(_ title: String) throws -> Item {
+        let folder = try fixture.folder(title + ".app")
+        return Item(try #require(DiskObject.read(folder.url, appID: "test." + title, name: title)))
+    }
+    let fuzzy = try app("星光"), direct = try app("新光")
+    let query = Query("xinguang")
+    let hits = try [fuzzy, direct].map { try #require(query.match($0)) }
+    #expect(query.ordered(hits, counts: [fuzzy.id: 100]).first?.id == direct.id)
+    #expect(Query("xinuang").match(direct) == nil)
+    #expect(Query("shanhai").match(try app("上海")) != nil)
+    #expect(Query("donfang").match(try app("东方"))?.rank == SearchIndex.fuzzyPinyinRank)
+    #expect(Query("tenxun").match(try app("腾寻会议 TengXun Meeting"))?.rank == SearchIndex.fuzzyPinyinRank)
+    #expect(Query("xinchen").match(try app("行程"))?.rank == SearchIndex.fuzzyPinyinRank)
+    #expect(Query("meetinzhong").match(try app("Meeting 中心")) == nil)
+}
+
 @Test func nativeAppsHaveBothNames() throws {
     let apps = AppCatalog.load(roots: [URL(fileURLWithPath: "/System/Applications", isDirectory: true)])
     for (id, terms) in [("com.apple.calculator", ["计算器", "jsq", "calculator"]),

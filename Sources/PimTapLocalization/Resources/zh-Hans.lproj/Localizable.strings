@@ -642,6 +642,7 @@
 "pimTapDelegate.exactUrlMatch" = "网址完全匹配";
 "pimTapDelegate.features" = "功能管理…";
 "pimTapDelegate.fullName" = "完整名称";
+"pimTapDelegate.fuzzyPinyin" = "拼音模糊匹配";
 "pimTapDelegate.includingAccountFiles" = "{1}（含账号文件）";
 "pimTapDelegate.launcherShortcutUnavailable" = "唤起键不可用";
 "pimTapDelegate.launcherShortcutUnavailableSetAnother" = "唤起键已被占用或不可用，重新设置…";

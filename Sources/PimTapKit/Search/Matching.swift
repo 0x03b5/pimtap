@@ -30,36 +30,58 @@ enum Text {
     }
 
     static func readings(_ value: String) -> [String] {
+        readings(value, fuzzyPinyin: false).standard
+    }
+
+    static func readings(_ value: String, fuzzyPinyin: Bool) -> (standard: [String], variants: [String]) {
         let hasHan = value.unicodeScalars.contains { (0x3400...0x9fff).contains($0.value) || $0.value >= 0x20000 }
         var pronunciation = value
         if hasHan {
-            for (word, reading) in [("音乐", "yin yue"), ("银行", "yin hang"), ("重庆", "chong qing"), ("长安", "chang an"), ("行程", "xing cheng")] {
+            for (word, reading) in [("音乐", "yīn yuè"), ("银行", "yín háng"), ("重庆", "chóng qìng"), ("长安", "cháng ān"), ("行程", "xíng chéng")] {
                 pronunciation = pronunciation.replacingOccurrences(of: word, with: " \(reading) ")
             }
         }
         let romanized = hasHan ? (pronunciation.applyingTransform(.mandarinToLatin, reverse: false) ?? pronunciation) : value
         let words = normalized(romanized).split(whereSeparator: { !$0.isLetter && !$0.isNumber })
-        guard hasHan || words.count > 1 else { return [] }
-        return [words.joined(), String(words.compactMap(\.first))]
+        guard hasHan || words.count > 1 else { return ([], []) }
+        let standard = [words.joined(), String(words.compactMap(\.first))]
+        guard fuzzyPinyin && hasHan else { return (standard, []) }
+
+        // App names are normalized before transliteration. Only the generated pinyin has tone marks,
+        // even when the same syllable also occurs in the literal Latin part of the name.
+        let toned = romanized.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+        guard toned.count == words.count else { return (standard, []) }
+        var variants = [String]()
+        for (i, syllable) in words.dropLast().enumerated() {
+            guard syllable.hasSuffix("ng"), toned[i] != syllable else { continue }
+            var variant = words
+            variant[i] = syllable.dropLast()
+            variants.append(variant.joined())
+        }
+        return (standard, variants)
     }
 }
 
 struct SearchIndex: Sendable {
     static let extraRank = 5
+    static let fuzzyPinyinRank = 6
 
     let primary: String
     let names: [String]
     let readings: [String]
+    private let fuzzyReadings: [String]
     let words: [String]
     let extra: String
 
-    init(names: [String], extra: [String], splitWords: Bool = false) {
+    init(names: [String], extra: [String], splitWords: Bool = false, fuzzyPinyin: Bool = false) {
         let normalized = names.map { Text.normalized(String($0.prefix(384))) }
         primary = normalized.first ?? ""
         let values = Set(normalized.filter { !$0.isEmpty })
         self.names = Array(values)
         let parts = splitWords ? Set(names).map(Text.codeWords).filter { $0.count > 1 } : []
-        self.readings = values.flatMap(Text.readings) + parts.map { String($0.compactMap(\.first)) }
+        let pronunciations = values.map { Text.readings($0, fuzzyPinyin: fuzzyPinyin) }
+        self.readings = pronunciations.flatMap(\.standard) + parts.map { String($0.compactMap(\.first)) }
+        self.fuzzyReadings = pronunciations.flatMap(\.variants)
         self.words = values.flatMap { $0.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).dropFirst().map(String.init) } + parts.flatMap { $0.dropFirst() }
         self.extra = Text.normalized(extra.joined(separator: " "))
     }
@@ -75,7 +97,9 @@ struct SearchIndex: Sendable {
             } else if names.contains(where: { $0.contains(word) }) || readings.contains(where: { $0.contains(word) }) {
                 worst = max(4, worst)
             } else if allowExtra && extra.contains(word) {
-                worst = Self.extraRank
+                worst = max(Self.extraRank, worst)
+            } else if word.utf8.count >= 4 && fuzzyReadings.contains(where: { $0.contains(word) }) {
+                worst = Self.fuzzyPinyinRank
             } else {
                 return nil
             }
@@ -178,6 +202,9 @@ struct Query: Sendable {
             if !scope.isSingleLevel {
                 if (lhs.rank == 0) != (rhs.rank == 0) { return lhs.rank == 0 }
                 if (lhs.item.kind == .entry) != (rhs.item.kind == .entry) { return lhs.item.kind == .entry }
+                if (lhs.rank == SearchIndex.fuzzyPinyinRank) != (rhs.rank == SearchIndex.fuzzyPinyinRank) {
+                    return lhs.rank != SearchIndex.fuzzyPinyinRank
+                }
                 if preferAppNames {
                     // A path or bundle identifier alone doesn't indicate an app launch.
                     let left = lhs.item.kind == .app && lhs.rank < SearchIndex.extraRank
