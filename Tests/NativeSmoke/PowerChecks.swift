@@ -21,11 +21,13 @@ extension NativeChecks {
                   dialog.ok.prominent && dialog.ok.frame.maxX == picker.selection.frame.maxX && picker.end.frame.maxX < dialog.cancel.frame.minX,
                   "Wake status and primary action have a separate footer")
         try check(picker.selection.options.count == 7 && picker.duration == .two, "Seven wake durations")
+        dialog.makeFirstResponder(picker.selectedButton)
+        try check(dialog.firstResponder === picker.selectedButton && picker.selection.options.allSatisfy { $0.focusRingType == .none },
+                  "All wake durations keep their own selection without a second system focus ring")
         try capture(dialog.surface, "keep-awake")
         dialog.appearance = NSAppearance(named: .darkAqua)
         try capture(dialog.surface, "keep-awake-dark")
         dialog.appearance = NSAppearance(named: .aqua)
-        dialog.makeFirstResponder(picker.selectedButton)
         try check(dialog.handleKey?(event(124)) == true && picker.duration == .four && dialog.firstResponder === picker.selectedButton, "Arrow keeps the duration focused")
         try check(dialog.handleKey?(event(124)) == true && picker.duration == .eight, "Right arrow advances duration")
         picker.selection.options[6].performClick(nil)
@@ -34,6 +36,10 @@ extension NativeChecks {
         dialog.makeFirstResponder(picker.selectedButton)
         try check(dialog.intercept?(event(48)) == true && dialog.firstResponder === picker.lid,
                   "Tab skips unselected durations and reaches the switch")
+        try check(dialog.intercept?(event(48, flags: .shift)) == true && dialog.firstResponder === picker.selectedButton &&
+                  picker.selectedButton.focusRingType == .none && picker.duration == .unlimited,
+                  "Shift-Tab restores the selected duration without adding a system ring")
+        _ = dialog.intercept?(event(48))
         try check(dialog.intercept?(event(36)) == true && picker.closed, "Return toggles the lid switch")
         try check(!dialog.ok.isEnabled && !picker.reason.stringValue.isEmpty, "Unsigned builds cannot claim lid support")
         try check(dialog.validate?() == false, "Return cannot confirm unavailable lid protection")

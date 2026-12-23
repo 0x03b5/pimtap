@@ -52,8 +52,7 @@ final class SettingsChoices: Canvas {
             addSubview(navigation)
         }
         for (index, label) in labels.enumerated() {
-            let button = Choice(label, isTab: layout == .tabs)
-            button.prominent = layout == .segments
+            let button = Choice(label, layout: layout)
             button.handler = { [weak self] in self?.choose(index) }
             if layout == .tabs {
                 let page = SettingsPage.tabs[index]
@@ -115,16 +114,20 @@ final class SettingsChoices: Canvas {
         override var isFlipped: Bool { true }
         override var acceptsFirstResponder: Bool { currentlySelected && isEnabled }
 
-        init(_ label: String, isTab: Bool) {
-            self.isTab = isTab
+        init(_ label: String, layout: Layout) {
+            isTab = layout == .tabs
             super.init(label)
-            if isTab { focusRingType = .none }
+            prominent = layout == .segments
+            // The system ring follows the button cell, not the full rounded selection.
+            if isTab || prominent { focusRingType = .none }
         }
         required init?(coder: NSCoder) { fatalError() }
 
         override func becomeFirstResponder() -> Bool {
             guard super.becomeFirstResponder() else { return false }
-            keyboardFocus = isTab && (window?.keyViewSelectionDirection != .directSelection || NSApp.currentEvent?.type == .keyDown)
+            let event = NSApp.currentEvent
+            let navigating = event?.type == .keyDown && (isTab || [48, 123, 124, 125, 126].contains(event?.keyCode ?? 0))
+            keyboardFocus = (isTab || prominent) && (window?.keyViewSelectionDirection != .directSelection || navigating)
             return true
         }
 
@@ -151,6 +154,7 @@ final class SettingsChoices: Canvas {
                 }
                 drawText(title, size: font?.pointSize ?? 14, weight: selected ? .semibold : .medium,
                          color: selected ? Style.selectedText : .labelColor)
+                if selected && keyboardFocus { drawFocusMark(Style.selectedText) }
             } else if let icon = sidebarIcon {
                 if selected || hover || isHighlighted {
                     (selected ? Style.tint : Style.soft).setFill()
@@ -208,12 +212,14 @@ final class SettingsChoices: Canvas {
                     path.fill()
                 }
                 drawText(title, size: 12.5, weight: selected ? .semibold : .medium, color: color)
-                if selected && keyboardFocus {
-                    color.setFill()
-                    let mark = NSRect(x: bounds.midX - 6, y: bounds.maxY - 4, width: 12, height: 2)
-                    NSBezierPath(roundedRect: mark, xRadius: 1, yRadius: 1).fill()
-                }
+                if selected && keyboardFocus { drawFocusMark(color) }
             }
+        }
+
+        private func drawFocusMark(_ color: NSColor) {
+            color.setFill()
+            let mark = NSRect(x: bounds.midX - 6, y: bounds.maxY - 4, width: 12, height: 2)
+            NSBezierPath(roundedRect: mark, xRadius: 1, yRadius: 1).fill()
         }
 
         private func drawText(_ text: String, at origin: NSPoint? = nil, size: CGFloat, weight: NSFont.Weight = .regular, color: NSColor) {
