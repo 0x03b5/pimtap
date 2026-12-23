@@ -172,8 +172,8 @@ import PowerSupport
         case .wake(let time, let closed):
             guard !transition else { report("power.checking"); return }
             if let time, !closed, duration == nil { start(time, closed: false); return }
-            let picker = WakePicker(time ?? duration ?? .two, closed: closed || (time == nil && lid != nil), changing: duration != nil)
-            present(picker.dialog, responder: picker.selection) { [weak self] accepted in
+            let picker = WakePicker(time ?? duration ?? .two, closed: closed || (time == nil && lid != nil), previousEnd: duration == nil ? nil : endLabel)
+            present(picker.dialog, responder: picker.selectedButton) { [weak self] accepted in
                 guard let self, accepted else { return }
                 if picker.closed && LidConnection.restriction == nil && LidConnection.service.status != .enabled {
                     report(LidConnection.requestApproval() ? "power.approval" : "power.registrationFailed")
@@ -218,8 +218,12 @@ import PowerSupport
         dialog.makeFirstResponder(responder ?? dialog.cancel)
     }
     private func alert(_ message: String, button: String, action: @escaping () -> Void) {
-        let dialog = Dialog("PimTap", size: NSSize(width: 456, height: 186), confirm: L.text(button))
-        _ = dialog.note(L.text(message), y: 18, height: 112, size: 14)
+        let permission = message == "power.permission"
+        let title = L.text(permission ? "power.keyboard" : "power.disconnectTitle")
+        let detailHeight: CGFloat = permission ? 80 : 40
+        let dialog = Dialog(title, size: NSSize(width: 470, height: 138 + detailHeight), confirm: L.text(button), floating: true)
+        dialog.addHeading(image: permission ? Style.icon("keyboard", size: 20) : WakePicker.badge,
+                          detail: L.text(message), height: detailHeight)
         dialog.routeReview()
         present(dialog) { accepted in if accepted { action() } }
     }

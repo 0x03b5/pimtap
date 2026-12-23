@@ -1133,6 +1133,9 @@
 "terminalCommands.history" = "{1} history";
 
 /* Power and cleaning */
+"power.editTitle" = "Change Duration";
+"power.pickerHint" = "Your Mac stays awake while the display can sleep.";
+"power.shortHours" = "{1}h";
 "power.hours" = "{1}h";
 "power.unlimited" = "∞ Until stopped";
 "power.until" = "Until {1}";
@@ -1158,18 +1161,18 @@
 "power.guideHint" = "Try wake 4h, lid 8h, screen or kb";
 "power.end" = "End";
 "power.avoidPower" = "Avoid power and Touch ID keys.";
-"power.unsupported" = "Closed-lid protection needs a signed, notarized build with the lid service. Uncheck this option to keep the lid open instead.";
+"power.unsupported" = "Closed-lid mode requires a signed, notarized build with the lid service. Turn this off to keep your Mac awake with the lid open.";
 "power.unverified" = "This Mac and OS version have not been verified for closed-lid use. Keep the lid open.";
 "power.unsafe" = "Connect AC power and let your Mac cool before trying again.";
 "power.change" = "Apply";
 "power.start" = "Start";
 "power.cancel" = "Cancel";
-"power.replaceHint" = "The new duration starts when you confirm.";
+"power.replaceHint" = "Current session · {1}. Confirm to restart the timer.";
 "power.duration" = "Duration in hours";
 "power.lidOption" = "Keep awake when the lid is closed";
 "power.approval" = "Allow the background service in Login Items, then start again.";
 "power.lidWarning" = "Unplugging ends this session. Keep your Mac ventilated and out of bags. Test remote access before leaving. Stop this session before putting your Mac to sleep.";
-"power.openOnly" = "Closing the lid can put your Mac to sleep. Stop anytime from the rabbit menu.";
+"power.openOnly" = "Keep your Mac awake with the lid open. Closing it may put it to sleep.";
 "power.authorize" = "Allow…";
 "power.preparing" = "Please wait…";
 "power.cleaning" = "Ready to clean · {1}";
@@ -1185,7 +1188,8 @@
 "power.permission" = "Allow PimTap in Privacy & Security → Accessibility, then start again. Cleaning pauses keyboard input for 5 minutes without recording it. Mouse and trackpad stay available.";
 "power.settings" = "Open Settings";
 "power.inactive" = "No keep-awake session is running.";
-"power.disconnect" = "Your Mac may sleep immediately and disconnect your remote session. Continue?";
+"power.disconnectTitle" = "End closed-lid protection?";
+"power.disconnect" = "Your Mac may sleep immediately and disconnect your remote session.";
 "power.proceed" = "Continue";
 "power.ok" = "OK";
 "power.wakeFailed" = "Couldn’t start Keep Awake. Check power settings and try again.";

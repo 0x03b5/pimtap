@@ -12,6 +12,16 @@ enum Style {
     static let line = NSColor.separatorColor
     static let soft = NSColor(name: nil) { _ in NSColor.labelColor.withAlphaComponent(0.055) }
     static let tint = NSColor(name: nil) { _ in NSColor.controlAccentColor.withAlphaComponent(0.13) }
+    static let panelNote = NSColor(name: nil) { appearance in
+        let text = NSColor.labelColor.blended(withFraction: 0.15, of: .systemBlue) ?? .labelColor
+        let contrast = appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua])
+        if contrast == .accessibilityHighContrastAqua || contrast == .accessibilityHighContrastDarkAqua { return .labelColor }
+        return text.blended(withFraction: 0.26, of: .controlBackgroundColor) ?? .secondaryLabelColor
+    }
+    static let segmentTrack = NSColor(name: nil) { _ in
+        let color = NSColor.labelColor.blended(withFraction: 0.38, of: .systemBlue) ?? .labelColor
+        return color.withAlphaComponent(0.085)
+    }
     static let panelRadius: CGFloat = 19
     static let selectionRadius: CGFloat = 10
     static let headingHeight: CGFloat = 74
@@ -62,6 +72,26 @@ class Canvas: NSView {
         if let fill {
             fill.setFill()
             NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
+        }
+    }
+}
+
+final class FloatingSurface: Canvas {
+    init() {
+        super.init(frame: .zero)
+        radius = Style.panelRadius
+        refreshMaterial()
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(refreshMaterial),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    @objc private func refreshMaterial() {
+        let workspace = NSWorkspace.shared
+        let solid = workspace.accessibilityDisplayShouldReduceTransparency || workspace.accessibilityDisplayShouldIncreaseContrast
+        fill = solid ? .controlBackgroundColor : NSColor(name: nil) { _ in
+            let base = NSColor.controlBackgroundColor
+            return (base.blended(withFraction: 0.035, of: .systemBlue) ?? base).withAlphaComponent(0.92)
         }
     }
 }

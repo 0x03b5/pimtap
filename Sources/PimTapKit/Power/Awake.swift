@@ -78,74 +78,106 @@ final class WakeAssertion {
     }
 }
 
-@MainActor final class WakePicker: NSObject {
+@MainActor final class WakePicker {
     let dialog: Dialog
-    let selection: NSSegmentedControl
-    let lid: Check
-    let reason: NSTextField
-    let end: NSTextField
+    let selection: SettingsChoices
+    let lid = PreferenceSwitch()
+    let reason = Style.paragraph(size: 12.5, color: Style.panelNote)
+    let end = Style.label(color: Style.panelNote)
+    // Use the same scalable cup artwork as the approved design.
+    static let badge: NSImage? = {
+        let svg = """
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+          <path fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+            d="M3 9h14v6a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5ZM17 10h2a3 3 0 0 1 0 6h-2M6 2v3m4-3v3m4-3v3"/>
+        </svg>
+        """
+        return NSImage(data: Data(svg.utf8)) ?? Style.icon("cup.and.saucer", size: 21)
+    }()
+    private let submit: String
     var duration: WakeDuration { WakeDuration.allCases[selection.selectedSegment] }
+    var selectedButton: Button { selection.options[selection.selectedSegment] }
     var closed: Bool { lid.state == .on }
-    let submit: String
 
-    init(_ time: WakeDuration, closed: Bool, changing: Bool) {
-        submit = L.text(changing ? "power.change" : "power.start")
-        dialog = Dialog(L.text("power.wake"), size: NSSize(width: 486, height: 268), confirm: submit)
+    init(_ time: WakeDuration, closed: Bool, previousEnd: String? = nil) {
+        let title = L.text(previousEnd == nil ? "power.wake" : "power.editTitle")
+        submit = L.text(previousEnd == nil ? "power.start" : "power.change")
+        dialog = Dialog(title, size: NSSize(width: 470, height: 298), confirm: submit, floating: true)
         dialog.cancel.title = L.text("power.cancel")
-        dialog.cancel.setAccessibilityLabel(dialog.cancel.title)
-        _ = dialog.note(L.text(changing ? "power.replaceHint" : "power.wakeHint"), y: 15, height: 38, size: 14, title: true)
-        selection = NSSegmentedControl(labels: WakeDuration.allCases.map(\.label), trackingMode: .selectOne, target: nil, action: nil)
-        selection.setAccessibilityLabel(L.text("power.duration"))
-        selection.selectedSegment = WakeDuration.allCases.firstIndex(of: time) ?? 1
-        selection.segmentDistribution = .fillEqually
-        selection.setToolTip(L.text("power.unlimited"), forSegment: selection.segmentCount - 1)
-        lid = Check(L.text("power.lidOption"), value: closed) { _ in }
-        dialog.surface.install(selection, lid)
-        selection.place(18, 54, 450, 34)
-        lid.place(21, 97, 440, 24)
-        reason = dialog.note("", y: 127, height: 80)
-        end = dialog.note("", y: 221, height: 36)
-        end.place(22, 217, 226, 40)
-        super.init()
-        selection.target = self
-        selection.action = #selector(update)
-        lid.change = { [weak self] _ in self?.update() }
-        dialog.validate = { [weak self] in self?.dialog.ok.isEnabled == true }
-        dialog.routeReview([lid])
-        let route = dialog.handleKey
-        dialog.handleKey = { [weak self] event in
-            guard let self else { return false }
-            let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
-            if dialog.firstResponder === selection, mods.isEmpty, [123,124].contains(event.keyCode) {
-                let count = selection.segmentCount
-                selection.selectedSegment = (selection.selectedSegment + (event.keyCode == 123 ? -1 : 1) + count) % count
-                update()
-                return true
-            }
-            if (event.keyCode == 48 && (mods.isEmpty || mods == .shift)) ||
-                ([125,126].contains(event.keyCode) && mods.isEmpty) {
-                let controls: [NSControl] = [selection, lid, dialog.cancel] + (dialog.ok.isEnabled ? [dialog.ok] : [])
-                let i = controls.firstIndex { dialog.firstResponder === $0 } ?? 0
-                dialog.makeFirstResponder(controls[(i + (mods == .shift || event.keyCode == 126 ? -1 : 1) + controls.count) % controls.count])
-                return true
-            }
-            if [36,76].contains(event.keyCode), dialog.firstResponder === selection, mods.isEmpty {
-                if !event.isARepeat && dialog.ok.isEnabled { dialog.end(true) }
-                return true
-            }
-            return route?(event) ?? false
+        let detail = previousEnd.map { L.text("power.replaceHint", $0) } ?? L.text("power.pickerHint")
+        dialog.addHeading(image: Self.badge, detail: detail, height: 34)
+        let options = WakeDuration.allCases.map { time in
+            time == .unlimited ? "∞" : L.text("power.shortHours", time.rawValue.formatted(.number.locale(L.locale)))
         }
+        selection = SettingsChoices(options, layout: .segments, name: L.text("power.duration"))
+        selection.selectedSegment = WakeDuration.allCases.firstIndex(of: time) ?? 1
+        for (choice, value) in zip(selection.options, WakeDuration.allCases) {
+            choice.font = .systemFont(ofSize: value == .unlimited ? 21 : 14, weight: .medium)
+            choice.toolTip = value == .unlimited ? L.text("power.unlimited") : value.label
+            choice.setAccessibilityLabel(choice.toolTip)
+        }
+        let lidTitle = Style.label(L.text("power.lidOption"), size: 14, weight: .semibold)
+        lid.setAccessibilityLabel(lidTitle.stringValue)
+        lid.controlSize = .small
+        lid.state = closed ? .on : .off
+        let clock = NSImageView()
+        clock.image = Style.icon("clock", size: 13, weight: .regular)
+        clock.contentTintColor = Style.panelNote
+        clock.setAccessibilityElement(false)
+        dialog.surface.install(selection, lidTitle, lid, reason, clock, end)
+        selection.place(22, 89, 426, 40)
+        lidTitle.place(20, 148, 360, 21)
+        lid.position(right: 448, y: 144)
+        reason.place(20, 174, 430, 48)
+        clock.place(22, 252, 15, 16)
+        selection.change = { [weak self] index in
+            self?.update(time: WakeDuration.allCases[index])
+            return true
+        }
+        lid.changed = { [weak self] _ in self?.update(); return true }
+        dialog.validate = { [weak dialog] in dialog?.ok.isEnabled == true }
+        dialog.handleKey = { [weak self] event in self?.handle(event) ?? false }
         update()
     }
-    @objc func update() {
+
+    private func handle(_ event: NSEvent) -> Bool {
+        let key = event.keyCode
+        let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        guard mods.isEmpty || (key == 48 && mods == .shift) else { return false }
+        let focus = dialog.firstResponder
+        if key == 123 || key == 124 {
+            if focus === selectedButton { selection.move(key == 123 ? -1 : 1) }
+            else { dialog.makeFirstResponder(key == 124 && dialog.ok.isEnabled ? dialog.ok : dialog.cancel) }
+            return true
+        }
+        if [48, 125, 126].contains(key) {
+            let controls: [NSControl] = [selectedButton, lid, dialog.cancel] + (dialog.ok.isEnabled ? [dialog.ok] : [])
+            let index = controls.firstIndex { $0 === focus } ?? 0
+            let delta = key == 126 || mods == .shift ? -1 : 1
+            dialog.makeFirstResponder(controls[(index + delta + controls.count) % controls.count])
+            return true
+        }
+        if focus === lid, [36, 76, 49].contains(key) {
+            if !event.isARepeat { lid.performClick(nil) }
+            return true
+        }
+        if focus === selectedButton, [36, 76].contains(key) {
+            if !event.isARepeat && dialog.ok.isEnabled { dialog.end(true) }
+            return true
+        }
+        return false
+    }
+
+    func update(time: WakeDuration? = nil) {
         let failure = closed ? LidConnection.restriction : nil
         let approval = closed && failure == nil && LidConnection.service.status != .enabled
         reason.stringValue = failure ?? L.text(approval ? "power.approval" : closed ? "power.lidWarning" : "power.openOnly")
-        reason.toolTip = reason.stringValue
-        end.stringValue = duration.endLabel()
+        lid.setAccessibilityHelp(reason.stringValue)
+        end.stringValue = (time ?? duration).endLabel()
         dialog.ok.title = approval ? L.text("power.authorize") : submit
-        dialog.ok.setAccessibilityLabel(dialog.ok.title)
         dialog.ok.isEnabled = failure == nil
+        dialog.layoutFloatingActions()
+        end.place(43, 250, dialog.cancel.frame.minX - 51, 20)
         if !dialog.ok.isEnabled && dialog.firstResponder === dialog.ok {
             dialog.makeFirstResponder(dialog.cancel)
         }

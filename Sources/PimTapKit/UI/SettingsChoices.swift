@@ -2,7 +2,7 @@ import AppKit
 
 /// A single tab stop per group. Arrow keys move the selection and focus together.
 final class SettingsChoices: Canvas {
-    enum Layout { case tabs, modes, previews }
+    enum Layout { case tabs, modes, previews, segments }
     let layoutStyle: Layout
     private let navigation: SettingsNavigation?
     var sidebar = false {
@@ -46,13 +46,14 @@ final class SettingsChoices: Canvas {
         super.init(frame: .zero)
         setAccessibilityLabel(name)
         radius = layout == .tabs ? 12 : 9
-        if layout != .previews { fill = Style.soft }
+        if layout != .previews { fill = layout == .segments ? Style.segmentTrack : Style.soft }
         if let navigation {
             navigation.isHidden = true
             addSubview(navigation)
         }
         for (index, label) in labels.enumerated() {
             let button = Choice(label, isTab: layout == .tabs)
+            button.prominent = layout == .segments
             button.handler = { [weak self] in self?.choose(index) }
             if layout == .tabs {
                 let page = SettingsPage.tabs[index]
@@ -135,10 +136,22 @@ final class SettingsChoices: Canvas {
 
         override func draw(_ dirtyRect: NSRect) {
             let selected = currentlySelected
-            let rect = isTab ? bounds : bounds.insetBy(dx: 0.75, dy: 0.75)
+            let rect = isTab || prominent ? bounds : bounds.insetBy(dx: 0.75, dy: 0.75)
             let radius: CGFloat = detail != nil ? 10 : (isTab ? 9 : 6)
             let path = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
-            if let icon = sidebarIcon {
+            if prominent {
+                if selected || hover || isHighlighted {
+                    (selected ? Style.selected : Style.soft).setFill()
+                    path.fill()
+                }
+                if selected && NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast {
+                    NSColor.labelColor.setStroke()
+                    path.lineWidth = 2
+                    path.stroke()
+                }
+                drawText(title, size: font?.pointSize ?? 14, weight: selected ? .semibold : .medium,
+                         color: selected ? Style.selectedText : .labelColor)
+            } else if let icon = sidebarIcon {
                 if selected || hover || isHighlighted {
                     (selected ? Style.tint : Style.soft).setFill()
                     path.fill()

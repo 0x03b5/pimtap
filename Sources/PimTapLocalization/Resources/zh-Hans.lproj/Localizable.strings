@@ -1133,6 +1133,9 @@
 "terminalCommands.history" = "{1} 历史";
 
 /* Power and cleaning */
+"power.editTitle" = "更改唤醒时间";
+"power.pickerHint" = "电脑继续运行，屏幕可以正常熄灭。";
+"power.shortHours" = "{1}h";
 "power.hours" = "{1} 小时";
 "power.unlimited" = "∞ 不限时";
 "power.until" = "至 {1}";
@@ -1158,18 +1161,18 @@
 "power.guideHint" = "试试 wake 4h、合盖 8h、息屏或键盘清洁";
 "power.end" = "结束";
 "power.avoidPower" = "请避开电源键和触控 ID。";
-"power.unsupported" = "合盖保护需要带后台服务的正式签名及公证版本。取消勾选可使用开盖唤醒。";
+"power.unsupported" = "合盖保护需要带后台服务的正式签名及公证版本。关闭此选项可使用开盖唤醒。";
 "power.unverified" = "当前机型与系统版本尚未通过合盖验证，请开盖使用。";
 "power.unsafe" = "请接入电源并等待电脑降温后重试。";
 "power.change" = "确认更改";
 "power.start" = "开始";
 "power.cancel" = "取消";
-"power.replaceHint" = "从确认时重新计时。";
+"power.replaceHint" = "从确认时重新计时，原计划{1}。";
 "power.duration" = "保持唤醒时长";
 "power.lidOption" = "合盖后也保持唤醒";
 "power.approval" = "请在登录项中批准后台服务，再重新开始。";
 "power.lidWarning" = "断电即结束。保持通风，切勿放入包中。离开前请测试合盖后的远程画面和操作。手动休眠前先停止合盖唤醒。";
-"power.openOnly" = "合盖后电脑仍可能休眠。可随时从兔子菜单停止。";
+"power.openOnly" = "开盖时防止空闲休眠。合盖后电脑仍可能休眠。";
 "power.authorize" = "前往授权…";
 "power.preparing" = "准备中，请稍候…";
 "power.cleaning" = "可以清洁 · {1}";
@@ -1185,7 +1188,8 @@
 "power.permission" = "请在「隐私与安全性 → 辅助功能」允许 PimTap，再重新开始。清洁时暂停键盘输入 5 分钟，不记录内容。鼠标和触控板仍可用。";
 "power.settings" = "打开系统设置";
 "power.inactive" = "当前没有唤醒任务。";
-"power.disconnect" = "电脑可能立即休眠并断开远程连接。仍要继续吗？";
+"power.disconnectTitle" = "结束合盖保护？";
+"power.disconnect" = "电脑可能立即休眠并断开远程连接。";
 "power.proceed" = "继续";
 "power.ok" = "好";
 "power.wakeFailed" = "无法保持唤醒，请检查电源设置后重试。";

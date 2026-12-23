@@ -65,36 +65,32 @@ final class KeyboardCleaning: Sendable {
     }
 }
 
-@MainActor final class CleaningPanel: NSPanel {
-    let clockLabel = Style.label(size: 14, weight: .semibold)
-    let end = NSButton(title: L.text("power.end"), target: nil, action: nil)
+@MainActor final class CleaningPanel: KeyPanel {
+    let clockLabel = Style.label(size: 15, weight: .semibold)
+    let end = DialogButton(L.text("power.end"))
+    let surface = FloatingSurface()
     var stop: (() -> Void)?
     override var canBecomeKey: Bool { false }
 
     init() {
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 318, height: 64),
-                   styleMask: [.titled, .nonactivatingPanel, .fullSizeContentView], backing: .buffered, defer: false)
-        title = L.text("power.keyboard")
-        titleVisibility = .hidden
-        titlebarAppearsTransparent = true
-        isReleasedWhenClosed = false
-        hidesOnDeactivate = false
-        worksWhenModal = true
+        super.init(title: L.text("power.keyboard"), size: NSSize(width: 314, height: 62), floating: true)
         level = .statusBar
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        let canvas = Canvas()
-        canvas.fill = .windowBackgroundColor
-        contentView = canvas
-        end.target = self
-        end.action = #selector(finish)
-        end.bezelStyle = .rounded
-        let detail = Style.label(L.text("power.avoidPower"), size: 12, color: .secondaryLabelColor)
-        canvas.install(clockLabel, detail, end)
-        clockLabel.place(15, 8, 217, 23)
-        detail.place(15, 32, 214, 21)
-        end.place(236, 14, 74, 36)
+        installMaterial(behind: surface)
+        let icon = NSImageView()
+        icon.image = Style.icon("keyboard", size: 16)
+        icon.contentTintColor = Style.panelNote
+        icon.setAccessibilityElement(false)
+        end.framed = true
+        end.prominent = true
+        end.handler = { [weak self] in self?.stop?() }
+        let detail = Style.label(L.text("power.avoidPower"), size: 12, color: Style.panelNote)
+        surface.install(icon, clockLabel, detail, end)
+        icon.place(14, 20, 23, 22)
+        clockLabel.place(45, 9, 190, 22)
+        detail.place(45, 32, 190, 20)
+        end.place(244, 15, 58, 32)
     }
-    @objc private func finish() { stop?() }
     func position() {
         guard let area = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame else { return }
         setFrameOrigin(NSPoint(x: max(area.minX, area.maxX - frame.width - 16), y: area.minY + 16))
