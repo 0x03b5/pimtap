@@ -12,15 +12,17 @@ On macOS with Swift 6 command line tools, run these commands from the project ro
 
 ~~~sh
 ./scripts/plugins.sh
-./scripts/package.sh
+PIMTAP_MARKET_URL=local ./scripts/package.sh
 open build/PimTap.app
 ~~~
 
 The first command creates packages for the current architecture, the market public key, and a signed catalog in `build/PluginMarket/`. The second embeds the public key and matching catalog snapshot in the app. Plugin programs stay outside the bundle. Open **Plugin Center → Plugin Market**, install a plugin, and turn it on. Enter its command in the launcher and press Return.
 
+When moving a local build, keep the `PluginMarket/` folder beside `PimTap.app`. For an app one level below `build/` without an adjacent market, PimTap can also use `build/PluginMarket/` if its catalog matches the bundled snapshot exactly. After a refresh, **Installed** shows **Update** when a newer release is available. An update disables the plugin. Review its permissions before turning it back on.
+
 Once you have a complete market, run `./scripts/plugins.sh JSON` to rebuild just the JSON plugin and sign a new catalog. The publisher verifies and reuses the other packages. Increment a plugin's manifest version before changing a published release. Users can then select **Refresh** in the market to get the update. Rebuild the full market if another package is missing, its manifest has changed, or you have switched keys.
 
-The first local build creates `~/Library/Application Support/PimTap Publisher/development.key`. Keep it private. CI uses a disposable test key and excludes that key from normal app builds. A standalone app build without a market key supports core features but cannot access the market or import plugins.
+Ordinary builds use GitHub even when a development market exists. Only `PIMTAP_MARKET_URL=local` selects the local directory. The first local plugin build creates `~/Library/Application Support/PimTap Publisher/development.key`. Keep it private. CI uses a disposable test key. After switching from a development build, reinstall plugins from GitHub and enable them again. The release build does not trust development signatures.
 
 ## Contribute a plugin
 
@@ -45,31 +47,31 @@ The last command executes programs from the specified directory. Use only a mark
 
 ### Host on GitHub
 
-The `main` branch of [0x03b5/pimtap-plugins](https://github.com/0x03b5/pimtap-plugins/blob/main/README.en.md) hosts three Apple Silicon plugins, the signed catalog, and corresponding GPLv3 source. PimTap reads the files directly from GitHub Raw. Users do not need a GitHub account. Contributors can open pull requests in the plugin repository. Maintainers review and sign releases. Restrict write access and protect the publication branch.
+The `main` branch of [0x03b5/pimtap-plugins](https://github.com/0x03b5/pimtap-plugins/blob/main/README.en.md) hosts Apple silicon and Intel builds of all three plugins, their signed catalogs, and the corresponding GPLv3 source. PimTap reads the files directly from GitHub Raw. Users do not need a GitHub account. Contributors can open pull requests in the plugin repository. Maintainers review and sign releases. Restrict write access and protect the publication branch.
 
-To connect a build to this market, run the following command from the app project root. It pins the original market public key locally.
+Normal builds pin the [GitHub URL and public key](../Sources/PimTapKit/Plugins/Market/GitHub.plist). Both architectures support offline browsing with their respective signed catalog snapshots. Installing or updating requires a download or a verified file import. Run this command from the project root.
 
 ~~~sh
-PIMTAP_MARKET_URL=github PIMTAP_MARKET_PUBLIC_KEY='TEcynsBBCQYJuVGh+kz4S25U9a7aGdhdwDLONAjypPk=' ./scripts/package.sh
+./scripts/package.sh
 ~~~
 
 | Resource | Apple Silicon example |
 | --- | --- |
 | Repository directory | `arm64/` |
 | Signed catalog | `https://raw.githubusercontent.com/0x03b5/pimtap-plugins/main/arm64/catalog.json` |
-| Plugin package | `arm64/org.pimtap.json-1-arm64.pimtapplugin` |
+| Plugin package | `arm64/org.pimtap.json-2-arm64.pimtapplugin` |
 
 1. Configure the release keys in a trusted environment as described below and run `./scripts/plugins.sh`. When updating one plugin, reuse the other signed packages with a command such as `./scripts/plugins.sh JSON`. Keep published filenames and contents immutable.
 2. Run `./scripts/plugins.sh --export-github` with only the trusted public key in `PIMTAP_MARKET_PUBLIC_KEY`. The script verifies the catalog and every referenced package, then creates an architecture directory under `build/GitHubMarket.XXXXXXXX/` locally. Keep development keys, the full build directory, app checkout, and private history out of the market repository.
-3. Merge the exported `arm64/` into the market repository root, retaining other architectures and older packages still in use. Publish new packages first, check their Raw URLs, and then update `catalog.json`. GitHub caches can delay the visibility of individual files. Use direct downloads without Git LFS pointers or redirects.
-4. Set the app repository's Actions variables to `PIMTAP_MARKET_URL=github` and the release public key in `PIMTAP_MARKET_PUBLIC_KEY`. With the public key already set, use `PIMTAP_MARKET_URL=github ./scripts/package.sh` locally. The script selects the build architecture. Intel requires a separate `x86_64/` build and publication. For a different repository or host, supply the full HTTPS directory URL.
-5. Select **Refresh** in an app configured for the market. Download, install, and enable a plugin. Future releases using the same key and URL are available on refresh. Unconfigured development builds continue to use the directory next to the app.
+3. Merge the exported `arm64/` or `x86_64/` directory into the market repository root, retaining other architectures and older packages still in use. Publish new packages first, check their Raw URLs, and then update `catalog.json`. GitHub caches can delay the visibility of individual files. Use direct downloads without Git LFS pointers or redirects.
+4. Copy the verified catalog to `arm64.json` or `x86_64.json` under `Sources/PimTapKit/Plugins/Market/`. The app bundles only the matching signed catalog.
+5. Select **Refresh** to load the new catalog. After publishing, run `PIMTAP_TEST_GITHUB_MARKET=1 swift test --disable-xctest --filter githubMarketUpgradeFromFirstRelease` on Apple Silicon to check downloads and upgrades in a temporary directory.
 
 ### Signing and revocation
 
 1. Use one HTTPS directory per architecture and serve files directly. The build script targets macOS 14 on the local architecture. Development builds use ad hoc signing. Check Developer ID signing, notarization, and Gatekeeper before general distribution.
 2. Use a dedicated Ed25519 key pair. Supply `PIMTAP_MARKET_PRIVATE_KEY` and `PIMTAP_MARKET_PUBLIC_KEY` to `./scripts/plugins.sh` through a secret manager in a trusted release environment. Each is a Base64-encoded raw 32-byte key. Never expose release signing credentials to contribution or pull request builds. Manage app update keys separately.
-3. App packaging needs only `PIMTAP_MARKET_URL` and `PIMTAP_MARKET_PUBLIC_KEY`. CI reads repository variables with those names. Keep the private key out of app builds. Users without a bundled catalog can select **Refresh** to load it.
+3. The official market needs no build variables. For another market, supply the full HTTPS directory in `PIMTAP_MARKET_URL` and pin its public key in `PIMTAP_MARKET_PUBLIC_KEY`. Keep signing keys out of app builds. Select **Refresh** to load a custom catalog.
 4. To revoke a version, add the Base64-encoded SHA-256 digest of its executable to [revoked.json](revoked.json). Remove the plugin from the build list or provide a fixed release, then sign a new catalog. Retain previous revocations. After a successful refresh, users can no longer enable or launch the revoked version. Offline devices know only the last verified revocation list.
 
 ## File format and runtime boundaries

@@ -11,6 +11,7 @@ extension NativeChecks {
         defer { launcher.dismiss(restore: false); store.plugins = previous }
         let market = try testMarket(store, path)
         store.plugins = market
+        try await exerciseInstallConfirmation(market, in: store)
         for release in market.catalog?.releases ?? [] {
             let command = release.command
             try await market.download(release)
@@ -39,6 +40,80 @@ extension NativeChecks {
         }
         let ids = Set((market.catalog?.releases ?? []).map { $0.command.id })
         try check(ids.isSuperset(of: ["org.pimtap.chat", "org.pimtap.json", "org.pimtap.currency"]), "all packaged plugins exercised")
+    }
+
+    private func exerciseInstallConfirmation(_ original: PluginRegistry, in store: PreferenceStore) async throws {
+        guard let entry = original.catalog?.releases.first(where: { $0.command.id == "org.pimtap.chat" }),
+              let folder = original.source.directory else { throw SmokeFailure("missing test plugin") }
+        let files = store.directory.appendingPathComponent("TestMarket", isDirectory: true)
+        try FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)
+        let market = PluginRegistry(store: store, source: MarketSource(key: original.source.key, directory: files,
+                                                                      snapshot: original.source.snapshot))
+        store.plugins = market
+        let settings = Settings(store: store, keys: HotKeys())
+        defer { settings.close(); store.plugins = original }
+        settings.panel.appearance = NSAppearance(named: .aqua)
+        settings.show(.plugins)
+        let install = L.text("pluginSettings.install")
+        func confirm(_ label: String) throws -> Dialog {
+            let button = settings.form.subviews.compactMap { $0 as? Button }.first {
+                $0.accessibilityLabel() == label + " " + entry.command.displayTitle
+            }
+            button?.performClick(nil)
+            guard let dialog = settings.helpDialog else { throw SmokeFailure("missing plugin confirmation") }
+            return dialog
+        }
+        let review = try confirm(install)
+        try check(review.firstResponder === review.cancel && review.cancel.currentlySelected &&
+                  review.cancel.focusRingType == .none && review.ok.focusRingType == .none,
+                  "plugin dialog defaults to Cancel with a single highlight")
+        let fields = (review.surface.subviews + settings.form.subviews).compactMap { $0 as? NSTextField }
+        try check(!fields.contains { $0.stringValue.contains("v" + String(entry.command.version)) }, "no plugin version labels")
+        review.appearance = NSAppearance(named: .aqua)
+        try capture(review.surface, "plugin-confirm-" + L.language)
+        review.appearance = NSAppearance(named: .darkAqua)
+        try capture(review.surface, "plugin-confirm-dark-" + L.language)
+        review.sendEvent(event(36))
+        try check(settings.helpDialog == nil && settings.marketTask == nil && market.installed.isEmpty, "Return cancels plugin install")
+        let keyboard = try confirm(install)
+        keyboard.sendEvent(event(48))
+        try check(keyboard.firstResponder === keyboard.ok && keyboard.ok.currentlySelected && !keyboard.cancel.currentlySelected,
+                  "Tab moves the plugin confirmation highlight")
+        keyboard.sendEvent(event(53))
+        try check(settings.helpDialog == nil && settings.marketTask == nil, "Escape cancels even on Install")
+        try confirm(install).ok.performClick(nil)
+        try await eventually("missing package leaves a visible recovery message") {
+            settings.marketTask == nil && market.installed.isEmpty &&
+            settings.note.stringValue == L.text("pluginSettings.operationFailed", install, entry.command.displayTitle) &&
+            settings.form.subviews.contains { ($0 as? NSTextField)?.stringValue == L.text("pluginSettings.localPackageMissing") }
+        }
+        try capture(settings.surface, "plugin-missing-" + L.language)
+        try FileManager.default.copyItem(at: folder.appendingPathComponent(entry.filename), to: files.appendingPathComponent(entry.filename))
+        try confirm(install).ok.performClick(nil)
+        try await eventually("retry installs signed package and exposes a disabled switch") {
+            settings.marketTask == nil && market.installed[entry.command.id] == entry &&
+            settings.note.stringValue == L.text("pluginSettings.operationComplete", install, entry.command.displayTitle) &&
+            settings.form.subviews.contains { $0.identifier?.rawValue == "plugin." + entry.command.id && ($0 as? PreferenceSwitch)?.state == .off }
+        }
+        try capture(settings.surface, "plugin-installed-" + L.language)
+        try market.remove(entry)
+
+        // Development markets may retain a previous signed release. Never launch the old binary.
+        let oldFile = folder.appendingPathComponent("\(entry.command.id)-\(entry.command.version - 1)-\(entry.architecture).pimtapplugin")
+        if let package = try? market.localPackage(oldFile) {
+            try market.install(package)
+            settings.showInstalledPlugins = true
+            settings.render()
+            try capture(settings.surface, "plugin-update-" + L.language)
+            let update = try confirm(L.text("pluginSettings.update"))
+            update.sendEvent(event(48))
+            update.sendEvent(event(36))
+            try await eventually("updating in Installed preserves opt-in and clears Update") {
+                settings.marketTask == nil && market.installed[entry.command.id] == entry && market.active.isEmpty &&
+                !settings.form.subviews.contains { ($0 as? Button)?.title == L.text("pluginSettings.update") }
+            }
+            try market.remove(entry)
+        }
     }
 
     private func testMarket(_ store: PreferenceStore, _ path: String) throws -> PluginRegistry {
@@ -113,12 +188,37 @@ extension NativeChecks {
                 try check(market.match(Query(name))?.item.object == .plugin(entry.command), "both plugin titles resolve to the signed command")
             }
         }
-        settings.showInstalledPlugins = true
-        settings.render()
+        func mode() throws -> SettingsChoices {
+            guard let group = form.subviews.compactMap({ $0 as? SettingsChoices }).first else {
+                throw SmokeFailure("missing plugin tabs")
+            }
+            return group
+        }
+        try mode().options[1].performClick(nil)
+        let installed = try mode().options[1]
+        try check(settings.showInstalledPlugins && installed.currentlySelected && settings.panel.firstResponder === installed &&
+                  installed.focusRingType == .none && !installed.showsFocusMark, "Installed receives focus without a mouse focus box")
         try check(!form.subviews.contains { ($0 as? Button)?.title == L.text("actions.open") }, "enabled plugin has no open button")
+        try capture(settings.surface, "plugin-focus-" + L.language)
         try capture(settings.surface, "plugins-active")
         settings.panel.appearance = NSAppearance(named: .darkAqua)
         try capture(settings.surface, "plugins-active-dark")
+        try capture(settings.surface, "plugin-focus-dark-" + L.language)
+        settings.panel.appearance = NSAppearance(named: .aqua)
+        for (key, index) in [(123, 0), (124, 1)] {
+            try check(settings.key(event(UInt16(key))), "plugin tabs handle arrow keys")
+            let target = try mode().options[index]
+            try check(settings.panel.firstResponder === target && target.showsFocusMark && target.currentlySelected &&
+                      target.focusRingType == .none, "arrow navigation marks only the newly focused plugin tab")
+            if index == 0 {
+                settings.panel.appearance = NSAppearance(named: .accessibilityHighContrastAqua)
+                try capture(settings.surface, "plugin-keyboard-contrast-" + L.language)
+                settings.panel.appearance = NSAppearance(named: .aqua)
+            }
+        }
+        try capture(settings.surface, "plugin-keyboard-" + L.language)
+        settings.panel.appearance = NSAppearance(named: .darkAqua)
+        try capture(settings.surface, "plugin-keyboard-dark-" + L.language)
         settings.panel.appearance = NSAppearance(named: .aqua)
         for entry in entries {
             try toggle(entry.command.displayTitle)

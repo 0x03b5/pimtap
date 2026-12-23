@@ -75,8 +75,6 @@ extension Settings {
             return
         }
         let blocked = defaults.discoversBookmarks(current) && needsBookmarkAccess(current)
-        form.paragraph(L.text("browserSettings.scopeOnlyRequiresACommandLabel"))
-        form.y += 8
         searchMode(current, bookmarks: true)
         let manual = defaults.bookmarkSources.filter { $0.browser == current }
         let marksEnabled = defaults.bookmarks[current, default: .off] != .off
@@ -125,6 +123,18 @@ extension Settings {
         form.add(Style.label(title, size: 14, weight: .semibold), x: 30, width: 141, height: 21, advance: 0)
     }
 
+    private func modeHint(_ mode: Visibility, browser: Browser, bookmarks: Bool) -> String {
+        let key = defaults.keyboardNavigation ? "⌃Tab" : "Tab"
+        switch (mode, bookmarks) {
+        case (.off, true): return L.text("browserSettings.bookmarksOff", browser.rawValue)
+        case (.off, false): return L.text("browserSettings.tabsOff", browser.rawValue)
+        case (.scope, true): return L.text("browserSettings.bookmarksCommand", "bmk", key, browser.rawValue)
+        case (.scope, false): return L.text("browserSettings.tabsCommand", "tabs", key, browser.rawValue)
+        case (.direct, true): return L.text("browserSettings.bookmarksGlobal", browser.rawValue)
+        case (.direct, false): return L.text("browserSettings.tabsGlobal", browser.rawValue)
+        }
+    }
+
     private func searchMode(_ browser: Browser, bookmarks: Bool) {
         let title = bookmarks ? L.text("browserAutomation.bookmarks") : L.text("browserSettings.openTabs")
         let path = bookmarks ? \Preferences.bookmarks : \Preferences.tabs
@@ -133,8 +143,9 @@ extension Settings {
         let modes = SettingsChoices(Visibility.allCases.map(\.displayName), layout: .modes, name: browser.rawValue + " " + title)
         modes.identifier = id
         modes.selectedSegment = Visibility.allCases.firstIndex(of: value) ?? 0
-        for button in modes.options {
+        for (mode, button) in zip(Visibility.allCases, modes.options) {
             button.setAccessibilityLabel(browser.rawValue + " " + title + L.text("clipDialogs.comma") + button.title)
+            button.setAccessibilityHelp(modeHint(mode, browser: browser, bookmarks: bookmarks))
         }
         modes.change = { [weak self] index in
             guard let self, presentedDialog == nil else { return false }
@@ -149,13 +160,11 @@ extension Settings {
             restoreBrowserFocus(id)
             return true
         }
+        form.add(modes, x: 176, width: 320, height: 34, advance: 0)
+        form.y += 7
         searchHeading(bookmarks: bookmarks)
-        let key = defaults.keyboardNavigation ? "⌃Tab" : "Tab"
-        let shortcut = Style.label((bookmarks ? "bmk" : "tabs") + "  →  " + key, size: 12, weight: .medium, color: Style.muted)
-        form.addSubview(shortcut)
-        shortcut.place(30, form.y + 22, 141, 19)
-        form.y += 3
-        form.add(modes, x: 176, width: 320, height: 34, advance: 42)
+        form.y += 35
+        form.paragraph(modeHint(value, browser: browser, bookmarks: bookmarks), color: .labelColor)
         let actionWidth: CGFloat = L.language == "en" ? 178 : 114
         if bookmarks {
             let select = form.button(L.text("browserSettings.chooseBookmarks"), icon: "folder.badge.plus", x: form.width - actionWidth, width: actionWidth, advance: 0) { [weak self] in

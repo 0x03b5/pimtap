@@ -64,6 +64,9 @@ extension NativeChecks {
         func button(_ id: String) -> Button? {
             form.subviews.first { $0.identifier?.rawValue == id } as? Button
         }
+        func hasHint(_ text: String) -> Bool {
+            form.subviews.compactMap { $0 as? NSTextField }.contains { $0.stringValue == text }
+        }
         func select(_ browser: Browser) throws {
             if settings.selectedBrowser != nil { _ = settings.key(event(53)) }
             guard let choice = settings.browserDirectory.rows.first(where: { $0.identifier?.rawValue == browser.bundleID }) else {
@@ -106,8 +109,19 @@ extension NativeChecks {
         try check(settings.panel.firstResponder === directory.rows.first, "background refresh keeps the current browser row focused")
         try check(settings.key(event(53)) && directory.rows.count == Browser.allCases.count, "Escape clears the directory filter")
         try select(.chrome)
+        let navigation = settings.defaults.keyboardNavigation
+        settings.store.update { $0.keyboardNavigation = false }
+        try group("web.bookmarks").options[1].performClick(nil)
+        try check(hasHint(L.text("browserSettings.bookmarksCommand", "bmk", "Tab", "Chrome")) &&
+                  hasHint(L.text("browserSettings.tabsOff", "Chrome")), "bookmark command hint and disabled tab hint are independent")
+        settings.store.update { $0.keyboardNavigation = true }
         try group("web.bookmarks").options[2].performClick(nil)
         try group("web.tabs").options[1].performClick(nil)
+        try check(hasHint(L.text("browserSettings.bookmarksGlobal", "Chrome")) &&
+                  hasHint(L.text("browserSettings.tabsCommand", "tabs", "⌃Tab", "Chrome")) &&
+                  !hasHint(L.text("browserSettings.bookmarksCommand", "bmk", "Tab", "Chrome")),
+                  "switching modes replaces the previous hint and honors keyboard navigation")
+        settings.store.update { $0.keyboardNavigation = navigation }
         settings.render(keepScroll: true)
         let tabs = try group("web.tabs")
         try check(settings.panel.firstResponder === tabs.options[1] && settings.defaults.bookmarks[.chrome] == .direct &&
@@ -124,6 +138,8 @@ extension NativeChecks {
         try select(.edge)
         try check(button("web.automation")?.isEnabled == false, "automation stays inactive until Edge is enabled")
         try group("web.tabs").options[2].performClick(nil)
+        try check(hasHint(L.text("browserSettings.bookmarksOff", "Edge")) && hasHint(L.text("browserSettings.tabsGlobal", "Edge")),
+                  "global tab hint and disabled bookmark hint use the selected browser")
         try check(button("web.automation")?.isEnabled == true && settings.defaults.tabs[.edge] == .direct && settings.defaults.tabs[.chrome] == .scope,
                   "Edge tab access does not change Chrome")
         try select(.chrome)

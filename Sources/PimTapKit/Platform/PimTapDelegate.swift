@@ -46,7 +46,15 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         launcher.runUtility = { [weak self] in self?.utilities.run($0) }
         utilities.observe()
         connectSettings()
-        settings.updates.onChange = { [weak self] in self?.updateMenu() }
+        settings.updates.onChange = { [weak self] in
+            guard let self else { return }
+            settings.checkUpdateButton?.title = settings.updates.checkTitle
+            settings.checkUpdateButton?.toolTip = settings.updates.checkTitle
+            updateMenu()
+        }
+        // Sparkle uses ordinary windows. Keep the floating preferences panel behind them.
+        settings.updates.onCheckStarted = { [weak self] in self?.settings.panel.level = .normal }
+        settings.updates.onCheckFinished = { [weak self] in self?.settings.panel.level = .floating }
         settings.updates.start()
         connectLearning()
         launcher.openClips = { [weak self] in
@@ -55,7 +63,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         }
         if store.value.pluginAutoImport == true {
             do { try store.plugins.watchInbox(true) }
-            catch { settings.pluginStatus = L.text("pimTapDelegate.canTEnableAutoImport") }
+            catch { settings.pluginStatus = .failure(id: nil, reason: L.text("pimTapDelegate.canTEnableAutoImport")) }
         }
         settings.openClips = { [weak self] feature in
             guard let self, store.value.enabled(feature) else { return }
@@ -225,8 +233,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         }
         menu.addItem(.separator())
         menu.addItem(MenuItem(L.text("pimTapDelegate.refreshAppsAndBookmarks"), icon: "arrow.clockwise") { [weak self] in self?.refresh() })
-        let updateTitle = settings.updates.pendingVersion.map { L.text("pimTapDelegate.versionAvailable", $0) } ?? L.text("pimTapDelegate.checkForUpdates")
-        menu.addItem(MenuItem(updateTitle, icon: "arrow.down.circle") { [weak self] in
+        menu.addItem(MenuItem(settings.updates.checkTitle, icon: "arrow.down.circle") { [weak self] in
             guard let self, releaseClips() else { return }
             if let dialog = settings.presentedDialog ?? launcher.openDialog { dialog.makeKeyAndOrderFront(nil); return }
             settings.updates.check()

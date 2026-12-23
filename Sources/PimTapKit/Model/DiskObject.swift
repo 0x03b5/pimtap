@@ -89,22 +89,31 @@ extension URL {
 }
 
 struct FilePolicy: Sendable, Equatable {
+    enum Access { case selected, home, path }
     let roots: [URL]
     var excludes: [URL] = []
     var excludedSuffixes: Set<String> = []
     var excludedFolders: Set<String> = ["node_modules", "DerivedData", "__pycache__"]
     var boundRoots: [DiskObject] = []
+    var access: Access = .selected
+
+    var forPathBrowsing: FilePolicy {
+        var policy = self
+        policy.access = .path
+        return policy
+    }
 
     // A replacement directory (or a new disk mounted at the same path) does not
     // inherit a previous choice, including when a broader search root overlaps it.
     func verified() -> FilePolicy {
         let invalid = boundRoots.filter { $0.refreshed() == nil || $0.url.resolvingSymlinksInPath().localPath != $0.url.localPath }.map(\.url)
         let remaining = roots.filter { url in !invalid.contains(where: { url.isInside($0) }) }
-        return FilePolicy(roots: remaining, excludes: excludes + invalid, excludedSuffixes: excludedSuffixes, excludedFolders: excludedFolders)
+        return FilePolicy(roots: remaining, excludes: excludes + invalid, excludedSuffixes: excludedSuffixes,
+                          excludedFolders: excludedFolders, access: access)
     }
 
-    // Ordinary searches never probe TCC-protected locations through stat, thumbnail or preview calls.
-    // Explicitly choosing a root in the system panel opts that location into those operations.
+    // Home search includes standard user folders. Library still requires a selected
+    // root or a path typed by the user. macOS permissions apply in every mode.
     static let home = FileManager.default.homeDirectoryForCurrentUser
     static let protected = ["Desktop", "Documents", "Downloads", "Library", "Pictures", "Movies", "Music"].map {
         home.appendingPathComponent($0, isDirectory: true)
@@ -116,8 +125,10 @@ struct FilePolicy: Sendable, Equatable {
 
     func allowed(_ url: URL, showHidden: Bool = false, folder: Bool = false) -> Bool {
         guard url.isFileURL, !url.pathComponents.contains(".."), !url.path.utf8.contains(0),
-              roots.contains(where: { url.isInside($0) }), !excludes.contains(where: { url.isInside($0, ignoringCase: true) }) else { return false }
-        if Self.protected.contains(where: { protectedRoot in
+              access == .path || roots.contains(where: { url.isInside($0) }),
+              !excludes.contains(where: { url.isInside($0, ignoringCase: true) }) else { return false }
+        if access != .path && Self.protected.contains(where: { protectedRoot in
+            (access == .selected || protectedRoot.lastPathComponent == "Library") &&
             url.isInside(protectedRoot, ignoringCase: true) && !roots.contains { $0.isInside(protectedRoot) && url.isInside($0) }
         }) { return false }
         let components = url.pathComponents

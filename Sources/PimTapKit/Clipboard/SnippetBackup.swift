@@ -19,8 +19,12 @@ extension ClipController {
             picker = open
         }
         picker.allowedContentTypes = [.propertyList]
+        // The system picker can remain open while the user switches apps.
+        view.isHidden = true
         picker.beginSheetModal(for: panel) { [weak self] result in
-            guard let self, panel.isVisible else { return }
+            guard let self else { return }
+            view.isHidden = false
+            guard panel.isVisible else { return }
             focus()
             guard result == .OK, let url = picker.url, !url.resolvingSymlinksInPath().isInside(store.directory, ignoringCase: true) else { return }
             do {

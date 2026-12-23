@@ -14,30 +14,31 @@ if [[ -e "$destination" || -L "$destination" ]]; then
         exit 1
     fi
 fi
-repo=${PIMTAP_UPDATE_REPOSITORY:-}
-key=${PIMTAP_UPDATE_PUBLIC_KEY:-}
+source scripts/update-config.sh
 marketKey=${PIMTAP_MARKET_PUBLIC_KEY:-}
-marketURL=${PIMTAP_MARKET_URL:-}
-market="$PWD/build/PluginMarket"
+marketURL=${PIMTAP_MARKET_URL:-github}
+marketSnapshot=""
 if [[ "$marketURL" == github ]]; then
-    marketURL="https://raw.githubusercontent.com/0x03b5/pimtap-plugins/main/$(uname -m)"
+    market=Sources/PimTapKit/Plugins/Market
+    githubKey=$(plutil -extract publicKey raw "$market/GitHub.plist")
+    [[ -z "$marketKey" || "$marketKey" == "$githubKey" ]] || { echo 'GitHub 市场公钥不匹配。' >&2; exit 1; }
+    marketKey=$githubKey
+    marketURL="$(plutil -extract baseURL raw "$market/GitHub.plist")/$(uname -m)"
+    marketSnapshot="$market/$(uname -m).json"
+elif [[ "$marketURL" == local ]]; then
+    market="$PWD/build/PluginMarket"
+    [[ -f "$market/public.key" && -f "$market/catalog.json" ]] || { echo '请先运行 ./scripts/plugins.sh 生成本机测试市场。' >&2; exit 1; }
+    localKey=$(<"$market/public.key")
+    [[ -z "$marketKey" || "$marketKey" == "$localKey" ]] || { echo '本机市场公钥不匹配。' >&2; exit 1; }
+    marketKey=$localKey
+    marketSnapshot="$market/catalog.json"
 fi
-if [[ -n "$marketKey$marketURL" ]]; then
-    if [[ ! "$marketKey" =~ '^[A-Za-z0-9+/]{43}=$' || ! "$marketURL" =~ '^https://[a-zA-Z0-9.-]+(:[0-9]+)?(/[a-zA-Z0-9._~/-]*)?$' ]]; then
-        echo '插件市场需要同时配置 PIMTAP_MARKET_PUBLIC_KEY 和 HTTPS 目录 PIMTAP_MARKET_URL。' >&2
-        exit 1
-    fi
-elif [[ -z ${CI:-} && -f "$market/public.key" ]]; then
-    # Pin the development key at build time only. Never discover keys at runtime.
-    marketKey=$(<"$market/public.key")
-    [[ "$marketKey" =~ '^[A-Za-z0-9+/]{43}=$' ]] || { echo '本机插件市场公钥无效。' >&2; exit 1; }
+if [[ ! "$marketKey" =~ '^[A-Za-z0-9+/]{43}=$' || ( "$marketURL" != local && ! "$marketURL" =~ '^https://[a-zA-Z0-9.-]+(:[0-9]+)?(/[a-zA-Z0-9._~/-]*)?$' ) ]]; then
+    echo '自定义插件市场需要同时配置 PIMTAP_MARKET_PUBLIC_KEY 和 HTTPS 目录 PIMTAP_MARKET_URL。' >&2
+    exit 1
 fi
 flags=()
-if [[ -n "$repo$key" ]]; then
-    if [[ ! "$repo" =~ '^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+$' || "$repo" == */. || "$repo" == */.. || ! "$key" =~ '^[A-Za-z0-9+/]{43}=$' ]]; then
-        echo '在线更新需要有效的 PIMTAP_UPDATE_REPOSITORY（owner/repo）和 PIMTAP_UPDATE_PUBLIC_KEY。' >&2
-        exit 1
-    fi
+if [[ -n "$repo" ]]; then
     ./scripts/sparkle.sh
     flags=(-Xswiftc -DPIMTAP_UPDATES -Xswiftc -F -Xswiftc "$PWD/build/Sparkle"
            -Xlinker -rpath -Xlinker '@executable_path/../Frameworks')
@@ -74,21 +75,18 @@ for lang in en zh-Hans; do
     plutil -lint "$localized"/*.strings
 done
 /usr/bin/install -m 644 Resources/Info.plist "$contents/Info.plist"
-if [[ -n "$marketKey" ]]; then
-    plutil -insert PimTapMarketKey -string "$marketKey" "$contents/Info.plist"
-    if [[ -n "$marketURL" ]]; then
-        plutil -insert PimTapMarketURL -string "$marketURL" "$contents/Info.plist"
-    fi
-    if [[ -f "$market/catalog.json" && -f "$market/public.key" && "$(<"$market/public.key")" == "$marketKey" ]]; then
-        /usr/bin/install -m 644 "$market/catalog.json" "$contents/Resources/PluginCatalog.json"
-    fi
+plutil -insert PimTapMarketKey -string "$marketKey" "$contents/Info.plist"
+plutil -insert PimTapMarketURL -string "$marketURL" "$contents/Info.plist"
+if [[ -f "$marketSnapshot" ]]; then
+    /usr/bin/install -m 644 "$marketSnapshot" "$contents/Resources/PluginCatalog.json"
 fi
 if [[ -n "$repo" ]]; then
     mkdir -p "$contents/Frameworks"
     ditto build/Sparkle/Sparkle.framework "$contents/Frameworks/Sparkle.framework"
     /usr/bin/install -m 644 build/Sparkle/LICENSE "$contents/Resources/Sparkle-LICENSE"
     plist="$contents/Info.plist"
-    plutil -insert SUFeedURL -string "https://github.com/$repo/releases/latest/download/appcast.xml" "$plist"
+    feedName=$(update_feed_name "$(lipo -archs "$bin/PimTap")")
+    plutil -insert SUFeedURL -string "https://github.com/$repo/releases/latest/download/$feedName" "$plist"
     plutil -insert SUPublicEDKey -string "$key" "$plist"
     plutil -insert SUScheduledCheckInterval -integer 86400 "$plist"
     for field in SURequireSignedFeed SURequireFeedBundleIdentifier SUVerifyUpdateBeforeExtraction; do

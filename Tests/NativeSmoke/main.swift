@@ -446,7 +446,17 @@ final class NativeChecks {
             if captureViews { field.stringValue = session.text; try capture(launcher.view, "project-entry") }
             session.enter(.category(.recentProjects))
             try await eventually("combined list loaded in memory") { !self.session.pending && self.session.results.rows.count == 14 }
-            if captureViews { field.stringValue = session.text; try capture(launcher.view, "all-projects") }
+            if captureViews {
+                field.stringValue = session.text
+                try capture(launcher.view, "all-projects")
+                let list = launcher.view.list, original = list.textScale
+                list.textScale = 1.35
+                launcher.view.needsLayout = true
+                try capture(launcher.view, "large-projects")
+                try check(list.visibleTagsFit, "scaled project timestamps fit their rows")
+                list.textScale = original
+                launcher.view.needsLayout = true
+            }
             session.type("pt")
             try await eventually("aggregate includes Code and Cursor separately") { !self.session.pending && self.session.results.rows.count == 2 }
             try check(launcher.selected == nil && session.results.numberSelectsOnly && launcher.view.list.inlineEditor && launcher.view.list.sectionCount == 0,
@@ -862,7 +872,7 @@ final class NativeChecks {
                   "Return copies a direct calculation without opening or learning a target")
     }
 
-    func exerciseSettingsLayout() throws {
+    func exerciseSettingsLayout() async throws {
         let local = PreferenceStore(directory: scratch.appendingPathComponent("SettingsLayout"))
         let service = LoginItem(status: { .off }, register: {}, unregister: {}, showSystemSettings: {})
         let settings = Settings(store: local, keys: hot, loginItem: service)
@@ -870,6 +880,7 @@ final class NativeChecks {
         guard let preferences = UserDefaults(suiteName: domain) else { throw SmokeFailure("language test suite") }
         defer { preferences.removePersistentDomain(forName: domain) }
         settings.languagePreference = L.Preference(defaults: preferences, domain: domain)
+        settings.updates.start()
         let form = settings.form
         settings.bookmarkSummary = { _ in L.text("pimTapDelegate.automaticallyLoaded", 12) }
         settings.browserSummary = { _ in L.text("browserAutomation.accessGrantedToTabsIn") }
@@ -879,13 +890,33 @@ final class NativeChecks {
         for page in SettingsPage.allCases {
             settings.page = page
             settings.render()
+            let groups = form.subviews.compactMap { $0 as? SettingsChoices }
+            let buttons = form.subviews.compactMap { $0 as? Button } + groups.flatMap { $0.options }
+            try check(buttons.allSatisfy { $0.focusRingType == .none } &&
+                      form.subviews.compactMap { $0 as? PimTapKit.Picker }.allSatisfy { $0.focusRingType == .none } &&
+                      groups.allSatisfy { $0.options.filter { $0.currentlySelected }.count == 1 },
+                      page.rawValue + " custom buttons have one selection without a rectangular cell ring")
             try capture(settings.surface, "settings-" + String(describing: page))
+            if page == .about || page == .privacy {
+                let labels = form.subviews.compactMap { ($0 as? NSTextField)?.stringValue }
+                let available = page == .about && settings.updates.unavailable == nil
+                let daily = form.subviews.compactMap { $0 as? PreferenceSwitch }.first {
+                    $0.accessibilityLabel() == L.text("settings.checkDailyForUpdates")
+                }
+                let manual = buttons.first { $0.title == L.text("pimTapDelegate.checkForUpdates") }
+                try check(labels.contains(L.text("settings.softwareUpdate")) == (page == .about) &&
+                          (daily != nil) == available && (manual != nil) == available,
+                          "Software Update belongs only to About and respects build availability")
+                if let reason = settings.updates.unavailable {
+                    try check(labels.contains(reason) == (page == .about), "only About explains unavailable updates")
+                }
+            }
             if page == .browsers { try exerciseBrowserSettings(settings) }
             try check(form.subviews.allSatisfy { $0.frame.minX >= 0 && $0.frame.maxX <= form.width && $0.frame.maxY <= form.frame.height },
                       page.rawValue + " fits the settings document")
             for control in form.subviews.compactMap({ $0 as? PreferenceSwitch }) {
                 let size = control.intrinsicContentSize
-                try check(control.frame.width >= size.width && control.frame.height >= size.height &&
+                try check(control.focusRingType == .exterior && control.frame.width >= size.width && control.frame.height >= size.height &&
                           !form.subviews.contains { $0 is NSControl && $0 !== control && $0.frame.intersects(control.frame) },
                           page.rawValue + " fits the native switch without overlapping adjacent controls")
             }
@@ -978,9 +1009,42 @@ final class NativeChecks {
         try capture(settings.surface, "settings-dark")
         settings.panel.makeFirstResponder(settings.tabs.options[0])
         _ = settings.key(event(123))
-        try check(settings.page == .backup && settings.panel.firstResponder === settings.tabs.options.last &&
+        try check(settings.page == .about && settings.panel.firstResponder === settings.tabs.options.last &&
                   settings.tabs.options.filter { $0.acceptsFirstResponder }.count == 1,
                   "settings tabs wrap with arrow keys and keep focus on the selected tab")
+        try capture(settings.surface, "settings-about-dark")
+        settings.panel.setContentSize(NSSize(width: form.width + 48, height: 472))
+        settings.render()
+        try capture(settings.surface, "settings-about-narrow")
+        settings.form.scrollToVisible(NSRect(x: 0, y: form.bounds.maxY - 1, width: 1, height: 1))
+        try capture(settings.surface, "settings-about-updates-narrow")
+        settings.form.scroll(.zero)
+        try check(!settings.tabs.sidebar && settings.tabs.options.last?.currentlySelected == true &&
+                  settings.panel.firstResponder === settings.tabs.options.last &&
+                  settings.tabs.options.allSatisfy { settings.tabs.bounds.contains($0.frame) },
+                  "About stays selected and focused in horizontal navigation")
+        guard let link = form.subviews.compactMap({ $0 as? SettingsAction }).first else {
+            throw SmokeFailure("missing project homepage")
+        }
+        var destinations: [URL] = []
+        settings.openWebPage = { url, _ in
+            destinations.append(url)
+            throw CocoaError(.fileNoSuchFile)
+        }
+        try check(link.title.hasPrefix("https://") && link.accessibilityLabel() == L.text("about.openHomepage", link.title) &&
+                  link.frame.maxY <= settings.scroll.contentSize.height && settings.panel.makeFirstResponder(link) &&
+                  settings.key(event(36)), "Return activates the visible, labeled project homepage")
+        try await eventually("a failed open keeps About visible and explains how to retry") {
+            destinations.map(\.absoluteString) == [link.title] && settings.page == .about &&
+            settings.note.stringValue == L.text("about.openFailed")
+        }
+        settings.openWebPage = { url, _ in destinations.append(url) }
+        link.performClick(nil)
+        try await eventually("clicking the homepage retries and clears the error") {
+            destinations.map(\.absoluteString) == [link.title, link.title] && settings.note.stringValue == L.text("about.back")
+        }
+        settings.panel.setContentSize(Settings.defaultSize)
+        settings.render()
         guard let filesTab = settings.tabs.options.first(where: { $0.title == SettingsPage.files.displayName }) else {
             throw SmokeFailure("missing Files tab")
         }
@@ -1593,6 +1657,7 @@ final class NativeChecks {
         try type("> echo")
         try await eventually("command precedes matching shell history") { !self.session.pending && self.session.results.rows.count == 2 }
         key(125)
+        try await Task.sleep(for: .milliseconds(100))
         try capture(launcher.view, "terminal-command")
         tab()
         try check(field.editor?.string == "> echo '你好' | cat" && calls.isEmpty, "Tab fills a command without running it")
@@ -1902,6 +1967,112 @@ final class NativeChecks {
         try check(ClipBoard.write(photo, to: board, rich: false) && board.data(forType: .png) == bytes, "paste back the saved PNG")
     }
 
+    func pathBrowsing() async throws {
+        let root = URL(fileURLWithPath: "/tmp/PimTap-" + UUID().uuidString.prefix(6), isDirectory: true)
+        try manager.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer {
+            launcher.dismiss(restore: false)
+            board.releaseGlobally()
+            try? manager.removeItem(at: root)
+            try? manager.removeItem(at: scratch)
+        }
+        try manager.createDirectory(at: output, withIntermediateDirectories: true)
+        let folder = root.appendingPathComponent("Design", isDirectory: true)
+        try manager.createDirectory(at: folder, withIntermediateDirectories: false)
+        let file = folder.appendingPathComponent("会议纪要.txt")
+        try Data("PimTap".utf8).write(to: file)
+        try Data().write(to: root.appendingPathComponent("README.md"))
+        try check(store.update { $0.configured = true; $0.searchHome = false }, "path browsing with no search roots")
+        routeSyntheticKeys()
+        session.indexing = false
+        panel.appearance = NSAppearance(named: .aqua)
+        panel.ignoresMouseEvents = true
+        launcher.show()
+        try await eventually("path field focused") { self.panel.isKeyWindow && self.field.editor != nil }
+        let prefix = "paths-" + L.language
+        let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+        if home.localPath.hasPrefix("/private/tmp/PimTap-Review.") {
+            try check(URL(fileURLWithPath: ("~" as NSString).expandingTildeInPath).localPath == home.localPath, "isolated home expansion")
+            for name in ["Documents", "Desktop", "Downloads"] {
+                let sample = home.appendingPathComponent(name, isDirectory: true)
+                try manager.createDirectory(at: sample, withIntermediateDirectories: true)
+                try Data().write(to: sample.appendingPathComponent("Notes.txt"))
+            }
+            try type("~/")
+            try await eventually("home shows standard folders") {
+                Set(["Desktop", "Documents", "Downloads"]).isSubset(of: self.session.results.rows.map(\.item.title))
+            }
+            try capture(launcher.view, prefix + "-home")
+            try type("~/Doc")
+            try await eventually("home prefix matches Documents") { self.launcher.selected?.title == "Documents" }
+            try type("~/Documents")
+            try await eventually("exact tilde path lists children without trailing slash") { self.launcher.selected?.title == "Notes.txt" }
+            key(126, .command)
+            try await eventually("Command-Up restores folder selection") { self.launcher.selected?.title == "Documents" && self.session.scope.isSingleLevel }
+            key(53)
+            try await eventually("Escape restores exact tilde path") { self.session.text == "~/Documents" && self.launcher.selected?.title == "Notes.txt" }
+        }
+        try type(root.path + "/")
+        try await eventually("direct listing without Return") { self.session.results.rows.count == 2 }
+        try check(launcher.selected?.title == "Design" && launcher.actions.first == .level && launcher.view.favorite.isHidden,
+                  "Return targets a listed subfolder without offering a pin")
+        print("Path review · \(panel.frame.size) pt @\(panel.backingScaleFactor)x")
+        try capture(launcher.view, prefix + "-list")
+        key(36)
+        try await eventually("Return navigates outside search roots") { self.launcher.selected?.title == file.lastPathComponent }
+        key(53)
+        try await eventually("Escape restores typed path and original row") { self.session.text == root.path + "/" && self.launcher.selected?.title == "Design" }
+        panel.appearance = NSAppearance(named: .darkAqua)
+        try type(root.path + "/missing/subfolder")
+        try await eventually("offer nearest valid ancestor") { self.session.pathParent?.url.localPath == root.localPath }
+        key(36)
+        try check(launcher.selected == nil && session.query.isPath && launcher.view.emptyButton.title == L.text("navigation.browseParent"),
+                  "Return does not trigger empty recovery")
+        try capture(launcher.view, prefix + "-missing")
+        launcher.view.emptyButton.performClick(nil)
+        try await eventually("explicit recovery browses the parent") { self.session.scope.folder?.url.localPath == root.localPath && self.session.results.rows.count == 2 }
+        key(53)
+        try await eventually("Escape restores invalid input") { self.session.pathParent != nil }
+        try type(root.path + "/Des")
+        try await eventually("match partial component") { self.launcher.selected?.title == "Design" }
+        key(124)
+        try await eventually("right arrow enters matching folder") { self.launcher.selected?.title == file.lastPathComponent }
+        key(8, .command, "c")
+        try await eventually("copy path after navigation") { !self.panel.isVisible }
+        let copied = board.string(forType: .string).map { URL(fileURLWithPath: $0, isDirectory: false) }
+        try check(copied?.localPath == file.localPath, "private pasteboard has original path")
+        let login = LoginItem(status: { .off }, register: {}, unregister: {}, showSystemSettings: {})
+        let settings = Settings(store: PreferenceStore(directory: scratch.appendingPathComponent("Default")), keys: hot, loginItem: login)
+        settings.page = .files
+        settings.panel.appearance = NSAppearance(named: .aqua)
+        settings.render()
+        try capture(settings.surface, prefix + "-settings")
+    }
+
+    func appearance() async throws {
+        // With a disposable test home, let the normal path formatter produce ~/文稿.
+        let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+        let isolated = home.localPath.hasPrefix("/private/tmp/PimTap-Review.")
+        let root = isolated ? home.appendingPathComponent("文稿", isDirectory: true)
+            : URL(fileURLWithPath: "/tmp/示例-" + UUID().uuidString.prefix(8), isDirectory: true)
+        try manager.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer {
+            launcher.dismiss(restore: false)
+            board.releaseGlobally()
+            try? manager.removeItem(at: root)
+            try? manager.removeItem(at: scratch)
+        }
+        try manager.createDirectory(at: output, withIntermediateDirectories: true)
+        try check(store.update { $0.configured = true; $0.searchHome = false; $0.fileRoots = [root] }, "isolated review settings")
+        routeSyntheticKeys()
+        let hits = try reviewDocuments(in: root)
+        if CommandLine.arguments.contains("--warm") {
+            try reviewRowTiming(launcher, hits: hits)
+            launcher.dismiss(restore: false)
+            try exerciseWarmStarts()
+        } else { try await reviewAppearance(launcher, hits: hits) }
+    }
+
     func offscreen() async throws {
         try manager.createDirectory(at: scratch, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         try manager.createDirectory(at: output, withIntermediateDirectories: true)
@@ -1912,7 +2083,7 @@ final class NativeChecks {
         }
         try check(store.update { $0.configured = true; $0.searchHome = false; $0.fileRoots = [scratch] }, "fixture-only settings")
         try check(PackagedStartup.checkSwitch(in: scratch), "login switch uses an isolated service")
-        try exerciseSettingsLayout()
+        try await exerciseSettingsLayout()
         try exerciseAppBindings(in: scratch)
         try exercisePanelMask()
         try exerciseClips()
@@ -2056,8 +2227,8 @@ final class NativeChecks {
         try check(!panel.isVisible && session.text.isEmpty, "cancel clears session")
         if CommandLine.arguments.contains("--cycles") { try exerciseWarmStarts() }
         launcher.show()
-        try type(folder.path + "/")
-        try await eventually("exact folder path") { self.launcher.selected?.kind == .folder }
+        try type(String(folder.path.dropLast()))
+        try await eventually("partial path selects the matching folder") { self.launcher.selected?.kind == .folder }
         key(36)
         try await eventually("one-level enumeration") { self.session.scope.isSingleLevel && self.session.results.rows.count == 3 }
         try type("baogao")
@@ -2081,7 +2252,7 @@ final class NativeChecks {
         launcher.show()
         try check(session.scope == .root && session.text.isEmpty && field.stringValue.isEmpty, "new session starts empty")
         try type("jsq")
-        try type(folder.path + "/")
+        try type(String(folder.path.dropLast()))
         try await eventually("address restored") { self.launcher.selected?.kind == .folder }
         key(48)
         try await eventually("Tab into recursive scope") { !self.session.pending && self.session.scope.folder != nil && !self.session.scope.isSingleLevel }
@@ -2089,7 +2260,7 @@ final class NativeChecks {
         try await eventually("Control-return changes depth") { !self.session.pending && self.session.scope.isSingleLevel }
         key(48, .shift)
         try await eventually("Shift-tab restores path and folder") { self.session.scope == .root && self.launcher.selected?.kind == .folder }
-        try check(session.text == folder.path + "/", "return to original query")
+        try check(session.text == String(folder.path.dropLast()), "return to original query")
         try type(folder.appendingPathComponent("年度总结.txt").path)
         try await eventually("find file before replacement") { self.launcher.selected?.kind == .file }
         let before = board.changeCount
@@ -2137,6 +2308,8 @@ Task { @MainActor in
         if CommandLine.arguments.contains("--installed-projects") { try await checks.installedProjects() }
         else if CommandLine.arguments.contains("--reopen") { try await checks.reopen() }
         else if CommandLine.arguments.contains("--routes") { try await checks.routes() }
+        else if CommandLine.arguments.contains("--paths") { try await checks.pathBrowsing() }
+        else if CommandLine.arguments.contains("--appearance") { try await checks.appearance() }
         else if CommandLine.arguments.contains("--offscreen") { try await checks.offscreen() }
         else if CommandLine.arguments.contains("--packaged-startup") { try await checks.packagedStartup() }
         else { try await checks.run() }

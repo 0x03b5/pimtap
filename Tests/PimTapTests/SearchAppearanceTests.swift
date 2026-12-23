@@ -149,7 +149,8 @@ private final class AppearancePanel: NSPanel {
         view.layoutSubtreeIfNeeded()
         return view.footer.subviews.compactMap { $0 as? Button }.filter { !$0.isHidden }
     }
-    for width in [CGFloat(854), 710, 620, 520, 390] {
+    for (width, scale): (CGFloat, CGFloat) in [(854, 1), (710, 1), (620, 1), (520, 1), (390, 1), (854, 1.35), (520, 1.35)] {
+        view.list.textScale = scale
         view.setExpanded(false)
         view.setFrameSize(NSSize(width: width, height: Style.headingHeight))
         view.layoutSubtreeIfNeeded()
@@ -172,10 +173,11 @@ private final class AppearancePanel: NSPanel {
             #expect(view.hitTest(point) !== button)
             button.isHidden = false
         }
-        #expect(view.list.emphasizeSelection)
+        #expect(view.list.selectionStyle == .row)
         #expect(initial.filter { $0.keyHint == "↩" }.map(\.title) == [L.text("actions.open")])
         #expect(!initial.contains { $0.prominent })
-        if width >= 620 { #expect(initial.map(\.title) == actions.map(\.displayName)) }
+        if width >= 620 && scale == 1 { #expect(initial.map(\.title) == actions.map(\.displayName)) }
+        else if width >= 620 { #expect(!initial.isEmpty) }
         else { #expect(initial.last?.title == L.text("searchSurface.more")) }
         let frames = initial.map(\.frame)
         view.showActions(actions, selected: 0, option: true)
@@ -186,23 +188,30 @@ private final class AppearancePanel: NSPanel {
             let shown = visible()
             #expect(shown.filter { $0.keyHint == "↩" }.map(\.title) == [actions[index].displayName])
             #expect(shown.filter { $0.prominent }.count == (index == 0 ? 0 : 1))
-            #expect(view.list.emphasizeSelection == (index == 0))
+            #expect(view.list.selectionStyle == (index == 0 ? .row : .action))
             #expect(shown.allSatisfy { view.footer.bounds.contains($0.frame) })
             #expect(shown.map(\.frame) == frames)
             for button in shown {
                 let font = try #require(button.font)
                 let titleWidth = (button.title as NSString).size(withAttributes: [.font: font]).width
                 #expect(titleWidth <= button.bounds.width)
+                if scale > 1 && button.keyHint == "↩" {
+                    let hintWidth = ("↩" as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .medium)]).width
+                    #expect(titleWidth + hintWidth + 12 <= button.bounds.width)
+                }
             }
         }
     }
     let menu = NSMenu()
     NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
+    #expect(view.list.selectionStyle == .inactive)
     #expect(visible().allSatisfy { $0.keyHint.isEmpty })
     NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
+    #expect(view.list.selectionStyle == .action)
     #expect(visible().contains { $0.keyHint == "↩" && $0.title == L.text("actions.setAlias") })
     panel.active = false
     view.updateActionFocus()
+    #expect(view.list.selectionStyle == .inactive)
     #expect(visible().allSatisfy { $0.keyHint.isEmpty && !$0.prominent })
     view.showActions([], selected: 0, option: false)
     #expect(visible().isEmpty && !view.help.isHidden)
@@ -219,7 +228,7 @@ private final class AppearancePanel: NSPanel {
     let list = ResultList()
     list.frame = NSRect(x: 0, y: 0, width: 450, height: 120)
     list.layoutSubtreeIfNeeded()
-    list.show(results, tags: [hit.id: "最近项目  ⌃Tab"])
+    list.show(results, tagForHit: { _ in "最近项目  ⌃Tab" })
     let row = try #require(list.documentView?.subviews.first)
     row.layoutSubtreeIfNeeded()
     let frames = row.subviews.map(\.frame)
@@ -227,6 +236,69 @@ private final class AppearancePanel: NSPanel {
     row.layoutSubtreeIfNeeded()
     #expect(list.numberedIDs == [hit.id] && list.visibleTagsFit)
     #expect(frames == row.subviews.map(\.frame))
+}
+
+@MainActor @Test func resultLabelsFollowTheViewport() throws {
+    _ = NSApplication.shared
+    let fixture = try Fixture()
+    defer { fixture.remove() }
+    let hits = try (0..<40).map { Hit(Item(try fixture.folder("项目-\($0)"))) }
+    var results = Results()
+    let generation = results.begin()
+    results.merge(hits, generation: generation)
+    let list = ResultList()
+    list.frame = NSRect(x: 0, y: 0, width: 450, height: 120)
+    list.layoutSubtreeIfNeeded()
+    var seen = Set<String>()
+    list.show(results, tagForHit: { hit in seen.insert(hit.id); return nil })
+    #expect(seen.contains(hits[0].id) && seen.count <= 3)
+    results.select(hits[39].id)
+    list.show(results, tagForHit: { hit in seen.insert(hit.id); return nil }, reveal: true)
+    #expect(seen.contains(hits[39].id) && seen.count <= 6)
+}
+
+@MainActor @Test func largeTextKeepsSelectedFileVisibleAndDetailsReachable() throws {
+    _ = NSApplication.shared
+    let fixture = try Fixture()
+    defer { fixture.remove() }
+    let hits = try (1...9).map { index -> Hit in
+        let file = try fixture.file("文稿/很长的上级目录名称/版本-\(index)/评审纪要.pdf")
+        return Hit(Item(try #require(DiskObject.read(file))))
+    }
+    var results = Results()
+    let generation = results.begin(.last)
+    results.merge(hits, generation: generation)
+    let panel = SearchPanel(), selected = hits[8].item
+    let view = panel.view
+    view.setExpanded(true)
+    var preferences = Preferences()
+    preferences.showThumbnails = false
+    view.preview.show(selected, generation: generation, preferences: preferences, running: false, shortcutAllowed: true)
+    view.list.textScale = 1
+    view.layoutSubtreeIfNeeded()
+    view.list.show(results, reveal: true)
+    view.list.numberVisible()
+    #expect(view.list.numberedIDs.count == 6 && view.list.numberedIDs.last == selected.id)
+    #expect(view.detail.isHidden && !view.preview.isHidden && view.preview.heading.alignment == .center)
+    #expect(view.preview.location.stringValue.contains("版本-9") && view.preview.summary.stringValue.contains("PDF"))
+    view.list.textScale = 1.35
+    view.needsLayout = true
+    view.layoutSubtreeIfNeeded()
+    #expect(view.slim && !view.detail.isHidden && view.preview.isHidden && view.list.numberedIDs.isEmpty)
+    view.list.numberVisible()
+    #expect(view.list.numberedIDs.count == 4 && view.list.numberedIDs.last == selected.id)
+    let offset = view.list.offset
+    view.showDetails = true
+    view.layoutSubtreeIfNeeded()
+    #expect(view.list.isHidden && view.list.numberedIDs.isEmpty && !view.preview.isHidden)
+    #expect(view.detail.accessibilityLabel() == L.text("searchSurface.backToList"))
+    view.showDetails = false
+    view.layoutSubtreeIfNeeded()
+    #expect(view.list.offset == offset && view.detail.title == L.text("searchSurface.details"))
+    view.preview.clear()
+    view.needsLayout = true
+    view.layoutSubtreeIfNeeded()
+    #expect(view.detail.isHidden && view.preview.imageView.image == nil && view.preview.summary.stringValue.isEmpty)
 }
 
 @Test func glassStrengthRespectsAccessibilityAndKeepsContentReadable() {

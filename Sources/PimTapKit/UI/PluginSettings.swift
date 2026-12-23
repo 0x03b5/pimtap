@@ -2,6 +2,11 @@ import AppKit
 import UniformTypeIdentifiers
 
 extension Settings: NSSearchFieldDelegate {
+    enum PluginStatus {
+        case notice(String)
+        case failure(id: String?, reason: String, summary: String? = nil)
+    }
+
     func plugins(keeping field: NSSearchField? = nil) {
         let registry = store.plugins
         let mode = SettingsChoices([L.text("pluginSettings.marketplace"), L.text("pluginSettings.installed", registry.installed.count)], layout: .modes, name: L.text("pluginSettings.pluginList"))
@@ -50,9 +55,8 @@ extension Settings: NSSearchFieldDelegate {
             return term.isEmpty || Text.normalized((c.searchTitles + [c.author, c.detail, c.displayDetail] + c.keywords).joined(separator: " ")).contains(term)
         }
         for release in rows {
-            if let local = registry.installed[release.command.id], local.command.version >= release.command.version {
-                pluginRow(local)
-            } else { pluginRow(release) }
+            let local = registry.installed[release.command.id]
+            pluginRow(local ?? release, installed: local, update: local.flatMap { registry.update(for: $0) })
         }
         if rows.isEmpty {
             form.rule()
@@ -84,7 +88,13 @@ extension Settings: NSSearchFieldDelegate {
             catch { self?.message(error.localizedDescription, error: true) }
         }
         form.switchRow(L.text("pluginSettings.autoImportVerifiedPlugins"), detail: Style.label(L.text("pluginSettings.checksOnlyThisFolderKeeps"), size: 12, color: Style.muted), control: auto, link: folder)
-        if let status = pluginStatus ?? registry.problem { message(status) }
+        switch pluginStatus {
+        case .failure(let id, let reason, let summary):
+            let inline = rows.contains { $0.command.id == id }
+            message(inline ? summary ?? reason : reason, error: true)
+        case .notice(let text): message(text)
+        case nil: if let problem = registry.problem { message(problem, error: true) }
+        }
     }
 
     func controlTextDidChange(_ notification: Notification) {
@@ -111,38 +121,41 @@ extension Settings: NSSearchFieldDelegate {
         panel.recalculateKeyViewLoop()
     }
 
-    private func pluginRow(_ release: PluginRelease) {
+    private func pluginRow(_ release: PluginRelease, installed: PluginRelease?, update: PluginRelease?) {
         let registry = store.plugins, command = release.command, y = form.y
-        let installed = registry.installed[command.id]
         let blocked = registry.revoked(release)
         let enabled = !blocked && installed != nil && defaults.pluginStates?[command.id] == true
-        let updating = (installed?.command.version ?? 0) < command.version
+        let textWidth: CGFloat = update == nil ? 335 : 251
         let icon = NSImageView()
         icon.image = command.icon(size: 22)
         icon.contentTintColor = Style.blue
         let title = Style.label(command.displayTitle, size: 14, weight: .semibold)
         let details = Style.paragraph(command.displayDetail, size: 12, color: Style.muted)
         let size = Int64(release.bytes).formatted(.byteCount(style: .file).locale(L.locale))
-        let info = [blocked ? L.text("pluginSettings.withdrawn") : command.author + L.text("pluginSettings.verified"), "v\(command.version)", size, command.network ? L.text("pluginSettings.network") : L.text("pluginSettings.offline"), command.keywords.prefix(2).joined(separator: " / ")]
+        let info = [blocked ? L.text("pluginSettings.withdrawn") : command.author + L.text("pluginSettings.verified"), size, command.network ? L.text("pluginSettings.network") : L.text("pluginSettings.offline"), command.keywords.prefix(2).joined(separator: " / ")]
         let meta = Style.label(info.joined(separator: "   ·   "), size: 11.5, color: blocked ? .systemRed : Style.muted)
         form.add(Line(), height: 1, advance: 0)
         form.install(icon, title, details, meta)
         icon.place(2, y + 14, 34, 34)
-        let measured = details.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: 335, height: 1000))
+        let measured = details.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: textWidth, height: 1000))
         let detailHeight = max(21, ceil(measured?.height ?? 0) + 4)
-        title.place(46, y + 8, 335, 21)
-        details.place(46, y + 29, 335, detailHeight)
+        title.place(46, y + 8, textWidth, 21)
+        details.place(46, y + 29, textWidth, detailHeight)
         meta.place(46, y + 29 + detailHeight, 445, 21)
         for field in [title, details, meta] { field.toolTip = field.stringValue }
-        if installed == nil || updating {
-            let label = installed == nil ? (registry.source.directory?.isFileURL == true ? L.text("pluginSettings.install") : L.text("pluginSettings.download")) : L.text("pluginSettings.update")
-            let action = form.button(label, icon: "arrow.down.circle", x: 394, width: 102, advance: 0) { [weak self] in
-                self?.confirmPlugin(release, removing: false) { try await registry.download(release) }
+        if installed == nil || update != nil {
+            let target = update ?? release
+            let install = registry.source.directory?.isFileURL == true ? L.text("pluginSettings.install") : L.text("pluginSettings.download")
+            let label = update == nil ? install : L.text("pluginSettings.update")
+            let x: CGFloat = update == nil ? 394 : 300
+            let action = form.button(label, icon: "arrow.down.circle", x: x, width: 96, advance: 0) { [weak self] in
+                self?.confirmPlugin(target, removing: false) { try await registry.download(target) }
             }
-            action.place(394, y + 13, 102, 31)
+            action.place(x, y + 13, 96, 31)
             action.isEnabled = marketTask == nil && !store.readOnly
             action.setAccessibilityLabel(label + " " + command.displayTitle)
-        } else if let installed {
+        }
+        if let installed {
             if !enabled && showInstalledPlugins {
                 let remove = SettingsAction(icon: "trash", hint: L.text("pluginSettings.remove", command.displayTitle)) { [weak self] in
                     self?.confirmPlugin(installed, removing: true) { try registry.remove(installed) }
@@ -156,7 +169,7 @@ extension Settings: NSSearchFieldDelegate {
                     guard let self else { return false }
                     do {
                         try registry.setEnabled(value, for: installed)
-                        pluginStatus = value ? L.text("pluginSettings.enabledTypeAndPressReturn", command.keywords[0]) : L.text("pluginSettings.disabled", command.displayTitle)
+                        pluginStatus = .notice(value ? L.text("pluginSettings.enabledTypeAndPressReturn", command.keywords[0]) : L.text("pluginSettings.disabled", command.displayTitle))
                         render(keepScroll: true)
                         return true
                     } catch { message(error.localizedDescription, error: true); return false }
@@ -164,6 +177,9 @@ extension Settings: NSSearchFieldDelegate {
             }
         }
         form.y += 60 + detailHeight
+        if case .failure(let id, let reason, _) = pluginStatus, id == command.id {
+            form.paragraph(reason, color: .systemRed)
+        }
     }
 
     private func confirmPlugin(_ release: PluginRelease, removing: Bool, action: @escaping @MainActor () async throws -> Void) {
@@ -175,12 +191,13 @@ extension Settings: NSSearchFieldDelegate {
                    c.network ? L.text("pluginSettings.withNetworkAccess") : L.text("pluginSettings.withoutNetworkAccess"),
                    updating ? L.text("pluginSettings.updatingReplacesTheOldVersion") : L.text("pluginSettings.pluginsStartDisabled"))
         let dialog = Dialog(L.text("pluginSettings.plugin", verb), size: NSSize(width: 468, height: 235), confirm: verb)
-        _ = dialog.note(L.text("pluginSettings.confirmOperation", verb, c.displayTitle, String(c.version)), y: 16, height: 46, size: 15, title: true)
+        _ = dialog.note(L.text("pluginSettings.confirmOperation", verb, c.displayTitle), y: 16, height: 46, size: 15, title: true)
         _ = dialog.note(L.text("pluginSettings.verifiedAuthor", c.author, c.id), y: 65, height: 52)
         _ = dialog.note(warning, y: 121, height: 53)
         dialog.routeReview()
         presentSettingsDialog(dialog) { [weak self] in
-            self?.performMarketTask(L.text("pluginSettings.operationInProgress", verb, c.displayTitle)) {
+            self?.performMarketTask(L.text("pluginSettings.operationInProgress", verb, c.displayTitle),
+                                    target: (c.id, L.text("pluginSettings.operationFailed", verb, c.displayTitle))) {
                 try await action()
                 return removing ? L.text("pluginSettings.removed", c.displayTitle) : L.text("pluginSettings.operationComplete", verb, c.displayTitle)
             }
@@ -215,21 +232,28 @@ extension Settings: NSSearchFieldDelegate {
         pluginStatus = nil
     }
 
-    private func performMarketTask(_ title: String, action: @escaping @MainActor () async throws -> String) {
+    private func performMarketTask(_ title: String, target: (id: String, failure: String)? = nil,
+                                   action: @escaping @MainActor () async throws -> String) {
         guard marketTask == nil else { return }
-        pluginStatus = title
+        pluginStatus = .notice(title)
         marketTask = Task { [weak self] in
             guard !Task.isCancelled, let self else { return }
-            let result: String
-            do { result = try await action() }
-            catch {
+            do {
+                let result = try await action()
+                guard !Task.isCancelled else { return }
+                pluginStatus = .notice(result)
+            } catch {
                 guard !Task.isCancelled else { return }
                 store.diagnostics.record(.pluginMarketFailed, code: (error as NSError).code)
-                result = (error as? PluginError)?.displayName ?? L.text("pluginSettings.actionFailedCheckTheNetwork")
+                let reason: String
+                if error as? PluginError == .missing, store.plugins.source.directory?.isFileURL == true {
+                    reason = L.text("pluginSettings.localPackageMissing")
+                } else {
+                    reason = (error as? PluginError)?.displayName ?? L.text("pluginSettings.actionFailedCheckTheNetwork")
+                }
+                pluginStatus = .failure(id: target?.id, reason: reason, summary: target?.failure)
             }
-            guard !Task.isCancelled else { return }
             marketTask = nil
-            pluginStatus = result
             if page == .plugins { refreshPluginList() }
         }
         render(keepScroll: true)

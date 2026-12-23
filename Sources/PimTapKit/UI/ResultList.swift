@@ -10,7 +10,7 @@ private final class ResultRow: Canvas {
     private var identity = ""
     private var iconGeneration: UUID?
     private var highlighted = false
-    private var emphasized = false
+    private var selectionStyle = ResultList.SelectionStyle.inactive
     private var contrast = false
     private var tagWidth: CGFloat = 0
     private var iconColor = Style.blue
@@ -21,6 +21,9 @@ private final class ResultRow: Canvas {
     private var sample: ProcessSample?
     private var compact = false
     private var detailTag = ""
+    private var displayedFile: Item?
+    private var fileTag = ""
+    private var textScale: CGFloat = 1
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -33,8 +36,18 @@ private final class ResultRow: Canvas {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    func show(_ hit: Hit, selected: Bool, tag: String, number: String?, compact: Bool, hint: String?, inlineEditor: Bool, tabIcons: TabIcons?) {
+    func show(_ hit: Hit, selected: Bool, tag: String, number: String?, compact: Bool, hint: String?, inlineEditor: Bool, tabIcons: TabIcons?, scale: CGFloat) {
         let item = hit.item
+        // Item is immutable. Moving between visible files only changes selection,
+        // while a new search can supply updated metadata for the same path.
+        if displayedFile === item, fileTag == tag, detailTag == (number ?? tag), textScale == scale {
+            if highlighted != selected {
+                highlighted = selected
+                setAccessibilitySelected(selected)
+                needsDisplay = true
+            }
+            return
+        }
         if identity != item.id || (item.kind == .tab && iconGeneration != tabIcons?.generation) {
             identity = item.id
             iconGeneration = tabIcons?.generation
@@ -50,11 +63,24 @@ private final class ResultRow: Canvas {
         self.compact = compact
         process = item.object.runningApp
         subtitle.isHidden = (isProject || process != nil) && compact
-        title.font = .systemFont(ofSize: isProject ? (compact ? 14 : 15) : 15.5, weight: .medium)
+        if textScale != scale {
+            textScale = scale
+            subtitle.font = .systemFont(ofSize: 12.5 * scale)
+            trailing.font = .systemFont(ofSize: 12 * scale, weight: .medium)
+            editor.font = .systemFont(ofSize: 12.5 * scale, weight: .medium)
+        }
+        title.font = .systemFont(ofSize: (isProject ? (compact ? 14 : 15) : 15.5) * scale, weight: .medium)
         highlighted = selected
         title.lineBreakMode = isProject ? .byTruncatingMiddle : .byTruncatingTail
         title.stringValue = item.title + (hint.map { "  ·  " + $0 } ?? "")
-        subtitle.stringValue = item.subtitle
+        if item.kind == .file, let date = item.object.local?.modified {
+            if displayedFile !== item {
+                displayedFile = item
+                let stamp = date.formatted(.dateTime.month(.abbreviated).day().locale(L.locale))
+                subtitle.stringValue = L.text("resultList.pathAndDate", item.subtitle, stamp)
+            }
+            fileTag = tag
+        } else { subtitle.stringValue = item.subtitle }
         editor.isHidden = !isProject || !inlineEditor
         editor.stringValue = editor.isHidden ? "" : item.object.project?.group ?? ""
         detailTag = number ?? tag
@@ -62,7 +88,7 @@ private final class ResultRow: Canvas {
         // A temporary shortcut replaces the tag without changing the title or path width.
         iconColor = item.object == .entry(.quitApps) ? .systemRed : Style.blue
         let tagSize = (tag as NSString).size(withAttributes: [.font: trailing.font ?? NSFont.systemFont(ofSize: 12)]).width
-        tagWidth = min(112, max(compact ? 52 : 36, ceil(tagSize) + 6))
+        tagWidth = min(112 * scale, max((compact ? 52 : 36) * scale, ceil(tagSize) + 6))
         toolTip = item.title + "\n" + (item.object.local?.url.path ?? item.subtitle)
         if let process {
             toolTip = item.title + " · " + item.subtitle + "\n" + process.url.path
@@ -75,17 +101,18 @@ private final class ResultRow: Canvas {
             toolTip = L.text("resultList.openWithN", project.group, project.target.url.path)
                 + (project.lastUsed.map { L.text("resultList.lastUsed", $0.formatted(Date.FormatStyle(date: .numeric, time: .shortened, locale: L.locale))) } ?? "")
         }
-        setAccessibilityLabel([item.title, item.object.project?.group ?? item.kind.displayName, item.subtitle, detailTag].joined(separator: L.text("clipDialogs.comma")))
+        setAccessibilityLabel([item.title, item.object.project?.group ?? item.kind.displayName, subtitle.stringValue, detailTag].joined(separator: L.text("clipDialogs.comma")))
         setAccessibilitySelected(selected)
         needsLayout = true
         needsDisplay = true
     }
 
-    func styleSelection(emphasize: Bool, contrast: Bool) {
-        emphasized = highlighted && emphasize
+    func styleSelection(_ style: ResultList.SelectionStyle, contrast: Bool) {
+        selectionStyle = style
+        let emphasized = highlighted && style == .row
         self.contrast = contrast
         title.textColor = emphasized ? Style.selectedText : .labelColor
-        let secondary = emphasized ? Style.selectedText : contrast ? NSColor.labelColor : Style.muted
+        let secondary = emphasized ? Style.selectedText : contrast ? NSColor.labelColor : Style.toolLabel
         for label in [editor, subtitle, trailing] { label.textColor = secondary }
         iconView.contentTintColor = emphasized ? Style.selectedText : iconColor
         needsDisplay = true
@@ -109,23 +136,27 @@ private final class ResultRow: Canvas {
     override func layout() {
         super.layout()
         let width = bounds.width
+        let line = ceil(20 * textScale)
+        let nameLine = ceil(22 * textScale)
+        let y = (bounds.height - line) / 2
         if process != nil {
             let mid = bounds.midY
             let size: CGFloat = compact ? 23 : 28
             let start = size + 21
-            let showUsage = !compact && width >= 510
-            let resources: CGFloat = showUsage ? 236 : 0
-            let pid = width - resources - 101
+            let showUsage = !compact && width >= 510 * textScale
+            let resources: CGFloat = showUsage ? 236 * textScale : 0
+            let pidWidth = ceil(88 * textScale)
+            let pid = width - resources - pidWidth - 13
             iconView.place(10, mid - size / 2, size, size)
-            title.place(start, mid - 11, pid - start - 6, 22)
+            title.place(start, mid - nameLine / 2, pid - start - 6, nameLine)
             editor.isHidden = !showUsage
             trailing.isHidden = !showUsage && !compact
-            if compact { trailing.place(pid, mid - 10, 88, 20) }
+            if compact { trailing.place(pid, y, pidWidth, line) }
             else {
                 subtitle.alignment = .right
-                subtitle.place(pid, mid - 10, 88, 20)
-                editor.place(width - 236, mid - 10, 102, 20)
-                trailing.place(width - 130, mid - 10, 115, 20)
+                subtitle.place(pid, y, pidWidth, line)
+                editor.place(width - resources, y, 102 * textScale, line)
+                trailing.place(width - 130 * textScale, y, 115 * textScale, line)
             }
             return
         }
@@ -135,18 +166,18 @@ private final class ResultRow: Canvas {
             let x = iconWidth + 19
             let editorWidth = editor.isHidden ? 0 : min(width * 0.24, ceil(editor.cell?.cellSize.width ?? 0) + 10)
             let textWidth = max(0, width - x - tagWidth - editorWidth - 22)
-            editor.place(width - tagWidth - editorWidth - 17, (height - 18) / 2, editorWidth, 18)
+            editor.place(width - tagWidth - editorWidth - 17, y, editorWidth, line)
             let nameWidth = compact ? textWidth : min(textWidth * 0.52, ceil(title.cell?.cellSize.width ?? 0) + 6)
             iconView.place(10, (height - iconWidth) / 2, iconWidth, iconWidth)
-            title.place(x, (height - 21) / 2, nameWidth, 21)
-            if !compact { subtitle.place(x + nameWidth + 7, (height - 18) / 2, textWidth - nameWidth - 7, 18) }
-            trailing.place(width - tagWidth - 11, (height - 18) / 2, tagWidth, 18)
+            title.place(x, (height - nameLine) / 2, nameWidth, nameLine)
+            if !compact { subtitle.place(x + nameWidth + 7, y, textWidth - nameWidth - 7, line) }
+            trailing.place(width - tagWidth - 11, y, tagWidth, line)
             return
         }
-        iconView.place(10, 10, 40, 40)
-        title.place(59, 8, width - 78 - tagWidth, 23)
-        subtitle.place(59, 32, width - 78 - tagWidth, 19)
-        trailing.place(width - tagWidth - 11, 20, tagWidth, 20)
+        iconView.place(10, bounds.midY - 20, 40, 40)
+        title.place(59, 8 * textScale, width - 78 - tagWidth, 23 * textScale)
+        subtitle.place(59, 31 * textScale, width - 78 - tagWidth, 19 * textScale)
+        trailing.place(width - tagWidth - 11, y, tagWidth, line)
     }
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -172,9 +203,13 @@ private final class ResultRow: Canvas {
     override func draw(_ dirtyRect: NSRect) {
         let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: Style.selectionRadius, yRadius: Style.selectionRadius)
         if highlighted {
-            (emphasized ? Style.selected : Style.tint).setFill()
+            switch selectionStyle {
+            case .row: Style.selected.setFill()
+            case .action: Style.tint.setFill()
+            case .inactive: NSColor.unemphasizedSelectedContentBackgroundColor.setFill()
+            }
             path.fill()
-            if !emphasized {
+            if selectionStyle == .action {
                 Style.blue.setFill()
                 let marker = NSRect(x: 4, y: floor(bounds.midY - 10), width: 3, height: 20)
                 NSBezierPath(roundedRect: marker, xRadius: 1.5, yRadius: 1.5).fill()
@@ -193,21 +228,32 @@ private final class ResultRow: Canvas {
 
 final class ResultList: NSScrollView {
     var tabIcons: TabIcons?
-    var emphasizeSelection = true {
+    var textScale: CGFloat = 1 {
         didSet {
-            guard oldValue != emphasizeSelection, let selected else { return }
-            views[selected]?.styleSelection(emphasize: emphasizeSelection, contrast: increaseContrast)
+            guard textScale != oldValue else { return }
+            numbers = []
+            if !projectTops.isEmpty { rebuildSections() }
+            revealAfterScaling = true
+            needsLayout = true
+        }
+    }
+    enum SelectionStyle { case row, action, inactive }
+    var selectionStyle = SelectionStyle.row {
+        didSet {
+            guard oldValue != selectionStyle, let selected else { return }
+            views[selected]?.styleSelection(selectionStyle, contrast: increaseContrast)
         }
     }
     var increaseContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast {
-        didSet { for row in views.values { row.styleSelection(emphasize: emphasizeSelection, contrast: increaseContrast) } }
+        didSet { for row in views.values { row.styleSelection(selectionStyle, contrast: increaseContrast) } }
     }
     private let canvas = Canvas()
     private var views: [String: ResultRow] = [:]
     private var rows: [Hit] = []
     private var selected: String?
-    private var labels: [String: String] = [:]
+    private var tagForHit: ((Hit) -> String?)?
     private var updating = false
+    private var revealAfterScaling = false
     private var numbers: [String] = []
     private var generation: UUID?
     private let compact: Bool
@@ -224,8 +270,8 @@ final class ResultList: NSScrollView {
     private var parentHints = [String: String]()
     private var sampling: Task<Void, Never>?
     private var rowHeight: CGFloat {
-        if rows.first?.item.kind == .running { return compact ? 37 : 43 }
-        return projectTops.isEmpty ? Style.rowHeight : (compact ? 37 : 40)
+        if rows.first?.item.kind == .running { return ceil((compact ? 37 : 43) * textScale) }
+        return ceil((projectTops.isEmpty ? Style.rowHeight : compact ? 37 : 40) * textScale)
     }
     private func top(_ index: Int) -> CGFloat { projectTops[safe: index] ?? CGFloat(index) * rowHeight }
     var sectionCount: Int { headers.count }
@@ -263,17 +309,24 @@ final class ResultList: NSScrollView {
     override func layout() {
         super.layout()
         resizeDocument()
+        if revealAfterScaling {
+            revealAfterScaling = false
+            if let selected, let index = rows.firstIndex(where: { $0.id == selected }) {
+                scrollTo(max(top(index) + rowHeight - contentSize.height, min(top(index), offset)))
+            }
+        }
         paint()
     }
 
     private func resizeDocument() {
         let total = projectTops.last.map { $0 + rowHeight } ?? CGFloat(rows.count) * rowHeight
         let size = NSSize(width: contentSize.width, height: max(contentSize.height, total))
-        for header in headers { header.label.place(9, header.y + 5, size.width - 18, 21) }
+        for header in headers { header.label.place(9, header.y + 5, size.width - 18, ceil(21 * textScale)) }
         if canvas.frame.size != size { canvas.setFrameSize(size) }
     }
 
-    func show(_ results: Results, tags: [String: String], restore: CGFloat? = nil, reveal: Bool = false, inlineEditor: Bool = false) {
+    func show(_ results: Results, tagForHit: ((Hit) -> String?)? = nil,
+              restore: CGFloat? = nil, reveal: Bool = false, inlineEditor: Bool = false) {
         updating = true
         let fresh = generation != results.generation
         generation = results.generation
@@ -297,7 +350,7 @@ final class ResultList: NSScrollView {
         }
         if changeSections { rebuildSections() }
         selected = results.selectedID
-        labels = tags
+        self.tagForHit = tagForHit
         resizeDocument()
         var destination = restore ?? (fresh ? 0 : offset)
         if reveal || restore != nil, let index = results.selectedIndex {
@@ -324,12 +377,12 @@ final class ResultList: NSScrollView {
             guard let project = row.item.object.project else { continue }
             if !inlineEditor && current != project.editor.app.identity {
                 current = project.editor.app.identity
-                let label = Style.label(project.group, size: 13, weight: .semibold, color: Style.muted, truncate: .byTruncatingMiddle)
+                let label = Style.label(project.group, size: 13 * textScale, weight: .semibold, color: Style.toolLabel, truncate: .byTruncatingMiddle)
                 label.toolTip = project.editor.app.url.path
                 label.setAccessibilityLabel(L.text("resultList.recentProjects", project.group))
                 canvas.addSubview(label)
                 headers.append((label, y))
-                y += 31
+                y += ceil(21 * textScale) + 10
             }
             projectTops.append(y)
             y += rowHeight
@@ -392,10 +445,11 @@ final class ResultList: NSScrollView {
                 views[row.id] = view
             }
             view.place(0, top(index), canvas.bounds.width, rowHeight)
-            let label = dateLabel(row) ?? labels[row.id] ?? row.item.kind.displayName
+            let label = dateLabel(row) ?? tagForHit?(row) ?? row.item.kind.displayName
             let number = numbers.firstIndex(of: row.id).map { "⌘\($0 + 1)" }
-            view.show(row, selected: row.id == selected, tag: label, number: number, compact: compact, hint: parentHints[row.id], inlineEditor: inlineEditor, tabIcons: tabIcons)
-            view.styleSelection(emphasize: emphasizeSelection, contrast: increaseContrast)
+            view.show(row, selected: row.id == selected, tag: label, number: number, compact: compact, hint: parentHints[row.id], inlineEditor: inlineEditor, tabIcons: tabIcons,
+                      scale: textScale)
+            view.styleSelection(selectionStyle, contrast: increaseContrast)
             if newRow && sampling != nil { view.sampleUsage() }
         }
     }

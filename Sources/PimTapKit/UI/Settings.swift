@@ -13,6 +13,7 @@ final class Settings: NSObject, NSWindowDelegate {
     let loginItem: LoginItem
     var languagePreference = L.Preference()
     let updates = AppUpdates()
+    weak var checkUpdateButton: Button?
     let loginSwitch = PreferenceSwitch()
     private let loginStatus = Style.label(size: 11.5, color: .secondaryLabelColor)
     private var loginSettings: Button?
@@ -33,8 +34,9 @@ final class Settings: NSObject, NSWindowDelegate {
     var didChangeSource: (() -> Void)?
     var didChangeFeature: ((Builtin) -> Void)?
     var openClips: ((Builtin) -> Void)?
+    var openWebPage: (URL, URL?) async throws -> Void = PimTapController.openInBrowser
     var showInstalledPlugins = false
-    var pluginStatus: String?
+    var pluginStatus: PluginStatus?
     var marketTask: Task<Void, Never>?
     var marketQuery = ""
     var didChangeShortcuts: (() -> Void)?
@@ -89,7 +91,7 @@ final class Settings: NSObject, NSWindowDelegate {
         super.init()
         store.plugins.onImport = { [weak self] message in
             guard let self else { return }
-            pluginStatus = message
+            pluginStatus = .notice(message)
             if isOpen && page == .plugins && presentedDialog == nil { refreshPluginList() }
         }
         backup.applicationIndex = { [weak self] in self?.applicationIndex() }
@@ -217,6 +219,7 @@ final class Settings: NSObject, NSWindowDelegate {
         case .terminal: terminal()
         case .privacy: privacy()
         case .backup: backupControls()
+        case .about: about()
         }
         form.place(0, 0, form.width, max(form.y + 8, scroll.contentSize.height))
         scroll.contentView.scroll(to: offset)
@@ -685,16 +688,6 @@ extension Settings {
         form.button(L.text("settings.clearHistory"), x: 362, width: 134, destructive: true) { [weak self] in self?.onClearLearning?(); self?.render() }
         form.rule()
         transferControls()
-        form.rule()
-        form.title(L.text("settings.softwareUpdate"), small: true)
-        if let reason = updates.unavailable {
-            form.paragraph(reason)
-        } else {
-            form.toggle(L.text("settings.checkDailyForUpdates"), detail: L.text("settings.checksGithubReleasesDownloadsAnd"), value: updates.automatic) { [weak self] value in
-                self?.updates.setAutomatic(value) ?? false
-            }
-            form.button(L.text("pimTapDelegate.checkForUpdates"), icon: "arrow.down.circle", width: 192) { [weak self] in self?.updates.check() }
-        }
         form.rule()
         form.title(L.text("settings.dataOnThisMac"), small: true)
         form.paragraph(L.text("settings.underBackupDiagnosticsChooseWhether"))

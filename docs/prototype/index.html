@@ -5874,7 +5874,7 @@
         }
       }
       function syncScopedTabs() {
-        // “仅范围”的标签只在对应范围内维护。普通搜索不向它取数。
+        // “仅命令搜索”的标签只在对应范围内维护。普通搜索不向它取数。
         snapshot = snapshot.filter((x) => {
           if (webAllowed(x.browser, "tab")) return true;
           stale.delete(x.id);
@@ -8310,9 +8310,9 @@
               const src = prefs.sources[name];
               const selector = (type, label) =>
                 `<select aria-label="${name} ${label}" data-source="${name}" data-type="${type}">${[
-                  ["direct", "主框直搜"],
-                  ["scope", "仅范围"],
                   ["off", "关闭"],
+                  ["scope", "仅命令搜索"],
+                  ["direct", "全局搜索"],
                 ]
                   .map(
                     ([value, label]) =>
@@ -8323,7 +8323,7 @@
             })
             .join(
               "",
-            )}</div><div class="prefTip">仅范围的来源可在对应浏览器、书签或标签内查找。关闭来源会清除相关结果。授权和数据均为模拟。</div>`;
+            )}</div><div class="prefTip">“仅命令搜索”可输入 bmk 查书签或 tabs 查标签页，再按 Tab，也可从来源菜单进入。“全局搜索”可直接输入标题或网址。授权和数据均为模拟。</div>`;
         modal(
           title,
           `<div class="modeOptions prefTabs">${Object.entries(preferenceTabs).map(([key,label]) => option("prefTab:" + key, label, tab === key)).join("")}</div><div class="prefBody">${pane}</div>`,

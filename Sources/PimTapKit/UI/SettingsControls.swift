@@ -19,10 +19,12 @@ final class Check: NSButton {
 
 final class Picker: NSPopUpButton {
     private let change: (Int) -> Void
+    private var keyboardFocus = false { didSet { needsDisplay = true } }
     init(_ titles: [String], selected: Int, change: @escaping (Int) -> Void) {
         self.change = change
         super.init(frame: .zero, pullsDown: false)
         isBordered = false
+        focusRingType = .none
         font = .systemFont(ofSize: 12.5, weight: .medium)
         addItems(withTitles: titles)
         selectItem(at: selected)
@@ -31,6 +33,20 @@ final class Picker: NSPopUpButton {
     }
     required init?(coder: NSCoder) { fatalError() }
     @objc private func changed() { change(indexOfSelectedItem) }
+    override func becomeFirstResponder() -> Bool {
+        guard super.becomeFirstResponder() else { return false }
+        keyboardFocus = reachedByKeyboard
+        return true
+    }
+    override func resignFirstResponder() -> Bool {
+        guard super.resignFirstResponder() else { return false }
+        keyboardFocus = false
+        return true
+    }
+    override func mouseDown(with event: NSEvent) {
+        keyboardFocus = false
+        super.mouseDown(with: event)
+    }
     override func draw(_ dirtyRect: NSRect) {
         let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: Style.selectionRadius, yRadius: Style.selectionRadius)
         Style.soft.setFill()
@@ -40,6 +56,7 @@ final class Picker: NSPopUpButton {
             path.stroke()
         }
         super.draw(dirtyRect)
+        if keyboardFocus { drawKeyboardMark(.labelColor) }
     }
 }
 
@@ -50,8 +67,9 @@ final class SettingsAction: Button {
     }
     var primary = false
     override var acceptsFirstResponder: Bool { isEnabled }
-    override func draw(_ dirtyRect: NSRect) {
-        guard primary && currentlySelected && isEnabled else { super.draw(dirtyRect); return }
+    override var focusMarkColor: NSColor { primary && currentlySelected ? Style.selectedText : super.focusMarkColor }
+    override func drawButton(_ dirtyRect: NSRect) {
+        guard primary && currentlySelected && isEnabled else { super.drawButton(dirtyRect); return }
         Style.selected.withAlphaComponent(isHighlighted ? 0.75 : hover ? 0.9 : 1).setFill()
         NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: Style.selectionRadius, yRadius: Style.selectionRadius).fill()
         let text = NSAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: Style.selectedText])
@@ -123,8 +141,8 @@ final class SettingsForm: Canvas {
     func title(_ text: String, small: Bool = false) {
         add(Style.label(text, size: small ? 13 : 15, weight: .semibold), height: 22, advance: small ? 24 : 27)
     }
-    func paragraph(_ text: String, color: NSColor = Style.muted, besideButtonOfWidth buttonWidth: CGFloat = 0) {
-        let label = Style.paragraph(text, size: 12, color: color)
+    func paragraph(_ text: String, size: CGFloat = 12, color: NSColor = Style.muted, besideButtonOfWidth buttonWidth: CGFloat = 0) {
+        let label = Style.paragraph(text, size: size, color: color)
         let textWidth = width - buttonWidth - 8
         let size = label.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: textWidth, height: 10000))
         let height = max(20, ceil(size?.height ?? 0) + 3)

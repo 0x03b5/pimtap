@@ -33,7 +33,7 @@ final class ProjectPreview: Canvas {
         heading.stringValue = ""
         message.stringValue = ""
         pick.isHidden = true
-        list.show(Results(), tags: [:])
+        list.show(Results())
     }
 
     func show(_ app: DiskObject, catalog: ProjectCatalog, keyboardNavigation: Bool, canBind: Bool) {
@@ -49,7 +49,7 @@ final class ProjectPreview: Canvas {
             var results = Results()
             let request = results.begin(.none)
             results.merge(catalog.snapshot.items.map { Hit($0) }, generation: request)
-            list.show(results, tags: [:])
+            list.show(results)
             message.isHidden = !results.rows.isEmpty
             pick.isHidden = !ready || ProjectProvider.isAggregate(app) || catalog.snapshot.editorCount == 0
             pick.title = message.isHidden ? "" : L.text("navigation.chooseFolder")
@@ -74,7 +74,7 @@ final class ProjectPreview: Canvas {
         list.setAccessibilityLabel(L.text("projectPreview.runningAppsClickToChoose"))
         if token != results.generation {
             token = results.generation
-            list.show(results, tags: [:])
+            list.show(results)
             message.isHidden = !results.rows.isEmpty
             message.stringValue = L.text("navigation.noMatchingRunningApps")
         }

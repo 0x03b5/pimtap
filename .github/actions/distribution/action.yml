@@ -26,6 +26,9 @@ runs:
         fi
         mkdir build/dist
         ./scripts/dmg.sh "$app" "build/dist/$base-$ARCH.dmg"
+        if [[ "$PIMTAP_UPDATE_REPOSITORY" != off && ( "$GITHUB_EVENT_NAME" == workflow_dispatch || "$GITHUB_REF_NAME" != *-* ) ]]; then
+          ditto -c -k --keepParent "$app" "build/dist/$base-$ARCH-update.zip"
+        fi
         echo "base=$base" >> "$GITHUB_OUTPUT"
     # Readers of public repos can download artifacts. Never upload a raw dSYM.
     - id: symbols

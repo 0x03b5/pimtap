@@ -89,6 +89,9 @@ private func table(_ path: String) throws -> [String: String] {
 @Test func localizedTitlesPreserveStoredValuesAndSignedPluginFields() throws {
     #expect(try JSONDecoder().decode(Mode.self, from: Data("\"混合搜索\"".utf8)) == .mixed)
     #expect(Kind.file.rawValue == "文件" && Visibility.direct.rawValue == "主框直搜")
+    #expect(try JSONDecoder().decode(Visibility.self, from: Data("\"仅范围\"".utf8)) == .scope)
+    #expect(Visibility.allCases.map(\.displayName) == (L.language == "en"
+        ? ["Off", "Command Only", "Global Search"] : ["关闭", "仅命令搜索", "全局搜索"]))
     #expect(Object.entry(.calculator).id == "entry/计算器")
     #expect(Query("计算").entry == .calculator && Query("calc").entry == .calculator)
     #expect(Query("项目").entry == .recentProjects && Query("prj").entry == .recentProjects)

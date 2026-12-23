@@ -11,6 +11,12 @@ final class AppUpdates: NSObject {
     private(set) var unavailable: String? = AppUpdates.offline
     private(set) var pendingVersion: String? { didSet { onChange?() } }
     var onChange: (() -> Void)?
+    var onCheckStarted: (() -> Void)?
+    var onCheckFinished: (() -> Void)?
+
+    var checkTitle: String {
+        pendingVersion.map { L.text("pimTapDelegate.versionAvailable", $0) } ?? L.text("pimTapDelegate.checkForUpdates")
+    }
 
     #if PIMTAP_UPDATES
     private var controller: SPUStandardUpdaterController?
@@ -35,9 +41,16 @@ final class AppUpdates: NSObject {
         #endif
     }
 
+    #if arch(x86_64)
+    static let feedName = "appcast-x86_64.xml"
+    #else
+    static let feedName = "appcast.xml"
+    #endif
+
     static func isConfigured(_ info: [String: Any]) -> Bool {
         guard let feed = info["SUFeedURL"] as? String,
-              feed.wholeMatch(of: /https:\/\/github\.com\/[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9_.-]+\/releases\/latest\/download\/appcast\.xml/) != nil,
+              feed.hasSuffix("/" + feedName),
+              feed.dropLast(feedName.count).wholeMatch(of: /https:\/\/github\.com\/[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9_.-]+\/releases\/latest\/download\//) != nil,
               !feed.contains("/../"), !feed.contains("/./"),
               let key = info["SUPublicEDKey"] as? String, Data(base64Encoded: key)?.count == 32 else { return false }
         return info["SURequireSignedFeed"] as? Bool == true && info["SURequireFeedBundleIdentifier"] as? Bool == true &&
@@ -63,6 +76,7 @@ final class AppUpdates: NSObject {
     func check() {
         #if PIMTAP_UPDATES
         if let controller, controller.updater.canCheckForUpdates {
+            onCheckStarted?()
             controller.checkForUpdates(nil)
             return
         }
@@ -87,6 +101,9 @@ extension AppUpdates: @preconcurrency SPUStandardUserDriverDelegate {
         if !handleShowingUpdate { pendingVersion = update.displayVersionString }
     }
 
-    func standardUserDriverWillFinishUpdateSession() { pendingVersion = nil }
+    func standardUserDriverWillFinishUpdateSession() {
+        pendingVersion = nil
+        onCheckFinished?()
+    }
 }
 #endif

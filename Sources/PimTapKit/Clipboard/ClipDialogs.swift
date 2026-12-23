@@ -5,6 +5,11 @@ extension ClipController {
         guard dialog == nil, panel.attachedSheet == nil else { return }
         dialog = sheet
         sheet.sharingType = .none
+        sheet.onResignKey = { [weak self, weak sheet] in
+            // Dialog.end clears completion before returning focus to the parent.
+            guard let self, let sheet, dialog === sheet, sheet.completion != nil else { return }
+            close(resume: false)
+        }
         panel.addChildWindow(sheet, ordered: .above)
         let rect = NSRect(x: panel.frame.midX - sheet.frame.width/2, y: panel.frame.midY - sheet.frame.height/2,
                           width: sheet.frame.width, height: sheet.frame.height)

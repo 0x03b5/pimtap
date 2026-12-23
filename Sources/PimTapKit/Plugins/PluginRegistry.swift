@@ -8,11 +8,42 @@ struct MarketSource: Sendable {
     var request: @Sendable (URLRequest, Int) async throws -> Data = PluginHTTP.fetch
     static var application: MarketSource {
         let bundle = Bundle.main
+        // Command-line builds use SwiftPM resources. Packaged apps pin their own source.
+        if bundle.bundleURL.pathExtension != "app" { return github }
         let key = (bundle.object(forInfoDictionaryKey: "PimTapMarketKey") as? String).flatMap { Data(base64Encoded: $0) }
         let address = bundle.object(forInfoDictionaryKey: "PimTapMarketURL") as? String
-        let adjacent = bundle.bundleURL.deletingLastPathComponent().appendingPathComponent("PluginMarket", isDirectory: true)
-        let url = address.map { URL(string: $0) } ?? adjacent
-        return MarketSource(key: key, directory: url, snapshot: bundle.url(forResource: "PluginCatalog", withExtension: "json"))
+        let snapshot = bundle.url(forResource: "PluginCatalog", withExtension: "json")
+        let url = address == "local" ? localDirectory(for: bundle.bundleURL, snapshot: snapshot) : address.flatMap(URL.init(string:))
+        return MarketSource(key: key, directory: url, snapshot: snapshot)
+    }
+
+    static var github: MarketSource {
+        let resources = Bundle.module
+        guard let config = resources.url(forResource: "GitHub", withExtension: "plist", subdirectory: "Market"),
+              let data = try? Data(contentsOf: config),
+              let values = try? PropertyListDecoder().decode([String: String].self, from: data),
+              let encoded = values["publicKey"], let key = Data(base64Encoded: encoded), key.count == 32,
+              let base = values["baseURL"], let url = URL(string: base) else {
+            return MarketSource(key: nil, directory: nil)
+        }
+        let arch = PluginRelease.architecture
+        return MarketSource(key: key, directory: url.appendingPathComponent(arch),
+                            snapshot: resources.url(forResource: arch, withExtension: "json", subdirectory: "Market"))
+    }
+
+    // A development build can be one folder below the shared build products.
+    // Only reuse a market with an identical catalog. The pinned key still verifies every package.
+    static func localDirectory(for app: URL, snapshot: URL?) -> URL {
+        let folder = app.deletingLastPathComponent()
+        let adjacent = folder.appendingPathComponent("PluginMarket", isDirectory: true)
+        let parent = folder.deletingLastPathComponent()
+        guard let snapshot, parent.lastPathComponent == "build",
+              !FileManager.default.fileExists(atPath: adjacent.path) else { return adjacent }
+        let shared = parent.appendingPathComponent("PluginMarket", isDirectory: true)
+        guard let bundled = try? read(snapshot, limit: 1024 * 1024),
+              let catalog = try? read(shared.appendingPathComponent("catalog.json"), limit: 1024 * 1024),
+              bundled == catalog else { return adjacent }
+        return shared
     }
 
     static func read(_ url: URL, limit: Int) throws -> Data {
@@ -68,6 +99,13 @@ final class PluginRegistry {
             if let entry = try? receipt.verified(PluginRelease.self, key: source.key), entry.command.id == id,
                (try? entry.validate()) != nil { installed[id] = entry }
             else { problem = L.text("pluginRegistry.somePluginsFailedVerificationAnd") }
+        }
+    }
+
+    func update(for installed: PluginRelease) -> PluginRelease? {
+        catalog?.releases.first {
+            $0.command.id == installed.command.id && $0.command.author == installed.command.author &&
+            $0.command.version > installed.command.version && !revoked($0)
         }
     }
 

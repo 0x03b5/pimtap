@@ -2,7 +2,7 @@ import Foundation
 
 struct FileBatch: Sendable {
     enum State: Equatable {
-        case ready, partial, timeout, unavailable, changed, noRoots, chooseRoot, missing, emptyQuery, longQuery
+        case ready, partial, timeout, unavailable, changed, noRoots, missing, notFound, emptyQuery, longQuery
         var message: String {
             switch self {
             case .ready: ""
@@ -11,8 +11,8 @@ struct FileBatch: Sendable {
             case .unavailable: L.text("fileSearch.folderOrIndexUnavailable")
             case .changed: L.text("fileSearch.folderMovedOrReplacedSelect")
             case .noRoots: L.text("fileSearch.noSearchFoldersSelected")
-            case .chooseRoot: L.text("fileSearch.chooseThisFolderInSettings")
             case .missing: L.text("fileSearch.pathInaccessibleOrExcluded")
+            case .notFound: L.text("fileSearch.pathNotFound")
             case .emptyQuery: L.text("fileSearch.enterAFilenameOrExtension")
             case .longQuery: L.text("fileSearch.fullTextSearchSupportsUp")
             }
@@ -21,6 +21,7 @@ struct FileBatch: Sendable {
     var hits: [Hit] = []
     var state: State = .ready
     var listing: DirectoryListing?
+    var pathParent: DiskObject?
 }
 
 // In-memory only, bound to one open directory and one visibility policy. Discarded on
@@ -44,17 +45,50 @@ struct DirectoryListing: Sendable {
 }
 
 enum LocalSearch {
-    static func path(_ query: Query, policy: FilePolicy) -> FileBatch {
+    static func path(_ query: Query, policy: FilePolicy, limit: Int = 1000, cached: DirectoryListing? = nil) -> FileBatch {
+        guard query.isPath, !query.raw.utf8.contains(0), !query.raw.contains(where: \.isNewline) else { return FileBatch(state: .missing) }
+        let policy = policy.forPathBrowsing
         let value = (query.raw as NSString).expandingTildeInPath
-        guard !value.utf8.contains(0), !value.contains("\n"), !value.contains("\r") else { return FileBatch(state: .missing) }
         let url = URL(fileURLWithPath: value, isDirectory: value.hasSuffix("/")).standardizedFileURL
-        guard policy.allowed(url, showHidden: true) else { return FileBatch(state: .chooseRoot) }
-        if let result = policy.resolve(url, showHidden: true) { return FileBatch(hits: [Hit(Item(result))]) }
-        let parent = url.deletingLastPathComponent()
-        guard let folder = policy.resolve(parent, showHidden: true), folder.kind == .folder else { return FileBatch(state: .missing) }
-        let filter = Query(url.lastPathComponent, scope: .directory(folder, .current))
-        var batch = children(filter, policy: policy, limit: 500)
-        if batch.hits.isEmpty { batch.state = .missing }
+        let dot = query.raw.hasSuffix("/.")
+        let parent = dot ? url : url.deletingLastPathComponent()
+        func nearestFolder() -> DiskObject? {
+            var candidate = parent
+            while !Task.isCancelled && candidate.path.hasPrefix("/") {
+                if let folder = policy.resolve(candidate, showHidden: true), folder.kind == .folder,
+                   !folder.isPlaceholder, access(candidate.path, R_OK | X_OK) == 0 { return folder }
+                if candidate.path == "/" { break }
+                candidate.deleteLastPathComponent()
+            }
+            return nil
+        }
+        if !dot, let target = policy.resolve(url, showHidden: true) {
+            if target.kind == .file && !query.raw.hasSuffix("/") { return FileBatch(hits: [Hit(Item(target))]) }
+            if target.kind == .folder && !target.isPlaceholder {
+                let level = Query("", scope: .directory(target, .current))
+                var batch = children(level, policy: policy, limit: limit, cached: cached)
+                if batch.hits.isEmpty && url.path != "/" { batch.pathParent = nearestFolder() }
+                return batch
+            }
+            return FileBatch(state: .missing, pathParent: nearestFolder())
+        }
+        // Only an unfinished final component is a filter. Never substitute a
+        // similarly named sibling for an excluded target or a missing directory.
+        let ancestor = nearestFolder()
+        var info = stat()
+        guard policy.allowed(url, showHidden: true), policy.allowed(url, showHidden: true, folder: true),
+              dot || (lstat(url.path, &info) != 0 && errno == ENOENT) else {
+            return FileBatch(state: .missing, pathParent: ancestor)
+        }
+        guard let folder = ancestor, folder.url.localPath == parent.localPath, !query.raw.hasSuffix("/") else {
+            return FileBatch(state: .notFound, pathParent: ancestor)
+        }
+        let filter = Query(dot ? "." : url.lastPathComponent, scope: .directory(folder, .current), pathComponent: true)
+        var batch = children(filter, policy: policy, limit: limit, cached: cached)
+        if batch.hits.isEmpty {
+            if batch.state == .ready { batch.state = .notFound }
+            batch.pathParent = ancestor
+        }
         return batch
     }
 
@@ -167,13 +201,14 @@ final class FileSearch: NSObject {
 
     func start(_ query: Query, policy: FilePolicy, limit: Int, completion: @escaping (FileBatch) -> Void) {
         cancel()
-        guard !policy.roots.isEmpty else { completion(FileBatch(state: .noRoots)); return }
+        let explicit = query.isPath || (query.scope.folder != nil && policy.access == .path)
+        guard !policy.roots.isEmpty || explicit else { completion(FileBatch(state: .noRoots)); return }
         if !policy.boundRoots.isEmpty {
             let requested = serial
             Task { [weak self] in
                 let verified = await Task.detached(priority: .userInitiated) { policy.verified() }.value
                 guard let self, serial == requested else { return }
-                guard !verified.roots.isEmpty else { completion(FileBatch(state: .changed)); return }
+                guard !verified.roots.isEmpty || explicit else { completion(FileBatch(state: .changed)); return }
                 startVerified(query, policy: verified, limit: limit, completion: completion)
             }
             return
@@ -182,12 +217,15 @@ final class FileSearch: NSObject {
     }
 
     private func startVerified(_ query: Query, policy: FilePolicy, limit: Int, completion: @escaping (FileBatch) -> Void) {
-        if let folder = query.scope.folder, !policy.allowed(folder.url, showHidden: true, folder: true) {
+        if !query.isPath, let folder = query.scope.folder, !policy.allowed(folder.url, showHidden: true, folder: true) {
             completion(FileBatch(state: .changed))
             return
         }
         self.completion = completion
-        if query.isPath { return run { LocalSearch.path(query, policy: policy) } }
+        if query.isPath {
+            let cached = listing
+            return run { LocalSearch.path(query, policy: policy, limit: max(1000, limit * 10), cached: cached) }
+        }
         if query.scope.isSingleLevel || (query.scope.folder != nil && query.normalized.isEmpty) {
             let cached = listing
             return run { LocalSearch.children(query, policy: policy, limit: max(1000, limit * 10), cached: cached) }

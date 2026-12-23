@@ -12,15 +12,17 @@
 
 ~~~sh
 ./scripts/plugins.sh
-./scripts/package.sh
+PIMTAP_MARKET_URL=local ./scripts/package.sh
 open build/PimTap.app
 ~~~
 
 第一步生成当前架构的独立包、市场公钥和认证目录，输出在 `build/PluginMarket/`。第二步把公钥和匹配的目录快照写入应用，插件程序留在应用外。打开“插件中心 → 插件市场”，安装一个插件，打开开关后在主框输入命令并回车。
 
+移动本机试用版时，请将 `PluginMarket/` 文件夹与 `PimTap.app` 放在同一目录。若应用在 `build/` 的一级子目录中且旁边没有市场，应用也可使用与内置快照完全匹配的 `build/PluginMarket/`。刷新后，已安装列表会为有新版的插件显示“更新”。更新会停用插件，请核对权限后重新启用。
+
 有完整市场后，运行 `./scripts/plugins.sh JSON` 可只重建 JSON 插件并重新签发目录。其他插件沿用已验证的包。修改已发布插件时，先递增清单版本。用户在市场点“刷新”就能获取新目录，无需重打宿主。缺少其他包、换了密钥或另一个清单也有变更时，请重建完整市场。
 
-本机开发密钥由脚本首次创建，存放在用户资源库的 `Application Support/PimTap Publisher/development.key`，切勿上传。普通 CI 使用一次性测试密钥，应用打包步骤不会自动采用 CI 测试公钥。单独构建应用且没有预设市场公钥时，核心功能照常工作，市场和导入不可用。
+即使存在开发市场，普通构建仍使用 GitHub。仅在明确指定 `PIMTAP_MARKET_URL=local` 时使用本机目录。首次构建插件会在用户资源库的 `Application Support/PimTap Publisher/development.key` 创建开发密钥，请勿上传。CI 使用一次性测试密钥。切换到正式市场后，开发签名的插件需要从 GitHub 重新安装并手动启用。
 
 ## 贡献插件
 
@@ -45,31 +47,31 @@ PIMTAP_TEST_MARKET="$PWD/build/PluginMarket" swift run NativeSmoke --routes
 
 ### 用 GitHub 托管
 
-[0x03b5/pimtap-plugins](https://github.com/0x03b5/pimtap-plugins) 的 `main` 分支提供三个 Apple Silicon 插件、签名目录和 GPLv3 对应源码。应用从 GitHub Raw 直接读取文件，用户无需 GitHub 账号。开发者可在插件仓库提交贡献，维护者审核后签名发布。建议限制托管仓库的写入权限并保护发布分支。
+[0x03b5/pimtap-plugins](https://github.com/0x03b5/pimtap-plugins) 的 `main` 分支提供三个插件的 Apple Silicon 和 Intel 版本、各自的签名目录及对应的 GPLv3 源码。应用从 GitHub Raw 直接读取文件，用户无需 GitHub 账号。开发者可在插件仓库提交贡献，维护者审核后签名发布。建议限制托管仓库的写入权限并保护发布分支。
 
-要从源码构建接入该市场的应用，在应用项目根目录运行以下命令。这里固定的是首发市场的公钥，客户端不从网络获取信任密钥。
+常规构建已固定 [GitHub 地址和市场公钥](../Sources/PimTapKit/Plugins/Market/GitHub.plist)。两种架构均使用对应的签名快照离线展示目录，安装与更新时按需下载，或手动导入已认证的安装包。在项目根目录运行以下命令。
 
 ~~~sh
-PIMTAP_MARKET_URL=github PIMTAP_MARKET_PUBLIC_KEY='TEcynsBBCQYJuVGh+kz4S25U9a7aGdhdwDLONAjypPk=' ./scripts/package.sh
+./scripts/package.sh
 ~~~
 
 | 对象 | Apple Silicon 示例 |
 | --- | --- |
 | 仓库内目录 | `arm64/` |
 | 认证目录 | `https://raw.githubusercontent.com/0x03b5/pimtap-plugins/main/arm64/catalog.json` |
-| 插件包 | `arm64/org.pimtap.json-1-arm64.pimtapplugin` |
+| 插件包 | `arm64/org.pimtap.json-2-arm64.pimtapplugin` |
 
 1. 在可信环境中按下节配置正式签名密钥并运行 `./scripts/plugins.sh`。后续更新单个插件时可复用其余已经签名的包，例如 `./scripts/plugins.sh JSON`。已发布版本的文件名和内容应保持不变。
 2. 在仅配置了可信公钥 `PIMTAP_MARKET_PUBLIC_KEY` 的环境中执行 `./scripts/plugins.sh --export-github`。脚本校验目录和所有被引用的包，在 `build/GitHubMarket.XXXXXXXX/` 下生成独立的架构目录。导出过程完全在本地完成。不要把开发密钥、完整构建目录、应用仓库或私有历史上传到市场仓库。
-3. 将导出目录下的 `arm64/` 合并到独立市场仓库根目录，保留其余架构和仍在使用的旧包。先提交新包，确认其 Raw 链接可直接访问，再更新 `catalog.json`。GitHub 缓存可能使各文件的可见时间不同。请不要使用 Git LFS 指针或需要重定向的下载链接。
-4. 在应用仓库的 Actions 变量中设置 `PIMTAP_MARKET_URL=github` 和正式公钥 `PIMTAP_MARKET_PUBLIC_KEY`。本地打包也可在设置好公钥后运行 `PIMTAP_MARKET_URL=github ./scripts/package.sh`。脚本按当前构建架构展开地址。Intel 需另行构建并发布 `x86_64/`。其他仓库或自建服务可直接传入完整 HTTPS 目录地址。
-5. 首次发布后，在已配置市场的应用里点“刷新”，选择一个插件下载安装并启用。后续发布沿用同一密钥和地址，用户无需升级应用即可刷新获取新版本。普通本机打包未配置线上市场时仍从应用同级目录中读取。
+3. 将导出目录下的 `arm64/` 或 `x86_64/` 合并到独立市场仓库根目录，保留其余架构和仍在使用的旧包。先提交新包，确认其 Raw 链接可直接访问，再更新 `catalog.json`。GitHub 缓存可能使各文件的可见时间不同。请不要使用 Git LFS 指针或需要重定向的下载链接。
+4. 将校验通过的目录按架构同步到 `Sources/PimTapKit/Plugins/Market/` 下的 `arm64.json` 或 `x86_64.json`。应用只包含对应的签名目录。
+5. 在应用里点“刷新”获取新目录。发布后，可在 Apple Silicon 上运行 `PIMTAP_TEST_GITHUB_MARKET=1 swift test --disable-xctest --filter githubMarketUpgradeFromFirstRelease`，验证临时目录中的线上下载与升级。
 
 ### 签名和撤回
 
 1. 每个架构使用独立的 HTTPS 静态目录，直接提供文件，禁止重定向。当前脚本以本机架构构建，部署目标为 macOS 14。开发产物使用临时代码签名，公开发行前还需验证 Developer ID 签名、公证和 Gatekeeper 行为。
 2. 使用独立的 Ed25519 密钥对。仅在受信发布环境中通过密钥管理服务为 `./scripts/plugins.sh` 注入 `PIMTAP_MARKET_PRIVATE_KEY` 和 `PIMTAP_MARKET_PUBLIC_KEY`，分别是 32 字节原始私钥和公钥的 Base64 编码。不要把签名权限交给投稿或拉取请求构建。市场签名与应用更新签名分开管理。
-3. 应用打包步骤只需设置 `PIMTAP_MARKET_URL` 和 `PIMTAP_MARKET_PUBLIC_KEY`。CI 从同名仓库变量读取这两项。不要给应用构建步骤提供私钥。用户没有本机快照时可点击“刷新”首次加载。
+3. 默认市场无需额外变量。使用其他市场时，将完整 HTTPS 目录地址和公钥分别传入 `PIMTAP_MARKET_URL` 和 `PIMTAP_MARKET_PUBLIC_KEY`。不要给应用构建步骤提供私钥。自定义市场可点击“刷新”首次加载。
 4. 需要撤回时，把有问题的可执行文件 SHA-256 摘要以 Base64 字符串加入 [revoked.json](revoked.json) 数组，从构建清单移除该插件或提供修正版，再签发更新目录。保留历史撤回项。用户成功刷新后，撤回的版本无法再次启用或运行。离线设备仅知道上一次已验证的撤回记录。
 
 ## 文件和运行边界

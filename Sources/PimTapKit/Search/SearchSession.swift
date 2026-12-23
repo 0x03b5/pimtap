@@ -45,6 +45,13 @@ final class SearchSession {
     private(set) var history: [ReturnPoint] = []
     private(set) var expanded = false
     private(set) var fromPath = false
+    private(set) var pathParent: DiskObject?
+    private(set) var pathFolder: DiskObject?
+    var browsingPath: Bool { query.isPath || (fromPath && scope.folder != nil) }
+    var filePolicy: FilePolicy {
+        let policy = store.value.filePolicy
+        return browsingPath ? policy.forPathBrowsing : policy
+    }
     private(set) var filePending = false
     private(set) var fileState: FileBatch.State = .ready
     private(set) var issue = ""
@@ -118,6 +125,8 @@ final class SearchSession {
         tabPartial = false
         _ = demandTabs?(nil)
         documents.removeAll()
+        pathParent = nil
+        pathFolder = nil
         results.begin(.none)
     }
 
@@ -207,13 +216,18 @@ final class SearchSession {
     }
 
     func up() {
-        guard let folder = scope.folder else { return }
+        let path = query.isPath
+        guard let folder = path ? pathFolder : scope.folder else { return }
         let parent = folder.url.deletingLastPathComponent()
-        if history.last?.scope.folder?.url.path == parent.path { back(); return }
-        guard parent.path != folder.url.path, let next = store.value.filePolicy.resolve(parent, showHidden: folder.isHidden),
+        if !path, history.last?.scope.folder?.url.path == parent.path { back(); return }
+        guard folder.url.path != "/", parent.path != folder.url.path, let next = filePolicy.resolve(parent, showHidden: folder.isHidden),
               next.kind == .folder, next.identity.volume == folder.identity.volume else {
             issue = L.text("searchSession.reachedTheTopOfThe")
             didUpdate?()
+            return
+        }
+        if path {
+            enter(.directory(next, .current), viaPath: true, select: .restore(folder.id))
             return
         }
         scope = .directory(next, .current)
@@ -400,6 +414,8 @@ final class SearchSession {
         let token = results.begin(commandInput?.isEmpty == true && select == .first ? .none : select)
         issue = ""
         fileState = .ready
+        pathParent = nil
+        pathFolder = nil
         limit = 100
         base = []
         online = []
@@ -537,8 +553,8 @@ final class SearchSession {
             if !q.isPath && scope.folder == nil {
                 base += prefs.knownFiles.compactMap { q.match(Item($0), aliases: aliases) }
             }
-            if prefs.fileRoots.isEmpty && !prefs.searchHome {
-                if q.isPath || scope.category != .all { fileState = .noRoots }
+            if !browsingPath && prefs.fileRoots.isEmpty && !prefs.searchHome {
+                if scope.category != .all { fileState = .noRoots }
             } else { startFiles(q, token: token) }
         }
         let exactScope = base.contains { $0.rank == 1 && ($0.item.kind == .entry || $0.item.object.projectHost != nil) }
@@ -606,10 +622,12 @@ final class SearchSession {
         debounce = Task { [weak self] in
             if !query.scope.isSingleLevel && !query.isPath { try? await Task.sleep(for: .milliseconds(35)) }
             guard let self, !Task.isCancelled, token == results.generation else { return }
-            files.start(query, policy: store.value.filePolicy, limit: limit) { [weak self] batch in
+            files.start(query, policy: filePolicy, limit: limit) { [weak self] batch in
                 guard let self, token == self.results.generation else { return }
                 self.documents = batch.hits
                 self.fileState = batch.state
+                self.pathParent = batch.pathParent
+                self.pathFolder = query.isPath ? batch.listing?.folder : nil
                 if batch.state == .timeout { self.store.diagnostics.record(.fileSearchTimeout) }
                 if batch.state == .unavailable { self.store.diagnostics.record(.fileSearchUnavailable) }
                 self.filePending = false

@@ -26,11 +26,25 @@ final class DialogButton: Button {
     var framed = false
     override var title: String { didSet { setAccessibilityLabel(title) } }
     override var acceptsFirstResponder: Bool { isEnabled }
-    override func becomeFirstResponder() -> Bool { currentlySelected = true; return true }
-    override func resignFirstResponder() -> Bool { currentlySelected = false; return true }
+    override func becomeFirstResponder() -> Bool {
+        guard super.becomeFirstResponder() else { return false }
+        currentlySelected = true
+        return true
+    }
+    override func resignFirstResponder() -> Bool {
+        guard super.resignFirstResponder() else { return false }
+        currentlySelected = false
+        return true
+    }
+    override func updateStyle() {
+        super.updateStyle()
+        if !framed { font = .systemFont(ofSize: 13, weight: currentlySelected ? .bold : .medium) }
+    }
 
-    override func draw(_ dirtyRect: NSRect) {
-        guard framed else { super.draw(dirtyRect); return }
+    // Plain dialogs already move the entire highlight with the responder.
+    override var showsFocusMark: Bool { framed && currentlySelected }
+    override func drawButton(_ dirtyRect: NSRect) {
+        guard framed else { super.drawButton(dirtyRect); return }
         let contrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
         let primary = prominent && (isEnabled || !contrast)
         let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 7, yRadius: 7)
@@ -49,11 +63,6 @@ final class DialogButton: Button {
         }
         let label = NSAttributedString(string: title, attributes: [.font: font ?? NSFont.systemFont(ofSize: 13), .foregroundColor: text])
         label.draw(at: NSPoint(x: floor(bounds.midX - label.size().width / 2), y: floor(bounds.midY - label.size().height / 2)))
-    }
-
-    override func drawFocusRingMask() {
-        guard framed else { super.drawFocusRingMask(); return }
-        NSBezierPath(roundedRect: bounds, xRadius: 7, yRadius: 7).fill()
     }
 }
 
@@ -268,7 +277,7 @@ extension PimTapController {
     }
 
     func inspect(_ file: DiskObject) {
-        guard let current = preferences.filePolicy.verifiedFile(file), current.isSafeToOpen, current.kind == .file else {
+        guard let current = session.filePolicy.verifiedFile(file), current.isSafeToOpen, current.kind == .file else {
             view.notice(L.text("dialogs.previewUnavailableForThisFile"))
             return
         }

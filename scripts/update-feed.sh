@@ -5,13 +5,24 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 tag=$1
 archive=$2
-plist=build/PimTap.app/Contents/Info.plist
+source scripts/update-config.sh
+[[ -n "$repo" && -f "$archive" && "$archive" == *.zip ]] || exit 1
+# Both archives are signed on one Mac. Check the actual bundle inside each ZIP.
+stage=$(mktemp -d "$PWD/build/.appcast.XXXXXXXX")
+trap 'rm -rf "$stage"' EXIT
+plist="$stage/Info.plist"
+unzip -p "$archive" PimTap.app/Contents/Info.plist > "$plist"
+unzip -p "$archive" PimTap.app/Contents/MacOS/PimTap > "$stage/PimTap"
+arch=$(lipo -archs "$stage/PimTap")
+feedName=$(update_feed_name "$arch")
 version=$(plutil -extract CFBundleShortVersionString raw "$plist")
 feed=$(plutil -extract SUFeedURL raw "$plist")
-repo=${PIMTAP_UPDATE_REPOSITORY:?Specify the release repository}
 if [[ ! "$tag" =~ '^v[0-9]+\.[0-9]+\.[0-9]+$' || "$tag" != "v$version" ||
-      "$feed" != "https://github.com/$repo/releases/latest/download/appcast.xml" ||
-      ! -f "$archive" || "$archive" != *.zip ]]; then
+      "$feed" != "https://github.com/$repo/releases/latest/download/$feedName" ||
+      "$(plutil -extract SUPublicEDKey raw "$plist")" != "$key" ||
+      "$(plutil -extract CFBundleIdentifier raw "$plist")" != org.pimtap.app ||
+      "$(plutil -extract CFBundleVersion raw "$plist")" != "$(plutil -extract CFBundleVersion raw Resources/Info.plist)" ||
+      "${archive:t}" != "PimTap-$version-$arch-update.zip" ]]; then
     echo '请核对版本标签、更新来源和应用 ZIP。' >&2
     exit 1
 fi
@@ -30,14 +41,11 @@ sign() {
     fi
 }
 
-# Do not let generate_appcast process the source ZIP or any previous artifacts.
-stage=$(mktemp -d "$PWD/build/.appcast.XXXXXXXX")
-trap 'rm -rf "$stage"' EXIT
 file=${archive:t}
 cp "$archive" "$stage/$file"
 url="https://github.com/$repo/releases/download/$tag/"
-sign generate_appcast --maximum-deltas 0 --download-url-prefix "$url" --link "https://github.com/$repo/releases/tag/$tag" "$stage"
-xml="$stage/appcast.xml"
+xml="$stage/$feedName"
+sign generate_appcast -o "$xml" --maximum-deltas 0 --download-url-prefix "$url" --link "https://github.com/$repo/releases/tag/$tag" "$stage"
 sign sign_update --verify "$xml"
 field() { xmllint --xpath "string($1)" "$xml"; }
 [[ "$(field '/rss/channel/*[local-name()="bundleIdentifier"]')" == org.pimtap.app ]]
@@ -46,4 +54,4 @@ field() { xmllint --xpath "string($1)" "$xml"; }
 signature=$(field '/rss/channel/item/enclosure/@*[local-name()="edSignature"]')
 [[ -n "$signature" ]]
 sign sign_update --verify "$archive" "$signature"
-mv "$xml" "${archive:h}/appcast.xml"
+mv "$xml" "${archive:h}/$feedName"

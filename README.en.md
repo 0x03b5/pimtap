@@ -16,11 +16,14 @@ Requires **macOS 14 or later**. Double-click **PimTap.app** or [build from sourc
 2. Type `Calculator` or `jsq` to find Calculator and press Return to open it. Press ⌘/ for Quick Start.
 3. Press **⌘,** to open **设置 → 通用** (Settings → General). You can enable Launch at Login here. PimTap starts in Simplified Chinese. Choose **English** under **界面语言** (Language), then quit and reopen PimTap. Plugins follow the app language.
 
+**Update PimTap** from **Settings → About → Software Update → Check for Updates…**. Confirm to download, install, and restart in the app. Daily checks are off by default. Only stable releases are offered. Checks contact GitHub and its download service. If your copy says online updates are unavailable, install an update-enabled build manually once. See [update instructions](docs/Updates.md#用户操作) (Chinese).
+
 ## Search examples
 
 | Input | What to do |
 | --- | --- |
 | `pdf 报告`, `,项目`, `'预算` | Find files by extension and name, limit the search to folders, or search file contents. Results depend on Spotlight indexing and permissions. |
+| `/`, `~/`, `~/Doc` | Browse the local root or your home folder, or filter this level by a partial name. A trailing `/` is optional. Press Return or → to enter a selected folder, ⌘↑ to go up, or Esc to go back. |
 | `prj` or `tool` | Press Tab to search recent projects. `prj` covers JetBrains IDEs, Zed, VS Code, and Cursor. `tool` limits results to Toolbox. |
 | `bmk` or `tabs` | Press Tab to search bookmarks or open tabs. Select a tab and press Return to switch to its window. |
 | `calc` | Press Return to open the calculator, enter `128 × 3.5`, and press Return again to copy `448`. |
@@ -28,9 +31,15 @@ Requires **macOS 14 or later**. Double-click **PimTap.app** or [build from sourc
 | `> pwd` | Review the command and press Return to run it. Ghostty is the default. To use Terminal, go to **Settings → Features → Terminal Settings**. |
 | `kill` | Press Return to list running apps. Choose an instance by name or PID and confirm before quitting. Force Quit can discard unsaved changes. |
 
-Missing files? Check **Settings → Files**. Add Desktop, Documents, Downloads, and other excluded folders individually.
+**Settings → Files → Search home folder** is on by default and includes Desktop, Documents, Downloads, Pictures, Music and Movies. Add Library separately. macOS may request access. Review permissions in **System Settings → Privacy & Security → Files & Folders**.
 
-In **Settings → Web Sources**, enable bookmarks and tabs separately for each browser. Both start off. Search directly in the main field or limit access to commands and the sources menu. Chrome and Edge support tabs in regular windows. Safari supports bookmarks only. Select `Bookmarks.plist` manually.
+Type a path to browse local folders outside your search scope. Exclusions and macOS permissions still apply. If a path is unavailable, you can browse the nearest accessible parent. Direct browsing leaves your search folders, recent items and ranking history unchanged.
+
+Open **Settings → Web Sources**, choose a browser from the list, and enable bookmarks and tabs independently. Press ⌘F to filter browsers and Esc to return to the same row. Both start off. Choose **Global Search** to find matches by title or part of a domain such as `gitlab.` in the main search field. Press Return on an open tab to switch to it. With **Command Only**, use `bmk` or `sq` followed by Tab for bookmarks, or `tabs` followed by Tab for tabs. With keyboard navigation enabled, press ⌃Tab instead. You can also use the sources menu. Chrome and Edge support tabs in regular windows. Safari supports bookmarks only. Select `Bookmarks.plist` manually.
+
+Try this in the [offline demo](docs/prototype/index.html#daily).
+
+**Limit tab search.** Set Chrome tabs to **Command Only** in Web Sources. Search `atlas 评审` at the root to find work bookmarks. Enter Open Tabs from the source menu to find the original window. See [launching, pins, and sources](docs/Interaction.md#唤起固定与来源设置).
 
 ## Shortcuts
 
@@ -46,7 +55,7 @@ Assign aliases or global shortcuts to frequently used results and manage them in
 
 ## Features and Plugin Center
 
-Toggle Calculator, Terminal, Clipboard, and Snippets separately under **Settings → Features**. In **Plugin Center → Plugin Market**, review permissions and install a plugin. Enable it under **Installed**, then type its command and press Return. You can also import signed `.pimtapplugin` files.
+Toggle Calculator, Terminal, Clipboard, and Snippets separately under **Settings → Features**. In **Plugin Center → Marketplace**, review permissions and install a plugin. Enable it under **Installed**, then type its command and press Return. You can also import signed `.pimtapplugin` files.
 
 | Command | Plugin | Data use |
 | --- | --- | --- |
@@ -74,12 +83,13 @@ Toggle Calculator, Terminal, Clipboard, and Snippets separately under **Settings
 Install the Command Line Tools with Swift 6, then run these commands from the project root.
 
 ~~~sh
-./scripts/plugins.sh  # Optional local plugin market
 ./scripts/package.sh
 open build/PimTap.app
 ~~~
 
-Local builds use an ad hoc signature and are not notarized by Apple. To install plugins from the public market, follow the [market setup guide](Plugins/README.en.md#host-on-github) before packaging.
+The first packaging run downloads and verifies Sparkle. Packages follow official stable releases by default. To keep a customized build, run `PIMTAP_UPDATE_REPOSITORY=off ./scripts/package.sh` to disable app updates and skip downloading the framework.
+
+Local builds use an ad hoc signature and have not been notarized by Apple. By default, PimTap downloads verified plugins from GitHub on demand. Both Apple silicon and Intel builds include a signed catalog snapshot for their architecture. No separate plugin folder is needed. See [local market testing](Plugins/README.en.md#try-a-local-market).
 
 ### Tests and documentation
 

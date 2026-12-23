@@ -2,6 +2,7 @@ import AppKit
 
 enum SettingsPage: String, CaseIterable {
     case general = "通用", keys = "快捷键", files = "文件", browsers = "书签与标签页", features = "功能", plugins = "插件", privacy = "排序与隐私", backup = "备份与诊断"
+    case about = "关于"
     case terminal = "终端"
 
     var displayName: String {
@@ -14,6 +15,7 @@ enum SettingsPage: String, CaseIterable {
         case .plugins: L.text("navigation.plugins")
         case .privacy: L.text("pimTapController.rankingAndPrivacy")
         case .backup: L.text("pimTapController.backupAndDiagnostics")
+        case .about: L.text("about.title")
         case .terminal: L.text("featureSettings.terminal")
         }
     }
@@ -71,6 +73,7 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     private var isRendering = false
     private var previousGeneration: UUID?
     private var previousSelected: String?
+    private var invalidFileGeneration: UUID?
     private var savedSettings: (position: ReturnPoint, action: Action?, mode: Mode, style: Bool, selection: NSRange)?
     private var restoreAction: (generation: UUID, id: String, action: Action)?
 
@@ -91,6 +94,13 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         panel.flags = { [weak self] flags in self?.flagsChanged(flags) }
         panel.delegate = self
         view.onAction = { [weak self] in self?.run($0) }
+        view.preview.onInvalidFile = { [weak self] id in
+            guard let self, selected?.id == id else { return }
+            session.results.select(nil)
+            session.results.numberSelectsOnly = true
+            invalidFileGeneration = session.results.generation
+            render()
+        }
         view.list.didScroll = { [weak self] in
             guard let self, !isRendering else { return }
             session.results.freeze()
@@ -142,7 +152,13 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
             session.results.freeze()
             execute(item, action: .open)
         }
-        view.detail.handler = { [weak self] in self?.view.showDetails.toggle() }
+        view.detail.handler = { [weak self] in
+            guard let self, !field.isComposing else { return }
+            let restoreCaret = field.editor == nil
+            view.showDetails.toggle()
+            panel.focus()
+            if restoreCaret { field.editor?.setSelectedRange(NSRange(location: (field.stringValue as NSString).length, length: 0)) }
+        }
         view.status.handler = { [weak self] in self?.statusAction() }
         view.emptyButton.handler = { [weak self] in self?.emptyAction() }
         view.calculation.sample.handler = { [weak self] in
@@ -207,7 +223,7 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         field.stringValue = ""
         session.close()
         view.list.tabIcons?.clear()
-        view.list.show(session.results, tags: [:])
+        view.list.show(session.results)
         view.preview.clear()
         view.projectPreview.clear()
         view.notice("")
@@ -257,7 +273,7 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         view.preview.clear()
         view.projectPreview.clear()
         view.calculation.clear()
-        view.list.show(session.results, tags: [:])
+        view.list.show(session.results)
     }
 
     func resume() {
@@ -394,23 +410,28 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         if !session.visible {
             view.preview.clear()
             view.projectPreview.clear()
-            view.list.show(results, tags: [:])
+            view.list.show(results)
             return
         }
         let pins = Set(preferences.pins.map(\.id))
-        var tags = [String: String]()
-        for hit in results.rows where !session.scope.inProjects {
-            if session.isQuick { tags[hit.id] = pins.contains(hit.id) ? L.text("pimTapController.pinned") : L.text("pimTapController.recentlyOpened") }
-            else if case .command(let command) = hit.item.object { tags[hit.id] = command.source == nil ? L.text("pimTapController.run") : L.text("pimTapController.history") }
-            else if results.added.contains(hit.id) { tags[hit.id] = L.text("pimTapController.new", hit.item.kind.displayName) }
-            else if hit.item.object.projectHost != nil { tags[hit.id] = preferences.keyboardNavigation ? L.text("pimTapController.projectsTab") : L.text("pimTapController.projectsTabLabel") }
-            else if hit.item.object.destination != nil { tags[hit.id] = hit.item.kind.displayName + "  ⇥" }
-            else if hit.rank == 0 && !session.text.isEmpty && preferences.aliases[session.query.normalized] == hit.id { tags[hit.id] = L.text("aliasEditor.alias") }
+        // Resolve labels as rows enter the viewport. Capture values only, never the controller or full result set.
+        let quick = session.isQuick, added = results.added, keyboard = preferences.keyboardNavigation
+        let alias = session.text.isEmpty || preferences.bindings.isEmpty ? nil : preferences.aliases[session.query.normalized]
+        let tag: (Hit) -> String? = { hit in
+            if quick { return pins.contains(hit.id) ? L.text("pimTapController.pinned") : L.text("pimTapController.recentlyOpened") }
+            if case .command(let command) = hit.item.object { return command.source == nil ? L.text("pimTapController.run") : L.text("pimTapController.history") }
+            if added.contains(hit.id) { return L.text("pimTapController.new", hit.item.kind.displayName) }
+            if hit.item.object.projectHost != nil { return keyboard ? L.text("pimTapController.projectsTab") : L.text("pimTapController.projectsTabLabel") }
+            if hit.item.object.destination != nil { return hit.item.kind.displayName + "  ⇥" }
+            if hit.rank == 0 && alias == hit.id { return L.text("aliasEditor.alias") }
+            return nil
         }
-        view.list.show(results, tags: tags, restore: session.restoreOffset, reveal: reveal, inlineEditor: session.scope.combinesEditors)
+        view.list.show(results, tagForHit: session.scope.inProjects ? nil : tag, restore: session.restoreOffset,
+                       reveal: reveal, inlineEditor: session.scope.combinesEditors)
         if !results.rows.isEmpty { session.restoreOffset = nil }
-        let countTitle = session.inTerminal ? L.text("items.terminalCommand") : session.scope.inQuitApps ? L.text("pimTapController.runningApps") : session.scope.inProjects ? L.text("actions.recentProjects") : session.isQuick ? L.text("pimTapController.quickAccess") : L.text("pimTapController.searchResults")
-        view.count.stringValue = countTitle + "  \(results.rows.count.formatted(.number.locale(L.locale)))"
+        let countTitle = session.inTerminal ? L.text("items.terminalCommand") : session.scope.inQuitApps ? L.text("pimTapController.runningApps") : session.isQuick ? L.text("pimTapController.quickAccess") : nil
+        view.count.stringValue = countTitle.map { $0 + "  " + results.rows.count.formatted(.number.locale(L.locale)) }
+            ?? L.text("searchSurface.results", results.rows.count)
         let empty = results.rows.isEmpty
         view.emptyBody.isHidden = !empty
         view.emptyTitle.isHidden = !empty
@@ -431,13 +452,18 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
             } else {
                 view.projectPreview.clear()
                 view.preview.show(item, generation: results.generation, preferences: preferences, running: running(item) != nil,
-                                  shortcutAllowed: canBind(item), browser: session.preferredBrowser)
+                                  shortcutAllowed: canBind(item), browser: session.preferredBrowser, browsingPath: session.browsingPath)
             }
             view.favorite.isHidden = item.object.local == nil || !canSave(item)
-            view.favorite.title = pins.contains(item.id) ? L.text("pimTapController.unpin") : L.text("pimTapController.pin")
-            view.favorite.image = Style.icon(pins.contains(item.id) ? "star.fill" : "star", size: 12)
+            let pinnedItem = pins.contains(item.id)
+            view.favorite.useTint = pinnedItem
+            view.favorite.title = pinnedItem ? L.text("pimTapController.unpin") : L.text("pimTapController.pin")
+            view.favorite.image = Style.icon(pinnedItem ? "star.fill" : "star", size: 12)
+            view.favorite.setAccessibilityLabel(view.favorite.title)
         } else { view.preview.clear(); view.projectPreview.clear() }
         updateStatus()
+        if selected != nil || invalidFileGeneration != results.generation { invalidFileGeneration = nil }
+        if invalidFileGeneration != nil { view.help.stringValue = L.text("preview.fileUnavailable") }
         let currentActions = actions
         if session.results.action >= currentActions.count && session.results.action != 0 { session.results.chooseAction(0) }
         view.showActions(currentActions, selected: session.results.action, option: optionHeld)

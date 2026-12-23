@@ -1,3 +1,12 @@
+"about.back" = "Press Esc to return.";
+"about.description" = "PimTap is a macOS menu bar launcher. Press a shortcut to find apps and local files by name, pinyin, or initials, or jump back to a recent project or browser tab.";
+"about.developmentBuild" = "Development build";
+"about.homepage" = "Project Homepage";
+"about.offline" = "Everyday searches run on your Mac, even offline and without an account.";
+"about.openFailed" = "Couldn’t open the project homepage. Check your browser settings and try again.";
+"about.openHomepage" = "Open the project homepage in your browser at {1}";
+"about.title" = "About";
+"about.version" = "Version {1}";
 "actions.browseHere" = "Browse Here";
 "actions.browser" = "Browser…";
 "actions.copyCommand" = "Copy Command";
@@ -153,7 +162,7 @@
 "browserSettings.accessRestrictedAllowAccessTo" = "Access restricted. Allow access to the {1} bookmark folder first.";
 "browserSettings.allowFolder" = "Allow Folder…";
 "browserSettings.appliesToBookmarksAndUrls" = "Applies to bookmarks and URLs opened in PimTap. Open tabs return to their original windows.";
-"browserSettings.automaticByDefaultPickingA" = "Automatic by default. Picking a file enables Scope Only.";
+"browserSettings.automaticByDefaultPickingA" = "Choosing a file turns on Command Only.";
 "browserSettings.automationAccess" = "Automation";
 "browserSettings.bindingsChangedOrSettingsCouldn" = "Bindings changed or settings couldn’t be saved. Cancel and retry.";
 "browserSettings.bookmarkFolderStillRestrictedCheck" = "Bookmark folder still restricted. Check Full Disk Access and restart if prompted.";
@@ -184,7 +193,12 @@
 "browserSettings.removesBookmarkBindingsIncludingAliases" = "Removes {1} bookmark bindings, including aliases and shortcuts. Browser bookmarks and tabs stay intact.";
 "browserSettings.removesBookmarkBindingsIncludingAliases.one" = "Removes {1} bookmark binding, including aliases and shortcuts. Browser bookmarks and tabs stay intact.";
 "browserSettings.safariCanTReliablyDistinguish" = "Safari can’t reliably distinguish private windows, so PimTap only reads bookmarks.";
-"browserSettings.scopeOnlyRequiresACommandLabel" = "Scope Only requires a command below. Main Search finds titles or URLs directly.";
+"browserSettings.bookmarksCommand" = "Type {1} and press {2} to search {3} bookmarks, or use the sources menu.";
+"browserSettings.bookmarksGlobal" = "Type a title or URL to see matching {1} bookmarks in your search results.";
+"browserSettings.bookmarksOff" = "PimTap won’t show {1} bookmarks in search results.";
+"browserSettings.tabsCommand" = "Type {1} and press {2} to search open {3} tabs, or use the sources menu.";
+"browserSettings.tabsGlobal" = "Type a title or URL to see matching open {1} tabs in your search results.";
+"browserSettings.tabsOff" = "PimTap won’t show open {1} tabs in search results.";
 "browserSettings.selectedBrowserMissingUsingThe" = "Selected browser missing. Using the system default.";
 "browserSettings.showPimtapInFinder" = "Show PimTap in Finder";
 "browserSettings.theseFilesHaveAlreadyBeen" = "These files have already been added.";
@@ -201,7 +215,7 @@
 "calculation.valueOutOfRangeOr" = "Value out of range or insufficient precision";
 "calculationView.approximateRoundedTo12Decimal" = "Approximate · Rounded to 12 decimal places";
 "calculationView.checkTheExpression" = "Check the expression";
-"calculationView.copyResultReuseAndContinue" = "↩ copy result    ·    = reuse and continue";
+"calculationView.copyResultReuseAndContinue" = "⌘C copy result    ·    = reuse and continue";
 "calculationView.enterAnExpression" = "Enter an expression";
 "calculationView.localCalculationResult" = "Local calculation · Result";
 "calculationView.pressToSelectTheResult" = "Press ↓ to select the result or edit the expression";
@@ -428,7 +442,6 @@
 "featureSettings.terminalMenu" = "Terminal…";
 "featureSettings.typeAnExpressionToCalculate" = "Type an expression to calculate. When off, use calc.";
 "featureSettings.unassigned" = "Unassigned";
-"fileSearch.chooseThisFolderInSettings" = "Choose this folder in Settings first";
 "fileSearch.enterAFilenameOrExtension" = "Enter a filename or extension to continue";
 "fileSearch.fileSearchTimedOut" = "File search timed out";
 "fileSearch.folderMovedOrReplacedSelect" = "Folder moved or replaced. Select it again";
@@ -436,7 +449,8 @@
 "fileSearch.fullTextSearchSupportsUp" = "Full-text search supports up to 24 terms. Shorten your search";
 "fileSearch.noSearchFoldersSelected" = "No search folders selected";
 "fileSearch.partialResults" = "Partial results";
-"fileSearch.pathInaccessibleOrExcluded" = "Path inaccessible or excluded";
+"fileSearch.pathInaccessibleOrExcluded" = "Check macOS access and your exclusions in Files settings.";
+"fileSearch.pathNotFound" = "Path not found. Check the spelling.";
 "glassAppearance.glassTransparency" = "Glass Transparency";
 "glassAppearance.increaseContrastLimitsTheEffect" = "Increase Contrast limits the effect to 25%.";
 "glassAppearance.reduceTransparencyIsOnUsing" = "Reduce Transparency is on. Using solid colors.";
@@ -519,6 +533,11 @@
 "mainPanel.updateStopped" = "Update stopped.";
 "mainPanel.waitingForReply" = "Waiting for reply…";
 "navigation.addedToQuickAccess" = "Added to Quick Access";
+"navigation.availableParent" = "{1}\nAvailable parent folder: {2}";
+"navigation.browseParent" = "Browse Parent";
+"navigation.cannotBrowsePath" = "Can’t browse this path";
+"navigation.noVisibleItems" = "No visible items here";
+"navigation.typeDotForHidden" = "Append /. to the folder path to show hidden items.";
 "navigation.allSources" = "All Sources";
 "navigation.browseHere" = "Browse Here  ⌃↩";
 "navigation.builtInFeatures" = "Built-in Features";
@@ -545,7 +564,7 @@
 "navigation.findAnAppOrFile" = "Find an app or file and press ⌘D.\nNext time, press ↓ in the empty field to find it.";
 "navigation.folderSample" = ",design";
 "navigation.goBack" = "Go Back";
-"navigation.historyEditRun" = "↑ ↓ history    ·    {1} edit    ·    ↩ run";
+"navigation.historyEditRun" = "↑ ↓ history    ·    {1} edit";
 "navigation.incompleteRetry" = "Incomplete · Retry";
 "navigation.itemChangedOrIsnT" = "Item changed or isn’t downloaded. Select again.";
 "navigation.limitOf20PinsRemove" = "Limit of 20 pins. Remove one first.";
@@ -585,7 +604,7 @@
 "navigation.searchingSelectAResultBefore" = "Searching. Select a result before pressing Tab.";
 "navigation.selectAFolderAndPress" = "Select a folder and press {1}, then type a name to search inside.";
 "navigation.selectAnAppFolderOr" = "Select an app, folder or source with a scope hint first.";
-"navigation.selectItemChooseActionRun" = "↑ ↓ select item      ← → choose action      ↩ run";
+"navigation.selectItemChooseActionRun" = "↑ ↓ select item      ← → choose action";
 "navigation.selectProjectOpenInIts" = "↑ ↓ select project    ·    ↩ open in its editor    ·    Esc back";
 "navigation.someTabsOnlySelectR" = "Some tabs only    ·    ↑ ↓ select    ·    ⌘R refresh";
 "navigation.spotlightMayHaveMissedIt" = "Spotlight may have missed it. Press ⌃↩ to browse here.";
@@ -620,7 +639,7 @@
 "pimTapController.rankingAndPrivacy" = "Privacy & Rank";
 "pimTapController.recentlyOpened" = "Recently Opened";
 "pimTapController.refreshingAppsAndRecentProjects" = "Refreshing apps and recent projects";
-"pimTapController.run" = "Run ↩";
+"pimTapController.run" = "Run";
 "pimTapController.runningApps" = "Running Apps";
 "pimTapController.runningAppsRefreshed" = "Running apps refreshed";
 "pimTapController.searchResults" = "Search Results";
@@ -715,7 +734,8 @@
 "pluginSettings.autoImportVerifiedPlugins" = "Auto-import verified plugins";
 "pluginSettings.checkPlugin" = "Check Plugin";
 "pluginSettings.checksOnlyThisFolderKeeps" = "Checks only this folder. Keeps installed versions.";
-"pluginSettings.confirmOperation" = "{1} “{2}” v{3}?";
+"pluginSettings.confirmOperation" = "{1} “{2}”?";
+"pluginSettings.localPackageMissing" = "Local package missing. Place the PluginMarket folder next to the app or choose Import Plugin to select a verified package.";
 "pluginSettings.deletesTheLocalPluginAnd" = "Deletes the local plugin and its activation settings. Keeps the imported package.";
 "pluginSettings.disabled" = "Disabled “{1}”.";
 "pluginSettings.download" = "Download";
@@ -734,6 +754,7 @@
 "pluginSettings.noPluginsInstalledVisitThe" = "No plugins installed. Visit the marketplace or import a verified package.";
 "pluginSettings.offline" = "Offline";
 "pluginSettings.operationComplete" = "{1} complete for “{2}”. Turn it on to use it.";
+"pluginSettings.operationFailed" = "Couldn’t complete the “{1}” action for “{2}”.";
 "pluginSettings.operationInProgress" = "{1} “{2}”…";
 "pluginSettings.plugin" = "{1} Plugin";
 "pluginSettings.pluginList" = "Plugin list";
@@ -822,9 +843,9 @@
 "preferenceTransfer.unset" = "Unset";
 "preferenceTransfer.useFolder" = "Use Folder";
 "preferences.canTReadSettingsThe" = "Can’t read settings. The original file was kept. Check the settings folder.";
-"preferences.mainSearch" = "Main Search";
+"preferences.mainSearch" = "Global Search";
 "preferences.off" = "Off";
-"preferences.scopeOnly" = "Scope Only";
+"preferences.scopeOnly" = "Command Only";
 "preferences.settingsWerenTSavedCheck" = "Settings weren’t saved. Check free space and settings folder permissions.";
 "preview.account" = "Account";
 "preview.appStatus" = "App status";
@@ -840,6 +861,8 @@
 "preview.defaultBrowser" = "Default browser";
 "preview.enter" = "Enter";
 "preview.file" = "{1} file";
+"preview.fileSummary" = "Modified {1} · {2} · {3}";
+"preview.fileUnavailable" = "The file changed or is unavailable. Search again.";
 "preview.filter" = "Filter";
 "preview.folder" = "Folder";
 "preview.host" = "Host";
@@ -852,7 +875,7 @@
 "preview.openPanel" = "Open panel";
 "preview.openWith" = "Open with";
 "preview.opening" = "Opening";
-"preview.orC" = "↩ or ⌘C";
+"preview.orC" = "⌘C";
 "preview.pinnedPosition" = "Pinned · Position {1}";
 "preview.prefersANewTabIn" = "Prefers a new tab in an existing window.";
 "preview.processing" = "Processing";
@@ -865,10 +888,11 @@
 "preview.size" = "Size";
 "preview.source" = "Source";
 "preview.supportsArithmeticParenthesesAndFull" = "Supports arithmetic, parentheses and full-width symbols.";
-"preview.tabOr" = "⌃Tab or ↩";
+"preview.tabOr" = "⌃Tab";
 "preview.tabOrEsc" = "⇧Tab or Esc";
-"preview.tabOrLabel" = "Tab or ↩";
+"preview.tabOrLabel" = "Tab";
 "preview.terminal" = "Terminal";
+"preview.thumbnailUnavailable" = "No thumbnail available. Try Quick Look with ⌘Y.";
 "preview.type" = "Type";
 "preview.usesCurrentBrowserSettings" = "Uses current browser settings";
 "preview.usesEnabledBrowserSourcesOnly" = "Uses enabled browser sources only";
@@ -878,7 +902,7 @@
 "projectCatalog.canTReadRecentProjects" = "Can’t read recent projects. Open a folder in your editor and press ⌘R.";
 "projectCatalog.noCompatibleEditorsFoundCheck" = "No compatible editors found. Check your Applications folder.";
 "projectCatalog.noLocalProjectsYetOpen" = "No local projects yet. Open a folder in your editor and press ⌘R.";
-"projectCatalog.projectsMayHaveMovedOr" = "Projects may have moved or be outside search folders.\nAdd Desktop, Documents and Downloads individually in Files settings.";
+"projectCatalog.projectsMayHaveMovedOr" = "Projects may have moved or be outside search folders.\nCheck search folders in Files settings and macOS permissions.";
 "projectPreview.chooseAnAppToQuit" = "Choose an app to quit  {1}";
 "projectPreview.chooseProjectFolder" = "Choose Project Folder";
 "projectPreview.expandAndSearchRecentProjects" = "Expand and search recent projects";
@@ -908,6 +932,7 @@
 "resultList.memory" = "Memory  {1}";
 "resultList.open" = "Open ↗";
 "resultList.openWithN" = "Open with {1}\n{2}";
+"resultList.pathAndDate" = "{1} · {2}";
 "resultList.recentProjects" = "{1} recent projects";
 "searchSession.allEditorsPressToLoad" = "All editors · Press {1} to load projects";
 "searchSession.browserResultsIncompletePressR" = "Browser results incomplete. Press ⌘R to refresh";
@@ -925,6 +950,7 @@
 "searchSession.useASingleLineUp" = "Use a single line up to 4,096 bytes without control characters.";
 "searchSurface.availableActions" = "Available actions";
 "searchSurface.backTab" = " · Back  ⇧Tab";
+"searchSurface.backToList" = "Back to List";
 "searchSurface.calculate" = "Calculate";
 "searchSurface.changeSearchDepth" = "Change search depth  ⌃↩";
 "searchSurface.changeSearchSource" = "Change search source";
@@ -950,6 +976,8 @@
 "searchSurface.refreshRunningAppsR" = "Refresh running apps  ⌘R";
 "searchSurface.reloadRecentProjectsR" = "Reload recent projects  ⌘R";
 "searchSurface.resultCount" = "Result count";
+"searchSurface.results" = "{1} results";
+"searchSurface.results.one" = "{1} result";
 "searchSurface.searchByAppNamePinyin" = "Search by app name, pinyin or PID";
 "searchSurface.searchFieldCalculationSettings" = "Search field calculation settings";
 "searchSurface.searchProjectNameOrPath" = "Search project name or path";
@@ -989,7 +1017,7 @@
 "settings.compact" = "Compact";
 "settings.copyPathOrUrl" = "Copy path or URL";
 "settings.dataOnThisMac" = "Data on This Mac";
-"settings.desktopDocumentsDownloadsPicturesMusic" = "Desktop, Documents, Downloads, Pictures, Music, Movies and Library are skipped by default. Add them individually.";
+"settings.desktopDocumentsDownloadsPicturesMusic" = "Add Library separately. Type an absolute path or ~/ to browse directly. Exclusions and macOS permissions still apply.";
 "settings.done" = "Done";
 "settings.editAlias" = "Edit alias · {1} · {2}";
 "settings.exclusions" = "Exclusions";
@@ -1024,7 +1052,7 @@
 "settings.onMultipleDisplaysOpenOn" = "On multiple displays, open on the screen with the pointer.";
 "settings.onlyDownloadedImagesAndPdfs" = "Only downloaded images and PDFs.";
 "settings.onlyHttpsBookmarksEnabledFor" = "Only HTTPS bookmarks enabled for main search can be assigned.";
-"settings.onlyLocationsRequiringNoExtra" = "Only locations requiring no extra access.";
+"settings.onlyLocationsRequiringNoExtra" = "Includes Desktop, Documents, Downloads, Pictures, Music and Movies.";
 "settings.openCountsFollowItemsAcross" = "Open counts follow items across queries, modes and scopes. Tab switches stay in memory. Exact aliases and scope commands always take priority.";
 "settings.openSystemSettingsPrivacySecurity" = "Open System Settings → Privacy & Security → Full Disk Access.";
 "settings.openVisibleItem" = "Open visible item";
@@ -1085,6 +1113,7 @@
 "settingsChoices.quickAccess" = "Quick Access";
 "settingsChoices.searchFieldOnly" = "Search field only";
 "settingsChoices.selected" = "Selected";
+"settingsNavigation.application" = "Application";
 "settingsNavigation.data" = "Data";
 "settingsNavigation.launchSearch" = "Launch & Search";
 "settingsNavigation.manageFeatures" = "Manage Features";

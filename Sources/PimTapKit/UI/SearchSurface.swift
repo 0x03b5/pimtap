@@ -30,7 +30,7 @@ final class SearchSurface: Canvas {
     let count = Style.label(size: 12.5, weight: .medium, color: Style.muted)
     let status = Button()
     let favorite = Button(L.text("pimTapController.pin"), icon: "star", hint: L.text("searchSurface.pinOrUnpinD"), size: 12)
-    let detail = Button(icon: "sidebar.right", hint: L.text("searchSurface.details"), size: 14)
+    let detail = Button(L.text("searchSurface.details"), icon: "sidebar.right", size: 14)
     let emptyTitle = Style.label(size: 17, weight: .medium)
     let emptyBody = Style.paragraph(size: 13)
     let emptyButton = Button()
@@ -47,8 +47,17 @@ final class SearchSurface: Canvas {
     private var trackingMenus = Set<ObjectIdentifier>()
     private var targetID: String?
     var onAction: ((Action) -> Void)?
-    var showDetails = false { didSet { needsLayout = true } }
-    var slim: Bool { bounds.width < 710 }
+    var showDetails = false {
+        didSet {
+            guard oldValue != showDetails else { return }
+            if showDetails { list.removeNumbers() }
+            detail.title = L.text(showDetails ? "searchSurface.backToList" : "searchSurface.details")
+            detail.image = Style.icon(showDetails ? "chevron.left" : "sidebar.right", size: 14)
+            detail.setAccessibilityLabel(detail.title)
+            needsLayout = true
+        }
+    }
+    var slim: Bool { bounds.width < 710 * list.textScale }
     private var toastTask: Task<Void, Never>?
 
     init() {
@@ -58,18 +67,18 @@ final class SearchSurface: Canvas {
         body.install(count, status, favorite, detail, list, emptyTitle, emptyBody, emptyButton, vertical, preview, projectPreview, blankPreview, calculation)
         footer.install(footerLine, help, more)
         more.imagePosition = .imageAbove
+        more.isDockAction = true
+        detail.useTint = true
         more.handler = { [weak self] in self?.showMoreActions() }
         messageBackground.addSubview(toast)
         messageBackground.fill = .labelColor
         messageBackground.radius = 15
         messageBackground.isHidden = true
         magnifier.image = Style.icon("magnifyingglass", size: 23, weight: .regular)
-        magnifier.contentTintColor = Style.muted
+        magnifier.contentTintColor = Style.toolLabel
         filter.imagePosition = .imageTrailing
         back.useTint = true
         back.soft = true
-        status.useTint = true
-        favorite.useTint = true
         emptyButton.useTint = true
         emptyButton.soft = true
         indicator.fill = Style.blue
@@ -90,17 +99,28 @@ final class SearchSurface: Canvas {
 
     @objc private func updateAppearance() {
         let workspace = NSWorkspace.shared
-        let contrast = workspace.accessibilityDisplayShouldIncreaseContrast
-        let appearance = GlassAppearance.current(glassPreference)
+        applyAppearance(solid: workspace.accessibilityDisplayShouldReduceTransparency,
+                        contrast: workspace.accessibilityDisplayShouldIncreaseContrast,
+                        reduceMotion: workspace.accessibilityDisplayShouldReduceMotion,
+                        scale: max(1, NSFont.preferredFont(forTextStyle: .body).pointSize / 13))
+    }
+
+    func applyAppearance(solid: Bool, contrast: Bool, reduceMotion: Bool, scale: CGFloat) {
+        let appearance = GlassAppearance(glassPreference, solid: solid, contrast: contrast)
+        list.textScale = scale
+        projectPreview.list.textScale = list.textScale
+        needsLayout = true
         glass = appearance
         header.fill = NSColor(name: nil) { _ in NSColor.windowBackgroundColor.withAlphaComponent(appearance.headerAlpha) }
         body.fill = NSColor(name: nil) { _ in NSColor.textBackgroundColor.withAlphaComponent(appearance.contentAlpha) }
         footer.fill = NSColor(name: nil) { _ in NSColor.windowBackgroundColor.withAlphaComponent(appearance.footerAlpha) }
-        toolbar.updateAppearance(appearance, contrast: contrast, reduceMotion: workspace.accessibilityDisplayShouldReduceMotion)
+        toolbar.updateAppearance(appearance, contrast: contrast, reduceMotion: reduceMotion)
         for line in [border, vertical, footerLine] { line.fill = contrast ? .labelColor : Style.line }
         list.increaseContrast = contrast
         projectPreview.list.increaseContrast = contrast
         more.plainColor = contrast ? .labelColor : Style.toolLabel
+        status.plainColor = more.plainColor
+        favorite.plainColor = more.plainColor
         for button in actionButtons { button.plainColor = more.plainColor }
     }
 
@@ -202,6 +222,7 @@ final class SearchSurface: Canvas {
                 let shortcut = action == .chooseEditor ? "  ⇧⌘O" : action == .editFolder ? "  ⌘O" : ""
                 let button = Button(action.displayName, icon: action.symbol, hint: action.displayName + shortcut, size: 19)
                 button.imagePosition = .imageAbove
+                button.isDockAction = true
                 button.plainColor = more.plainColor
                 button.handler = { [weak self] in self?.onAction?(action) }
                 footer.addSubview(button, positioned: .below, relativeTo: more)
@@ -222,15 +243,24 @@ final class SearchSurface: Canvas {
         let active = keyWindow && trackingMenus.isEmpty && !input.isComposing
         let focused = window?.firstResponder as? NSButton
         let receiver = active ? focused ?? actionButtons[safe: actionIndex] : nil
-        list.emphasizeSelection = active && focused == nil && actionIndex == 0
-        more.currentlySelected = receiver === more
-        more.keyHint = more.currentlySelected ? "↩" : ""
+        if !active { list.selectionStyle = .inactive }
+        else if let focused { list.selectionStyle = focused.isDescendant(of: footer) ? .action : .inactive }
+        else { list.selectionStyle = actionIndex == 0 ? .row : .action }
+        if more.currentlySelected != (receiver === more) {
+            more.currentlySelected = receiver === more
+            more.keyHint = more.currentlySelected ? "↩" : ""
+        }
         for (index, button) in actionButtons.enumerated() {
             let receivesReturn = button === receiver
-            button.currentlySelected = receivesReturn
-            button.prominent = receivesReturn && (focused != nil || actionIndex != 0)
-            button.keyHint = active && optionHeld ? "⌥\(index + 1)" : receivesReturn ? "↩" : ""
-            button.setAccessibilityLabel((button.toolTip ?? button.title) + (receivesReturn ? L.text("searchSurface.pressReturnToRun") : ""))
+            if button.currentlySelected != receivesReturn {
+                button.currentlySelected = receivesReturn
+                button.setAccessibilityLabel((button.toolTip ?? button.title) + (receivesReturn ? L.text("searchSurface.pressReturnToRun") : ""))
+                needsLayout = true
+            }
+            let prominent = receivesReturn && (focused != nil || actionIndex != 0)
+            if button.prominent != prominent { button.prominent = prominent }
+            let hint = active && optionHeld ? "⌥\(index + 1)" : receivesReturn ? "↩" : ""
+            if button.keyHint != hint { button.keyHint = hint }
         }
     }
 
@@ -290,19 +320,21 @@ final class SearchSurface: Canvas {
         let singleColumn = slim || listOnly || math
         let column = singleColumn ? width : floor(width * 0.55)
         let right = singleColumn ? 0 : column
-        let drawer = slim && !listOnly && showDetails
+        let available = slim && !listOnly && !math && (projectPreview.active || !headingEmpty)
+        if !available && showDetails { showDetails = false }
         vertical.isHidden = singleColumn
         vertical.place(column, 0, 1, bodyHeight)
-        detail.isHidden = !slim || listOnly || math
-        detail.place(column - 37, 2, 30, 28)
-        let edge = column - (detail.isHidden ? 10 : 39)
+        detail.isHidden = !available
+        let detailWidth = available ? ceil(detail.intrinsicContentSize.width) + 12 : 0
+        detail.place(column - 10 - detailWidth, 2, detailWidth, 28)
+        let edge = column - 10 - detailWidth
         let pinWidth: CGFloat = favorite.isHidden ? 0 : 83
-        let statusWidth = min(edge - pinWidth - 90, status.intrinsicContentSize.width + 14)
+        let statusWidth = status.isHidden ? 0 : min(edge - pinWidth - 90, status.intrinsicContentSize.width + 14)
         favorite.place(edge - 83, 3, 83, 26)
         status.place(edge - pinWidth - statusWidth, 3, statusWidth, 26)
         count.place(16, 7, edge - pinWidth - statusWidth - 18, 20)
         list.place(8, inProjects ? 3 : 31, column - 16, bodyHeight - (inProjects ? 7 : 38))
-        list.isHidden = drawer || math
+        list.isHidden = showDetails || math
         if math { emptyTitle.isHidden = true; emptyBody.isHidden = true; emptyButton.isHidden = true }
         emptyTitle.place(16, bodyHeight / 2 - 56, column - 32, 26)
         emptyBody.place(25, bodyHeight / 2 - 18, column - 50, 50)
@@ -310,7 +342,7 @@ final class SearchSurface: Canvas {
         blankPreview.place(right + 25, bodyHeight / 2 - 28, width - right - 50, 80)
         preview.place(right + 1, slim ? 29 : 0, width - right - 1, bodyHeight - (slim ? 29 : 0))
         projectPreview.place(right + 1, slim ? 29 : 0, width - right - 1, bodyHeight - (slim ? 29 : 0))
-        let hideDetails = listOnly || math || (slim && !drawer)
+        let hideDetails = listOnly || math || (slim && !showDetails)
         projectPreview.isHidden = !projectPreview.active || hideDetails
         preview.isHidden = projectPreview.active || hideDetails || headingEmpty
         if singleColumn { blankPreview.isHidden = true }
@@ -324,9 +356,11 @@ final class SearchSurface: Canvas {
     }
 
     private func layoutActions(width: CGFloat) {
-        let font = NSFont.systemFont(ofSize: slim ? 11.5 : 13, weight: .semibold)
+        let pointSize = (slim ? 11.5 : 13) * list.textScale
+        let font = NSFont.systemFont(ofSize: pointSize, weight: .semibold)
+        let returnWidth = list.textScale > 1 ? ceil(("↩" as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .medium)]).width) + 4 : 0
         func minimumWidth(_ button: Button) -> CGFloat {
-            max(64, ceil((button.title as NSString).size(withAttributes: [.font: font]).width) + 12)
+            max(76, ceil((button.title as NSString).size(withAttributes: [.font: font]).width) + 12 + returnWidth)
         }
         let available = width - 16
         let capacity = max(2, Int(available / (slim ? 86 : 98)))
@@ -352,7 +386,7 @@ final class SearchSurface: Canvas {
         let extra = (available - slots.reduce(0, +)) / CGFloat(max(1, slots.count))
         var x: CGFloat = 10
         for (index, button) in visible.enumerated() {
-            let font = NSFont.systemFont(ofSize: slim ? 11.5 : 13, weight: button.currentlySelected ? .semibold : .medium)
+            let font = NSFont.systemFont(ofSize: pointSize, weight: button.currentlySelected ? .semibold : .medium)
             if button.font != font { button.font = font }
             let step = slots[index] + extra
             button.place(x, 8, step - 4, Style.footerHeight - 16)

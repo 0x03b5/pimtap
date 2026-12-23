@@ -93,8 +93,10 @@ final class SettingsChoices: Canvas {
     }
 
     func move(_ delta: Int) {
+        let panel = window // A change handler may replace this entire group.
         choose((selectedSegment + delta + options.count) % options.count)
         window?.makeFirstResponder(options[selectedSegment])
+        (panel?.firstResponder as? Choice)?.indicateKeyboardFocus()
     }
 
     private func choose(_ index: Int) {
@@ -110,7 +112,6 @@ final class SettingsChoices: Canvas {
         var expanded = false
         var glass = GlassAppearance(nil)
         private let isTab: Bool
-        private var keyboardFocus = false { didSet { needsDisplay = true } }
         override var isFlipped: Bool { true }
         override var acceptsFirstResponder: Bool { currentlySelected && isEnabled }
 
@@ -118,26 +119,10 @@ final class SettingsChoices: Canvas {
             isTab = layout == .tabs
             super.init(label)
             prominent = layout == .segments
-            // The system ring follows the button cell, not the full rounded selection.
-            if isTab || prominent { focusRingType = .none }
         }
         required init?(coder: NSCoder) { fatalError() }
 
-        override func becomeFirstResponder() -> Bool {
-            guard super.becomeFirstResponder() else { return false }
-            let event = NSApp.currentEvent
-            let navigating = event?.type == .keyDown && (isTab || [48, 123, 124, 125, 126].contains(event?.keyCode ?? 0))
-            keyboardFocus = (isTab || prominent) && (window?.keyViewSelectionDirection != .directSelection || navigating)
-            return true
-        }
-
-        override func resignFirstResponder() -> Bool {
-            guard super.resignFirstResponder() else { return false }
-            keyboardFocus = false
-            return true
-        }
-
-        override func draw(_ dirtyRect: NSRect) {
+        override func drawButton(_ dirtyRect: NSRect) {
             let selected = currentlySelected
             let rect = isTab || prominent ? bounds : bounds.insetBy(dx: 0.75, dy: 0.75)
             let radius: CGFloat = detail != nil ? 10 : (isTab ? 9 : 6)
@@ -154,7 +139,6 @@ final class SettingsChoices: Canvas {
                 }
                 drawText(title, size: font?.pointSize ?? 14, weight: selected ? .semibold : .medium,
                          color: selected ? Style.selectedText : .labelColor)
-                if selected && keyboardFocus { drawFocusMark(Style.selectedText) }
             } else if let icon = sidebarIcon {
                 if selected || hover || isHighlighted {
                     (selected ? Style.tint : Style.soft).setFill()
@@ -169,8 +153,8 @@ final class SettingsChoices: Canvas {
                          weight: selected ? .semibold : .regular, color: .labelColor)
                 if selected {
                     drawText("✓", at: NSPoint(x: rect.width - 23, y: rect.midY - 9), size: 13, weight: .bold, color: color)
-                    if keyboardFocus || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast {
-                        NSColor.keyboardFocusIndicatorColor.setStroke()
+                    if NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast {
+                        NSColor.labelColor.setStroke()
                         let ring = NSBezierPath(roundedRect: rect.insetBy(dx: 1, dy: 1), xRadius: radius, yRadius: radius)
                         ring.lineWidth = 2
                         ring.stroke()
@@ -212,14 +196,7 @@ final class SettingsChoices: Canvas {
                     path.fill()
                 }
                 drawText(title, size: 12.5, weight: selected ? .semibold : .medium, color: color)
-                if selected && keyboardFocus { drawFocusMark(color) }
             }
-        }
-
-        private func drawFocusMark(_ color: NSColor) {
-            color.setFill()
-            let mark = NSRect(x: bounds.midX - 6, y: bounds.maxY - 4, width: 12, height: 2)
-            NSBezierPath(roundedRect: mark, xRadius: 1, yRadius: 1).fill()
         }
 
         private func drawText(_ text: String, at origin: NSPoint? = nil, size: CGFloat, weight: NSFont.Weight = .regular, color: NSColor) {

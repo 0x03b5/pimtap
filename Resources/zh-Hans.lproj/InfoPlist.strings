@@ -1,5 +1,5 @@
 "NSAppleEventsUsageDescription" = "按你的设置搜索浏览器书签和普通窗口标签的标题与网址，在你选择后切回原标签，或将你确认执行的命令发送到所选终端。";
-"NSDesktopFolderUsageDescription" = "仅在选择桌面目录后，用于搜索和预览其中的本地文件。";
-"NSDocumentsFolderUsageDescription" = "仅在选择文稿目录后，用于搜索和预览其中的本地文件。";
-"NSDownloadsFolderUsageDescription" = "仅在选择下载目录后，用于搜索和预览其中的本地文件。";
+"NSDesktopFolderUsageDescription" = "用于搜索、浏览和预览桌面中的本地文件。";
+"NSDocumentsFolderUsageDescription" = "用于搜索、浏览和预览文稿中的本地文件。";
+"NSDownloadsFolderUsageDescription" = "用于搜索、浏览和预览下载中的本地文件。";
 "NSRemovableVolumesUsageDescription" = "用于查找你明确选择的本地卷上的文件。";

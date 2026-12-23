@@ -3,7 +3,9 @@ import Testing
 @testable import PimTapKit
 
 @MainActor @Test func updatesRequireTrustedReleaseConfiguration() {
-    let source = "https://github.com/example/PimTap/releases/latest/download/appcast.xml"
+    let base = "https://github.com/example/PimTap/releases/latest/download/"
+    let source = base + AppUpdates.feedName
+    let otherFeed = AppUpdates.feedName == "appcast.xml" ? "appcast-x86_64.xml" : "appcast.xml"
     let info: [String: Any] = [
         "SUFeedURL": source, "SUPublicEDKey": Data(repeating: 1, count: 32).base64EncodedString(),
         "SURequireSignedFeed": true, "SURequireFeedBundleIdentifier": true, "SUVerifyUpdateBeforeExtraction": true,
@@ -15,7 +17,7 @@ import Testing
         missing[key] = nil
         #expect(!AppUpdates.isConfigured(missing))
     }
-    for value in ["", source + "?token=test", source.replacingOccurrences(of: "https:", with: "http:"),
+    for value in ["", base + otherFeed, source + "?token=test", source.replacingOccurrences(of: "https:", with: "http:"),
                   source.replacingOccurrences(of: "github.com", with: "github.com.example.org"),
                   source.replacingOccurrences(of: "PimTap", with: ".."), source.replacingOccurrences(of: "latest", with: "beta")] {
         var invalid = info

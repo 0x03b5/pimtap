@@ -30,6 +30,7 @@ final class ClipController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     var onChange: (() -> Void)?
     private var target: PasteTarget?
     private var outside: Any?
+    private var closing = false
     private var pending = false
     private var resetNotice: Task<Void, Never>?
     private var input: QueryField { view.input }
@@ -126,10 +127,9 @@ final class ClipController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     }
 
     func windowDidResignKey(_ notification: Notification) {
-        Task { @MainActor [weak self] in
-            guard let self, !panel.isKeyWindow, dialog == nil, panel.attachedSheet == nil else { return }
-            blur()
-        }
+        // The child owns focus until it is dismissed. Never leave history visible for another run-loop turn.
+        guard dialog == nil, panel.attachedSheet == nil else { return }
+        blur()
     }
 
     private func blur() {
@@ -140,8 +140,12 @@ final class ClipController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     }
 
     func close(resume: Bool) {
+        guard !closing else { return }
+        closing = true
+        defer { closing = false }
         if let outside { NSEvent.removeMonitor(outside); self.outside = nil }
         target = nil
+        dialog?.onResignKey = nil
         dialog?.completion = nil
         dialog?.end(false)
         dialog = nil

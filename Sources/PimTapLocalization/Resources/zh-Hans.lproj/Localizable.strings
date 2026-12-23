@@ -1,3 +1,12 @@
+"about.back" = "按 Esc 返回。";
+"about.description" = "PimTap 是一款 macOS 菜单栏启动器。按下快捷键，用中文、英文、拼音或首字母查找应用和本地文件，也可以快速回到最近的项目或浏览器标签页。";
+"about.developmentBuild" = "开发版";
+"about.homepage" = "项目主页";
+"about.offline" = "日常搜索在本机完成，无需登录或联网。";
+"about.openFailed" = "无法打开项目主页。请检查浏览器设置后重试。";
+"about.openHomepage" = "在浏览器中打开项目主页 {1}";
+"about.title" = "关于";
+"about.version" = "版本 {1}";
 "actions.browseHere" = "浏览本层";
 "actions.browser" = "换浏览器…";
 "actions.copyCommand" = "复制命令";
@@ -153,7 +162,7 @@
 "browserSettings.accessRestrictedAllowAccessTo" = "书签目录访问受限。请先授权读取 {1} 的书签目录。";
 "browserSettings.allowFolder" = "授权书签目录…";
 "browserSettings.appliesToBookmarksAndUrls" = "只影响在 PimTap 中打开的书签和网址。已打开的标签页会切回原窗口。";
-"browserSettings.automaticByDefaultPickingA" = "默认自动查找。选择文件后会开启“仅范围”。";
+"browserSettings.automaticByDefaultPickingA" = "默认自动查找。选择文件后会开启“仅命令搜索”。";
 "browserSettings.automationAccess" = "自动化权限";
 "browserSettings.bindingsChangedOrSettingsCouldn" = "绑定已变化或无法保存设置。请取消后重试。";
 "browserSettings.bookmarkFolderStillRestrictedCheck" = "书签目录仍受限。可检查完全磁盘访问权限，按系统提示重启。";
@@ -184,7 +193,12 @@
 "browserSettings.removesBookmarkBindingsIncludingAliases" = "将移除 {1} 条书签绑定，包括对应的别名和快捷键。浏览器里的书签和标签页不受影响。";
 "browserSettings.removesBookmarkBindingsIncludingAliases.one" = "将移除 {1} 条书签绑定，包括对应的别名和快捷键。浏览器里的书签和标签页不受影响。";
 "browserSettings.safariCanTReliablyDistinguish" = "Safari 无法可靠区分普通窗口与隐私窗口，PimTap 仅读取书签。";
-"browserSettings.scopeOnlyRequiresACommandLabel" = "“仅范围”需先输入下方命令。“主框直搜”可直接搜索标题或网址。";
+"browserSettings.bookmarksCommand" = "输入 {1} 后按 {2} 搜索 {3} 书签，也可从来源菜单进入。";
+"browserSettings.bookmarksGlobal" = "直接输入标题或网址，搜索结果会包含匹配的 {1} 书签。";
+"browserSettings.bookmarksOff" = "搜索时不显示 {1} 书签。";
+"browserSettings.tabsCommand" = "输入 {1} 后按 {2} 搜索 {3} 已打开的标签页，也可从来源菜单进入。";
+"browserSettings.tabsGlobal" = "直接输入标题或网址，搜索结果会包含 {1} 中匹配的已打开标签页。";
+"browserSettings.tabsOff" = "搜索时不显示 {1} 已打开的标签页。";
 "browserSettings.selectedBrowserMissingUsingThe" = "原先选择的浏览器未安装，当前使用系统默认浏览器。";
 "browserSettings.showPimtapInFinder" = "在访达中显示 PimTap";
 "browserSettings.theseFilesHaveAlreadyBeen" = "这些书签文件已经添加。";
@@ -201,7 +215,7 @@
 "calculation.valueOutOfRangeOr" = "数值超出范围或精度不足";
 "calculationView.approximateRoundedTo12Decimal" = "近似结果 · 已四舍五入至 12 位小数";
 "calculationView.checkTheExpression" = "请重新确认算式";
-"calculationView.copyResultReuseAndContinue" = "↩ 复制结果    ·    = 回填后继续计算";
+"calculationView.copyResultReuseAndContinue" = "⌘C 复制结果    ·    = 回填后继续计算";
 "calculationView.enterAnExpression" = "输入四则算式";
 "calculationView.localCalculationResult" = "本地计算 · 结果";
 "calculationView.pressToSelectTheResult" = "按 ↓ 选中结果，或编辑算式后继续";
@@ -428,7 +442,6 @@
 "featureSettings.terminalMenu" = "终端设置…";
 "featureSettings.typeAnExpressionToCalculate" = "输入完整算式直接计算。关闭时用 calc 进入。";
 "featureSettings.unassigned" = "未绑定";
-"fileSearch.chooseThisFolderInSettings" = "请先在设置中选择这个目录";
 "fileSearch.enterAFilenameOrExtension" = "输入文件名或后缀继续搜索";
 "fileSearch.fileSearchTimedOut" = "文件搜索超时";
 "fileSearch.folderMovedOrReplacedSelect" = "目录已移动或被替换，请重新选择";
@@ -436,7 +449,8 @@
 "fileSearch.fullTextSearchSupportsUp" = "全文搜索最多支持 24 个关键词，请缩短后重试";
 "fileSearch.noSearchFoldersSelected" = "尚未选择搜索目录";
 "fileSearch.partialResults" = "已显示部分结果";
-"fileSearch.pathInaccessibleOrExcluded" = "路径不可访问或已被排除";
+"fileSearch.pathInaccessibleOrExcluded" = "请检查系统访问权限和文件设置中的排除规则。";
+"fileSearch.pathNotFound" = "未找到该路径，请检查拼写。";
 "glassAppearance.glassTransparency" = "玻璃通透度";
 "glassAppearance.increaseContrastLimitsTheEffect" = "增强对比度已将效果限制为 25%。";
 "glassAppearance.reduceTransparencyIsOnUsing" = "系统已开启降低透明度，使用实色。";
@@ -519,6 +533,11 @@
 "mainPanel.updateStopped" = "已停止更新。";
 "mainPanel.waitingForReply" = "正在等待回答…";
 "navigation.addedToQuickAccess" = "已添加到快捷访问";
+"navigation.availableParent" = "{1}\n可浏览的上级目录为 {2}";
+"navigation.browseParent" = "浏览上级目录";
+"navigation.cannotBrowsePath" = "无法浏览此路径";
+"navigation.noVisibleItems" = "本层没有可显示的项目";
+"navigation.typeDotForHidden" = "在目录路径末尾输入 /. 查看隐藏项。";
 "navigation.allSources" = "浏览全部来源";
 "navigation.browseHere" = "浏览本层  ⌃↩";
 "navigation.builtInFeatures" = "内置功能";
@@ -545,7 +564,7 @@
 "navigation.findAnAppOrFile" = "搜索应用或文件后按 ⌘D，\n下次在空框按 ↓ 就能找到。";
 "navigation.folderSample" = ",设计";
 "navigation.goBack" = "返回上一级";
-"navigation.historyEditRun" = "↑ ↓ 选择历史    ·    {1} 回填    ·    ↩ 执行";
+"navigation.historyEditRun" = "↑ ↓ 选择历史    ·    {1} 回填编辑";
 "navigation.incompleteRetry" = "文件未完成 · 重试";
 "navigation.itemChangedOrIsnT" = "对象已变化或未下载，请重新选择。";
 "navigation.limitOf20PinsRemove" = "最多固定 20 项，请先移除一项。";
@@ -585,7 +604,7 @@
 "navigation.searchingSelectAResultBefore" = "搜索中，选中结果后再按 Tab。";
 "navigation.selectAFolderAndPress" = "选中目录后按 {1} 进入，再输入名称查找其中的文件。";
 "navigation.selectAnAppFolderOr" = "请先选中带有范围提示的应用、目录或搜索来源。";
-"navigation.selectItemChooseActionRun" = "↑ ↓ 选择对象      ← → 切换动作      ↩ 执行";
+"navigation.selectItemChooseActionRun" = "↑ ↓ 选择对象      ← → 切换动作";
 "navigation.selectProjectOpenInIts" = "↑ ↓ 选择项目    ·    ↩ 用对应的编辑器打开    ·    Esc 返回";
 "navigation.someTabsOnlySelectR" = "仅显示部分标签    ·    ↑ ↓ 选择目标    ·    ⌘R 刷新";
 "navigation.spotlightMayHaveMissedIt" = "Spotlight 可能没有收录。按 ⌃↩ 浏览本层。";
@@ -620,7 +639,7 @@
 "pimTapController.rankingAndPrivacy" = "排序与隐私";
 "pimTapController.recentlyOpened" = "最近打开";
 "pimTapController.refreshingAppsAndRecentProjects" = "已请求刷新应用和最近项目";
-"pimTapController.run" = "执行 ↩";
+"pimTapController.run" = "执行";
 "pimTapController.runningApps" = "已打开应用";
 "pimTapController.runningAppsRefreshed" = "已刷新运行中的应用";
 "pimTapController.searchResults" = "搜索结果";
@@ -715,7 +734,7 @@
 "pluginSettings.autoImportVerifiedPlugins" = "自动导入已认证插件";
 "pluginSettings.checkPlugin" = "检查插件";
 "pluginSettings.checksOnlyThisFolderKeeps" = "仅检查专用目录，不覆盖已安装版本。";
-"pluginSettings.confirmOperation" = "{1}“{2}” v{3}？";
+"pluginSettings.confirmOperation" = "{1}“{2}”？";
 "pluginSettings.deletesTheLocalPluginAnd" = "删除本机插件程序和启用设置。原始导入包会保留。";
 "pluginSettings.disabled" = "已停用“{1}”。";
 "pluginSettings.download" = "下载";
@@ -726,6 +745,7 @@
 "pluginSettings.install" = "安装";
 "pluginSettings.installed" = "已安装 {1}";
 "pluginSettings.localCatalog" = "本机目录";
+"pluginSettings.localPackageMissing" = "找不到本机插件包。请将 PluginMarket 文件夹放在应用旁边，或点“导入插件”选择已认证的安装包。";
 "pluginSettings.marketplace" = "插件市场";
 "pluginSettings.marketplaceRefreshed" = "已刷新插件市场。";
 "pluginSettings.network" = "可联网";
@@ -734,6 +754,7 @@
 "pluginSettings.noPluginsInstalledVisitThe" = "还没有安装插件。可以从插件市场安装，或导入已认证的插件包。";
 "pluginSettings.offline" = "离线";
 "pluginSettings.operationComplete" = "已{1}“{2}”，打开开关即可使用。";
+"pluginSettings.operationFailed" = "{1}“{2}”失败。";
 "pluginSettings.operationInProgress" = "正在{1}“{2}”…";
 "pluginSettings.plugin" = "{1}插件";
 "pluginSettings.pluginList" = "插件列表";
@@ -822,9 +843,9 @@
 "preferenceTransfer.unset" = "未设置";
 "preferenceTransfer.useFolder" = "使用此目录";
 "preferences.canTReadSettingsThe" = "设置无法读取，已保留原文件。请检查设置目录。";
-"preferences.mainSearch" = "主框直搜";
+"preferences.mainSearch" = "全局搜索";
 "preferences.off" = "关闭";
-"preferences.scopeOnly" = "仅范围";
+"preferences.scopeOnly" = "仅命令搜索";
 "preferences.settingsWerenTSavedCheck" = "设置未保存，请检查磁盘空间和设置目录权限。";
 "preview.account" = "账号";
 "preview.appStatus" = "应用状态";
@@ -840,6 +861,8 @@
 "preview.defaultBrowser" = "系统默认浏览器";
 "preview.enter" = "进入";
 "preview.file" = "{1} 文件";
+"preview.fileSummary" = "{1} 修改 · {2} · {3}";
+"preview.fileUnavailable" = "文件已更改或无法访问，请重新搜索。";
 "preview.filter" = "筛选";
 "preview.folder" = "文件夹";
 "preview.host" = "实际主机";
@@ -852,7 +875,7 @@
 "preview.openPanel" = "打开面板";
 "preview.openWith" = "打开方式";
 "preview.opening" = "打开限制";
-"preview.orC" = "↩ 或 ⌘C";
+"preview.orC" = "⌘C";
 "preview.pinnedPosition" = "固定 · 第 {1} 项";
 "preview.prefersANewTabIn" = "优先在已有窗口的新标签页执行。";
 "preview.processing" = "处理方式";
@@ -865,10 +888,11 @@
 "preview.size" = "大小";
 "preview.source" = "来源";
 "preview.supportsArithmeticParenthesesAndFull" = "支持四则运算、括号与中文全角符号。";
-"preview.tabOr" = "⌃Tab 或 ↩";
+"preview.tabOr" = "⌃Tab";
 "preview.tabOrEsc" = "⇧Tab 或 Esc";
-"preview.tabOrLabel" = "Tab 或 ↩";
+"preview.tabOrLabel" = "Tab";
 "preview.terminal" = "默认终端";
+"preview.thumbnailUnavailable" = "无法生成缩略图，可按 ⌘Y 尝试快速查看。";
 "preview.type" = "类型";
 "preview.usesCurrentBrowserSettings" = "由浏览器当前设置决定";
 "preview.usesEnabledBrowserSourcesOnly" = "只使用已开启的浏览器来源";
@@ -878,7 +902,7 @@
 "projectCatalog.canTReadRecentProjects" = "未找到可读取的最近项目。在编辑器中打开目录后按 ⌘R 刷新。";
 "projectCatalog.noCompatibleEditorsFoundCheck" = "未找到兼容的编辑器，请检查应用目录。";
 "projectCatalog.noLocalProjectsYetOpen" = "暂无本地项目。在编辑器中打开目录后按 ⌘R 刷新。";
-"projectCatalog.projectsMayHaveMovedOr" = "项目可能已移动或在搜索范围外。\n桌面、文稿、下载等目录需在文件设置中单独添加。";
+"projectCatalog.projectsMayHaveMovedOr" = "项目可能已移动或超出搜索范围。\n请检查文件设置中的搜索目录和系统访问权限。";
 "projectPreview.chooseAnAppToQuit" = "选择要退出的应用  {1}";
 "projectPreview.chooseProjectFolder" = "选择项目文件夹";
 "projectPreview.expandAndSearchRecentProjects" = "展开并搜索最近项目";
@@ -908,6 +932,7 @@
 "resultList.memory" = "内存  {1}";
 "resultList.open" = "打开 ↗";
 "resultList.openWithN" = "用 {1} 打开\n{2}";
+"resultList.pathAndDate" = "{1} · {2}";
 "resultList.recentProjects" = "{1} 最近项目";
 "searchSession.allEditorsPressToLoad" = "所有编辑器 · {1} 进入后读取";
 "searchSession.browserResultsIncompletePressR" = "浏览器结果尚未列全，请按 ⌘R 刷新";
@@ -925,6 +950,7 @@
 "searchSession.useASingleLineUp" = "仅支持不含控制字符的单行命令，最长 4096 字节。";
 "searchSurface.availableActions" = "可用动作";
 "searchSurface.backTab" = " · 返回上一层  ⇧Tab";
+"searchSurface.backToList" = "返回列表";
 "searchSurface.calculate" = "计算";
 "searchSurface.changeSearchDepth" = "切换搜索层级  ⌃↩";
 "searchSurface.changeSearchSource" = "切换搜索来源";
@@ -950,6 +976,8 @@
 "searchSurface.refreshRunningAppsR" = "刷新运行中的应用  ⌘R";
 "searchSurface.reloadRecentProjectsR" = "重新读取最近项目  ⌘R";
 "searchSurface.resultCount" = "搜索结果数量";
+"searchSurface.results" = "{1} 个结果";
+"searchSurface.results.one" = "{1} 个结果";
 "searchSurface.searchByAppNamePinyin" = "搜索应用名称、拼音或 PID";
 "searchSurface.searchFieldCalculationSettings" = "主框直接计算设置";
 "searchSurface.searchProjectNameOrPath" = "搜索项目名称或路径";
@@ -989,7 +1017,7 @@
 "settings.compact" = "简约";
 "settings.copyPathOrUrl" = "复制路径或网址";
 "settings.dataOnThisMac" = "此 Mac 上的数据";
-"settings.desktopDocumentsDownloadsPicturesMusic" = "默认跳过桌面、文稿、下载、图片、音乐、影片及资源库，可单独添加。";
+"settings.desktopDocumentsDownloadsPicturesMusic" = "资源库需单独添加。输入绝对路径或 ~/ 可直接浏览。排除规则和系统权限始终生效。";
 "settings.done" = "完成";
 "settings.editAlias" = "修改别名 · {1} · {2}";
 "settings.exclusions" = "排除规则";
@@ -1024,7 +1052,7 @@
 "settings.onMultipleDisplaysOpenOn" = "连接多台显示器时，在鼠标所在屏幕唤起。";
 "settings.onlyDownloadedImagesAndPdfs" = "仅加载已下载到本机的图片和 PDF。";
 "settings.onlyHttpsBookmarksEnabledFor" = "仅能绑定可直搜的 HTTPS 书签。";
-"settings.onlyLocationsRequiringNoExtra" = "只搜索无需额外授权的位置。";
+"settings.onlyLocationsRequiringNoExtra" = "包括桌面、文稿、下载、图片、音乐和影片。";
 "settings.openCountsFollowItemsAcross" = "每项累计打开次数，换关键词、模式或范围都沿用同一计数。标签切换次数只留在内存中。精确别名和范围指令始终优先。";
 "settings.openSystemSettingsPrivacySecurity" = "请打开系统设置 → 隐私与安全性 → 完全磁盘访问权限。";
 "settings.openVisibleItem" = "打开可见项";
@@ -1085,6 +1113,7 @@
 "settingsChoices.quickAccess" = "展开快捷访问";
 "settingsChoices.searchFieldOnly" = "只显示输入框";
 "settingsChoices.selected" = "已选中";
+"settingsNavigation.application" = "应用";
 "settingsNavigation.data" = "数据管理";
 "settingsNavigation.launchSearch" = "启动与搜索";
 "settingsNavigation.manageFeatures" = "功能管理";

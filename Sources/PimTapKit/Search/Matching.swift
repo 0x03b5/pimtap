@@ -124,12 +124,12 @@ struct Query: Sendable {
     let scope: Scope
     let mode: Mode
 
-    init(_ raw: String, scope: Scope = .root, mode: Mode = .mixed) {
+    init(_ raw: String, scope: Scope = .root, mode: Mode = .mixed, pathComponent: Bool = false) {
         self.raw = raw
         self.scope = scope
         self.mode = mode
         normalized = Text.normalized(raw)
-        let files = scope.category?.searchesFiles == true
+        let files = !pathComponent && scope.category?.searchesFiles == true
         let comma = files && normalized.hasPrefix(",")
         let quote = files && normalized.hasPrefix("'") && !scope.isSingleLevel
         folderOnly = comma || scope.category == .folders

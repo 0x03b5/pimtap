@@ -38,7 +38,7 @@ extension PimTapController {
         case .reuseAnswer: navigate { session.fillCalculation() }
         case .enter, .projects: enterSelection()
         case .level:
-            guard let disk = item.object.local, disk.kind == .folder, preferences.filePolicy.verifiedFile(disk) != nil else { view.notice(L.text("execution.folderChangedSelectItAgain")); return }
+            guard let disk = item.object.local, disk.kind == .folder, session.filePolicy.verifiedFile(disk) != nil else { view.notice(L.text("execution.folderChangedSelectItAgain")); return }
             let path = session.query.isPath
             navigate { session.enter(.directory(disk, .current), viaPath: path) }
         case .inspect:
@@ -117,7 +117,7 @@ extension PimTapController {
         executionTask = Task { [weak self] in
             guard let self else { return }
             defer { if sessionID == id { executing = false; executionTask = nil } }
-            let valid = await revalidate(item)
+            let valid = await revalidate(item, direct: direct)
             guard !Task.isCancelled, sessionID == id else { return }
             guard valid, direct || (session.results.generation == generation && selected?.id == selectedID),
                   handler == nil || handler?.refreshed() != nil else {
@@ -148,7 +148,7 @@ extension PimTapController {
                 if !direct, let disk = item.object.local, canSave(item), preferences.recentEnabled, !query.isSensitive {
                     store.update { $0.remember(disk) }
                 }
-                if direct || !session.fromPath { onOpen?(item, direct ? nil : query) }
+                if direct || !session.browsingPath { onOpen?(item, direct ? nil : query) }
             }
             finish(restore: isCopy)
         }
@@ -160,7 +160,7 @@ extension PimTapController {
         if hasSession && !panel.isKeyWindow { panel.focus() }
     }
 
-    func revalidate(_ item: Item) async -> Bool {
+    func revalidate(_ item: Item, direct: Bool = false) async -> Bool {
         switch item.object {
         case .utility, .entry, .plugin, .calculation, .command: return false
         case .running(let app): return app.resolve() != nil
@@ -176,13 +176,14 @@ extension PimTapController {
             return valid && catalog.token == snapshot
         case .local(let disk):
             let prefs = preferences
+            let policy = direct ? prefs.filePolicy : session.filePolicy
             return await Task.detached(priority: .userInitiated) {
                 if disk.kind == .app {
                     guard disk.refreshed() != nil else { return false }
                     return disk.url == AppCatalog.finder || disk.bundleID == Browser.safari.bundleID && disk.url.path == AppCatalog.safariSystemPath ||
                         prefs.applicationPolicy.verified().allowed(disk.url)
                 }
-                return prefs.filePolicy.verifiedFile(disk) != nil
+                return policy.verifiedFile(disk) != nil
             }.value
         case .bookmark(let mark):
             guard preferences.bookmarks[mark.browser, default: .off] != .off else { return false }
@@ -266,7 +267,7 @@ extension PimTapController {
                 guard session.applications.contains(where: { $0.object.local == editor }),
                       preferences.applicationPolicy.verified().allowed(editor.url),
                       ProjectEditor.identify(editor) != nil,
-                      preferences.filePolicy.verifiedFile(folder) != nil else { return failed() }
+                      session.filePolicy.verifiedFile(folder) != nil else { return failed() }
                 try await openProject(URL(fileURLWithPath: folder.url.path, isDirectory: true), editor.url)
             } else if let project = item.object.project {
                 guard handler == nil else { return failed() }

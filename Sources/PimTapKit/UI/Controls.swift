@@ -101,6 +101,26 @@ final class Line: Canvas {
     required init?(coder: NSCoder) { fatalError() }
 }
 
+extension NSButton {
+    var reachedByKeyboard: Bool {
+        window?.keyViewSelectionDirection != .directSelection || NSApp.currentEvent?.type == .keyDown
+    }
+
+    func drawKeyboardMark(_ color: NSColor) {
+        guard isEnabled, window?.firstResponder === self else { return }
+        let appearance = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua])
+        let contrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast ||
+            appearance == .accessibilityHighContrastAqua || appearance == .accessibilityHighContrastDarkAqua
+        // Keep the mark below descenders. Increase width first on compact controls.
+        let height: CGFloat = contrast && bounds.height >= 30 ? 3 : 2
+        let width = min(bounds.width - 4, min(32, max(12, bounds.width / 8)) + (contrast ? 8 : 0))
+        let y = isFlipped ? bounds.maxY - height - 2 : bounds.minY + 2
+        let mark = NSRect(x: bounds.midX - width / 2, y: y, width: width, height: height)
+        color.setFill()
+        NSBezierPath(roundedRect: mark, xRadius: height / 2, yRadius: height / 2).fill()
+    }
+}
+
 class Button: NSButton {
     var handler: (() -> Void)?
     var useTint = false { didSet { updateStyle() } }
@@ -110,6 +130,7 @@ class Button: NSButton {
     var plainColor: NSColor = .secondaryLabelColor { didSet { updateStyle() } }
     var currentlySelected = false { didSet { updateStyle() } }
     var prominent = false { didSet { needsDisplay = true } }
+    var isDockAction = false
     var keyHint = "" { didSet { needsDisplay = true } }
 
     init(_ text: String = "", icon: String? = nil, hint: String? = nil, size: CGFloat = 15, handler: (() -> Void)? = nil) {
@@ -120,7 +141,8 @@ class Button: NSButton {
         isBordered = false
         bezelStyle = .regularSquare
         setButtonType(.momentaryChange)
-        focusRingType = .exterior
+        // AppKit outlines the rectangular cell even on a custom rounded selection.
+        focusRingType = .none
         if let icon {
             image = Style.icon(icon, size: size)
             imagePosition = text.isEmpty ? .imageOnly : .imageLeading
@@ -149,10 +171,37 @@ class Button: NSButton {
         contentTintColor = currentlySelected || useTint ? Style.blue : plainColor
         needsDisplay = true
     }
-    override func draw(_ dirtyRect: NSRect) {
+    private var keyboardFocus = false { didSet { needsDisplay = true } }
+    var showsFocusMark: Bool { keyboardFocus }
+    var focusMarkColor: NSColor { prominent && currentlySelected ? Style.selectedText : .labelColor }
+
+    override func becomeFirstResponder() -> Bool {
+        guard super.becomeFirstResponder() else { return false }
+        keyboardFocus = reachedByKeyboard
+        return true
+    }
+    override func resignFirstResponder() -> Bool {
+        guard super.resignFirstResponder() else { return false }
+        keyboardFocus = false
+        return true
+    }
+    override func mouseDown(with event: NSEvent) {
+        keyboardFocus = false
+        super.mouseDown(with: event)
+    }
+    func indicateKeyboardFocus() {
+        if window?.firstResponder === self { keyboardFocus = true }
+    }
+
+    final override func draw(_ dirtyRect: NSRect) {
+        drawButton(dirtyRect)
+        if showsFocusMark { drawKeyboardMark(focusMarkColor) }
+    }
+
+    func drawButton(_ dirtyRect: NSRect) {
         let outline = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: Style.selectionRadius, yRadius: Style.selectionRadius)
         if currentlySelected || hover || soft {
-            (prominent ? Style.selected : currentlySelected ? Style.tint : Style.soft).setFill()
+            (prominent ? Style.selected : currentlySelected && !isDockAction ? Style.tint : Style.soft).setFill()
             outline.fill()
         }
         if currentlySelected && NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast {
@@ -175,11 +224,18 @@ class Button: NSButton {
         let iconY = isFlipped ? y : bounds.height - y - iconSize.height
         let textY = isFlipped ? bounds.height - y - labelSize.height : y
         let hint = NSAttributedString(string: keyHint, attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: color])
-        let iconX = floor((bounds.width - iconSize.width - (keyHint.isEmpty ? 0 : hint.size().width + 5)) / 2)
+        let hintSize = hint.size()
+        let iconX = floor((bounds.width - iconSize.width) / 2)
         let rect = NSRect(x: iconX, y: iconY, width: iconSize.width, height: iconSize.height)
         symbol.draw(in: rect, from: .zero, operation: .sourceOver, fraction: isHighlighted ? 0.6 : 1, respectFlipped: true, hints: nil)
-        hint.draw(at: NSPoint(x: rect.maxX + 5, y: floor(rect.midY - hint.size().height / 2)))
-        text.draw(at: NSPoint(x: floor((bounds.width - labelSize.width) / 2), y: textY))
+        let inline = keyHint == "↩" && labelSize.width + hintSize.width + 12 <= bounds.width
+        let labelX = floor((bounds.width - labelSize.width - (inline ? hintSize.width + 4 : 0)) / 2)
+        text.draw(at: NSPoint(x: labelX, y: textY))
+        if !keyHint.isEmpty {
+            let point = inline ? NSPoint(x: labelX + labelSize.width + 4, y: textY + (labelSize.height - hintSize.height) / 2)
+                : NSPoint(x: min(rect.maxX + 5, bounds.width - hintSize.width - 3), y: rect.midY - hintSize.height / 2)
+            hint.draw(at: point)
+        }
     }
 }
 

@@ -34,6 +34,12 @@ extension PimTapController {
         }
     }
 
+    // A focused button owns Return until navigation moves back to a row or action.
+    private func resumeResultNavigation() {
+        if panel.firstResponder is NSButton { panel.focus() }
+        endEditing()
+    }
+
     func flagsChanged(_ flags: NSEvent.ModifierFlags) {
         guard hasSession, !suspended, !field.isComposing else { return }
         let modifiers = flags.intersection([.command, .control, .option, .shift])
@@ -68,8 +74,9 @@ extension PimTapController {
                 if !event.isARepeat { button.performClick(nil) }
                 return true
             }
-            if code == 53 && mods.isEmpty { panel.focus(); return true }
+            if code == 53 && mods.isEmpty { resumeResultNavigation(); return true }
             if code == 48 && mods != .control { return false }
+            if mods.isEmpty && (123...126).contains(code) { resumeResultNavigation() }
         }
         if event.isARepeat && ![123, 124, 125, 126, 51, 117].contains(code) &&
             (!mods.isEmpty || [36, 76, 48, 53].contains(code)) { return true }
@@ -84,7 +91,7 @@ extension PimTapController {
                 if !commandHeld { flagsChanged(.command) }
                 guard let id = view.list.numberedIDs[safe: digit - 1], session.results.rows.contains(where: { $0.id == id }) else { return true }
                 let onlySelect = selected == nil || session.results.numberSelectsOnly
-                endEditing()
+                resumeResultNavigation()
                 session.results.select(id, user: true)
                 render()
                 if !onlySelect { runDefault() }
@@ -92,7 +99,7 @@ extension PimTapController {
             }
             if mods == .option {
                 if actions.indices.contains(digit - 1) {
-                    endEditing()
+                    resumeResultNavigation()
                     session.results.chooseAction(digit - 1)
                     render()
                 }
@@ -140,7 +147,7 @@ extension PimTapController {
             case 44: showGuide()
             case 15: refreshFromKeyboard()
             case 36, 76:
-                if selected?.kind == .folder && session.scope.isSingleLevel { run(.open) }
+                if selected?.kind == .folder && (session.scope.isSingleLevel || session.query.isPath) { run(.open) }
                 else { run(.reveal) }
             case 123, 124:
                 beginEditing()
@@ -148,7 +155,7 @@ extension PimTapController {
             case 125, 126:
                 if editing { return false }
                 if session.isQuick { movePin(code == 125 ? 1 : -1) }
-                else if code == 126 && session.scope.isSingleLevel { navigate { session.up() } }
+                else if code == 126 && (session.scope.isSingleLevel || session.pathFolder != nil) { navigate { session.up() } }
                 else if code == 125 { session.results.jumpToNew(); render() }
             case 13: dismiss(restore: true)
             default: return false
@@ -186,7 +193,7 @@ extension PimTapController {
             else { session.results.move(code == 125 ? 1 : -1); render() }
         case 123, 124:
             if editing { return false }
-            if session.scope.isSingleLevel {
+            if session.scope.isSingleLevel || session.query.isPath {
                 if code == 124, selected?.kind == .folder { run(.level) }
                 else if code == 123 && session.text.isEmpty { navigate { session.up() } }
                 else { beginEditing(); return false }

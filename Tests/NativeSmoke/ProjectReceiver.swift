@@ -9,9 +9,11 @@ final class ProjectReceiver: NSObject, NSApplicationDelegate {
     private static let prefix = "org.pimtap.ProjectReceiver."
     private static let directory = "合成项目 空格 & #1"
     private static let flag = "project-received"
+    private var focusWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        guard CommandLine.arguments.contains("--minimize-window") else { return }
+        let focusTest = CommandLine.arguments.contains("--focus-window")
+        guard focusTest || CommandLine.arguments.contains("--minimize-window") else { return }
         let parent = Bundle.main.bundleURL.deletingLastPathComponent()
         guard parent.lastPathComponent.hasPrefix("PimTapSmoke-"),
               parent.isInside(FileManager.default.temporaryDirectory) else { exit(3) }
@@ -19,6 +21,7 @@ final class ProjectReceiver: NSObject, NSApplicationDelegate {
                               styleMask: [.titled, .miniaturizable], backing: .buffered, defer: false)
         window.center()
         window.makeKeyAndOrderFront(nil)
+        if focusTest { focusWindow = window; return }
         window.miniaturize(nil)
         Task { @MainActor in
             do {

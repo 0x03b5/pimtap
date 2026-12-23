@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+env:
+  PIMTAP_UPDATE_REPOSITORY: ${{ (github.repository == '0x03b5/pimtap' || vars.PIMTAP_UPDATE_PUBLIC_KEY != '') && github.repository || 'off' }}
+  PIMTAP_UPDATE_PUBLIC_KEY: ${{ vars.PIMTAP_UPDATE_PUBLIC_KEY }}
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -97,13 +101,15 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: PimTap-intel
-          path: build/dist/*.dmg
+          path: build/dist/*
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
 
   macos:
     needs: compatibility
+    outputs:
+      local_signing: ${{ steps.sign.outputs.local_signing }}
     runs-on: ${{ vars.PIMTAP_MACOS_27_RUNNER || 'xcode-27' }}
     timeout-minutes: 25
     defaults:
@@ -156,11 +162,7 @@ jobs:
           PIMTAP_DSYM_DIR: ${{ runner.temp }}/PimTap-symbols
           PIMTAP_MARKET_PUBLIC_KEY: ${{ vars.PIMTAP_MARKET_PUBLIC_KEY }}
           PIMTAP_MARKET_URL: ${{ vars.PIMTAP_MARKET_URL }}
-          PIMTAP_UPDATE_PUBLIC_KEY: ${{ vars.PIMTAP_UPDATE_PUBLIC_KEY }}
         run: |
-          if [[ -n "$PIMTAP_UPDATE_PUBLIC_KEY" ]]; then
-            export PIMTAP_UPDATE_REPOSITORY="$GITHUB_REPOSITORY"
-          fi
           ./scripts/package.sh
           symbols=("$PIMTAP_DSYM_DIR"/PimTap-*/PimTap.dSYM)
           test "${#symbols[@]}" -eq 1 && test -d "${symbols[0]}" || exit 1
@@ -181,23 +183,27 @@ jobs:
         with:
           name: PimTap-intel
           path: build/dist
-      - name: Archive corresponding source and optional updater payload
+      - name: Archive corresponding source
         if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
         env:
           BASE: ${{ steps.image.outputs.base }}
-          UPDATE_KEY: ${{ vars.PIMTAP_UPDATE_PUBLIC_KEY }}
         run: |
           for arch in arm64 x86_64; do test -s "build/dist/$BASE-$arch.dmg"; done
           git archive --format=zip --prefix="$BASE/" -o "build/dist/$BASE-source.zip" HEAD
-          if [[ -n "$UPDATE_KEY" && ( "$GITHUB_EVENT_NAME" == workflow_dispatch || "$GITHUB_REF_NAME" != *-* ) ]]; then
-            ditto -c -k --keepParent build/PimTap.app "build/dist/$BASE-arm64-update.zip"
-          fi
-      - name: Sign stable update feed
-        if: github.event_name == 'push' && github.ref_type == 'tag' && !contains(github.ref_name, '-') && vars.PIMTAP_UPDATE_PUBLIC_KEY != ''
+      - name: Sign both stable update feeds
+        id: sign
+        if: github.event_name == 'push' && github.ref_type == 'tag' && !contains(github.ref_name, '-') && env.PIMTAP_UPDATE_REPOSITORY != 'off'
         env:
-          PIMTAP_UPDATE_REPOSITORY: ${{ github.repository }}
           PIMTAP_UPDATE_PRIVATE_KEY: ${{ secrets.PIMTAP_UPDATE_PRIVATE_KEY }}
-        run: ./scripts/update-feed.sh "$GITHUB_REF_NAME" build/dist/*-arm64-update.zip
+        run: |
+          if [[ -z "$PIMTAP_UPDATE_PRIVATE_KEY" ]]; then
+            echo 'local_signing=true' >> "$GITHUB_OUTPUT"
+            echo 'Both update archives require local signing. Automatic publication is disabled.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          for arch in arm64 x86_64; do
+            ./scripts/update-feed.sh "$GITHUB_REF_NAME" "build/dist/PimTap-${GITHUB_REF_NAME#v}-$arch-update.zip"
+          done
       - name: Checksum release assets
         if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
         working-directory: build/dist
@@ -213,7 +219,7 @@ jobs:
 
   publish:
     needs: macos
-    if: github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v') && needs.macos.outputs.local_signing != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -229,5 +235,4 @@ jobs:
       - name: Verify assets and publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          PIMTAP_UPDATE_PUBLIC_KEY: ${{ vars.PIMTAP_UPDATE_PUBLIC_KEY }}
         run: ./scripts/release.sh

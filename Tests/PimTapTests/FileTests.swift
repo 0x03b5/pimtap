@@ -66,7 +66,9 @@ struct Fixture {
     try fixture.file("A/pdf_报告说明.txt")
     let p = fixture.policy
     let path = LocalSearch.path(Query(folder.url.path + "/"), policy: p)
-    #expect(path.hits.first?.item.kind == .folder)
+    #expect(path.hits.first?.item.title == "项目")
+    #expect(path.hits.count == 4)
+    #expect(LocalSearch.path(Query(folder.url.path), policy: p).hits.map(\.id) == path.hits.map(\.id))
     let scope = Scope.directory(folder, .current)
     let blank = LocalSearch.children(Query("", scope: scope), policy: p, limit: 20)
     #expect(blank.hits.count == 4)
@@ -267,4 +269,95 @@ struct Fixture {
         scanner.start(long, policy: FilePolicy(roots: [FilePolicy.home]), limit: 1) { callback.resume(returning: $0) }
     }
     #expect(batch.state == .longQuery && batch.hits.isEmpty)
+}
+
+
+@Test func directPathsRespectExclusionsAndRecoverAtNearestParent() throws {
+    let f = try Fixture()
+    defer { f.remove() }
+    let folder = try f.folder("工作 区")
+    let report = try f.file("工作 区/报告.txt")
+    try f.file("工作 区/pdf notes.txt")
+    try f.file("工作 区/.hidden")
+    try f.file("工作 区/node_modules/ignored.txt")
+    try f.file("工作 区/excluded/ignored.txt")
+    try f.file("工作 区/ignored.bak")
+    let blocked = folder.url.appendingPathComponent("excluded", isDirectory: true)
+    let policy = FilePolicy(roots: [], excludes: [blocked], excludedSuffixes: ["bak"])
+    func browse(_ suffix: String) -> FileBatch { LocalSearch.path(Query(folder.url.path + "/" + suffix), policy: policy) }
+    #expect(browse("").hits.count == 2)
+    #expect(browse("bao").hits.map(\.item.title) == ["报告.txt"])
+    #expect(browse("pdf").hits.map(\.item.title) == ["pdf notes.txt"])
+    #expect(browse("报告.txt").hits.first?.item.object.local?.url.localPath == report.localPath)
+    #expect(browse(".").hits.contains { $0.item.title == ".hidden" })
+    #expect(browse(".hi").hits.map(\.item.title) == [".hidden"])
+    for bad in ["报告.txt/", "ignored.bak", "node_modules/", "excluded", "excluded/ignored.txt"] {
+        let batch = browse(bad)
+        #expect(batch.state == .missing && batch.hits.isEmpty)
+        #expect(batch.pathParent?.id == folder.id)
+    }
+    for bad in ["报告/", "missing/child", "unknown"] {
+        let batch = browse(bad)
+        #expect(batch.state == .notFound && batch.hits.isEmpty)
+        #expect(batch.pathParent?.id == folder.id)
+    }
+    let partial = LocalSearch.path(Query(folder.url.path + "/unknown"), policy: policy, limit: 1)
+    #expect(partial.state == .partial)
+    #expect(LocalSearch.path(Query("/"), policy: policy).hits.contains { $0.item.title == "Users" })
+    #expect(LocalSearch.path(Query("/PimTap-missing-" + UUID().uuidString + "/child"), policy: policy).pathParent?.url.path == "/")
+}
+
+@Test func homeSearchIncludesStandardFoldersAndRespectsOptOut() {
+    var prefs = Preferences()
+    let home = FilePolicy.home
+    let library = home.appendingPathComponent("Library/test.txt", isDirectory: false)
+    #expect(!prefs.filePolicy.allowed(library))
+    #expect(prefs.filePolicy.forPathBrowsing.allowed(library))
+    for name in ["Documents", "Desktop", "Downloads", "Pictures", "Music", "Movies"] {
+        let file = home.appendingPathComponent(name + "/test.txt", isDirectory: false)
+        #expect(prefs.filePolicy.verified().allowed(file))
+    }
+    let desktop = home.appendingPathComponent("Desktop", isDirectory: true)
+    prefs.excludedPaths = [desktop]
+    #expect(!prefs.filePolicy.allowed(desktop))
+    #expect(!prefs.filePolicy.forPathBrowsing.allowed(desktop))
+    prefs.searchHome = false
+    #expect(!prefs.filePolicy.allowed(home.appendingPathComponent("Documents", isDirectory: true)))
+}
+
+@MainActor @Test func pathSessionDoesNotExpandOrdinarySearch() async throws {
+    let f = try Fixture()
+    defer { f.remove() }
+    let parent = try f.folder("Projects")
+    let folder = try f.folder("Projects/Example")
+    let file = try #require(DiskObject.read(f.file("Projects/Example/test.txt")))
+    let store = PreferenceStore(directory: f.root)
+    store.update { $0.searchHome = false }
+    let session = SearchSession(store: store)
+    func settle() async throws {
+        while session.pending { try await Task.sleep(for: .milliseconds(4)) }
+    }
+    session.start()
+    session.type(parent.url.path)
+    try await settle()
+    #expect(session.results.selectedID == folder.id)
+    session.enter(.directory(folder, .current), viaPath: true)
+    try await settle()
+    #expect(session.results.selectedID == file.id && session.filePolicy.verifiedFile(file) != nil)
+    #expect(store.value.filePolicy.verifiedFile(file) == nil)
+    session.back()
+    try await settle()
+    #expect(session.text == parent.url.path && session.results.selectedID == folder.id)
+    session.up()
+    try await settle()
+    #expect(session.results.selectedID == parent.id && session.fromPath)
+    session.back()
+    session.type("test.txt")
+    try await settle()
+    #expect(!session.browsingPath && session.results.rows.isEmpty && session.pathFolder == nil)
+    session.type(parent.url.path + "/bad/child")
+    try await settle()
+    #expect(session.pathParent?.id == parent.id && session.results.selected == nil)
+    session.close()
+    #expect(session.pathParent == nil && !session.browsingPath)
 }

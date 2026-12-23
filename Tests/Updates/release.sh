@@ -45,6 +45,7 @@ reject GITHUB_EVENT_NAME=workflow_dispatch
 reject GITHUB_REF_TYPE=branch
 reject REMOTE_SHA=moved
 reject PIMTAP_UPDATE_PUBLIC_KEY=fixture
+reject GITHUB_REPOSITORY=0x03b5/pimtap
 ./scripts/release.sh
 grep -Fx -- --latest args
 grep -Fx -- --verify-tag args
@@ -52,9 +53,16 @@ export PIMTAP_UPDATE_PUBLIC_KEY=fixture
 echo fixture > "build/dist/$base-arm64-update.zip"
 echo fixture > build/dist/appcast.xml
 (cd build/dist && shasum -a 256 "$base-arm64-update.zip" appcast.xml >> SHA256SUMS)
+reject
+echo fixture > "build/dist/$base-x86_64-update.zip"
+echo fixture > build/dist/appcast-x86_64.xml
+(cd build/dist && shasum -a 256 "$base-x86_64-update.zip" appcast-x86_64.xml >> SHA256SUMS)
 ./scripts/release.sh
+GITHUB_REPOSITORY=0x03b5/pimtap PIMTAP_UPDATE_PUBLIC_KEY='' ./scripts/release.sh
 grep -Fx appcast.xml args
 grep -Fx "$base-arm64-update.zip" args
+grep -Fx appcast-x86_64.xml args
+grep -Fx "$base-x86_64-update.zip" args
 echo damage >> "build/dist/$base-arm64.dmg"
 reject
 echo 'PASS · release channels, tag identity, required assets and checksums'

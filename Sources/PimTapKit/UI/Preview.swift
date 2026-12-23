@@ -4,10 +4,12 @@ import AppKit
 final class Preview: NSScrollView {
     var tabIcons: TabIcons?
     private let canvas = Canvas()
-    private let art = Canvas()
     let imageView = NSImageView()
-    let heading = Style.paragraph(size: 20, weight: .semibold, color: .labelColor)
+    let heading = Style.paragraph(size: 18, weight: .semibold, color: .labelColor)
     let location = Style.paragraph()
+    let summary = Style.paragraph(size: 12.5)
+    let failure = Style.paragraph(size: 12.5)
+    var onInvalidFile: ((String) -> Void)?
     let shortcut = Button(icon: "keyboard", hint: L.text("preview.setAShortcutForThis"), size: 17)
     private let divider = Line()
     private var details: [(NSTextField, NSTextField)] = []
@@ -15,7 +17,7 @@ final class Preview: NSScrollView {
     private var request: QLThumbnailGenerator.Request?
     private var previous: UUID?
     private var previousObject: Object?
-    private var hasThumbnail = false
+    private(set) var hasThumbnail = false
     private var previewToken = UUID()
 
     init() {
@@ -25,10 +27,11 @@ final class Preview: NSScrollView {
         hasVerticalScroller = true
         autohidesScrollers = true
         documentView = canvas
-        canvas.install(art, heading, shortcut, location, divider)
-        art.fill = Style.soft
-        art.radius = 11
-        art.addSubview(imageView)
+        canvas.install(imageView, heading, shortcut, location, summary, failure, divider)
+        summary.alignment = .center
+        failure.alignment = .center
+        failure.isHidden = true
+        summary.isHidden = true
         imageView.imageScaling = .scaleProportionallyUpOrDown
         setAccessibilityLabel(L.text("preview.itemDetails"))
     }
@@ -41,6 +44,7 @@ final class Preview: NSScrollView {
         if let request { QLThumbnailGenerator.shared.cancel(request) }
         request = nil
         hasThumbnail = false
+        failure.isHidden = true
         imageView.image = nil
     }
 
@@ -50,13 +54,16 @@ final class Preview: NSScrollView {
         previousObject = nil
         heading.stringValue = ""
         location.stringValue = ""
+        summary.stringValue = ""
+        summary.isHidden = true
         setDetails([])
         isHidden = true
     }
 
-    func show(_ item: Item, generation: UUID, preferences: Preferences, running: Bool, shortcutAllowed: Bool, browser: DiskObject? = nil) {
+    func show(_ item: Item, generation: UUID, preferences: Preferences, running: Bool, shortcutAllowed: Bool, browser: DiskObject? = nil, browsingPath: Bool = false) {
         isHidden = false
         let refresh = previous != generation || previousObject != item.object
+        let document = item.kind == .file
         if refresh {
             cancel()
             previous = generation
@@ -72,26 +79,37 @@ final class Preview: NSScrollView {
             imageView.contentTintColor = Style.blue
             if preferences.showThumbnails, let disk = item.object.local, disk.kind == .file,
                disk.isSafeToOpen, !disk.isHidden, ["jpg", "jpeg", "png", "gif", "heic", "webp", "tiff", "pdf"].contains(disk.url.pathExtension.lowercased()) {
-                loadThumbnail(disk, policy: preferences.filePolicy)
+                loadThumbnail(disk, policy: browsingPath ? preferences.filePolicy.forPathBrowsing : preferences.filePolicy)
+            }
+            let alignment: NSTextAlignment = document ? .center : .left
+            if heading.alignment != alignment {
+                heading.font = .systemFont(ofSize: document ? 16 : 18, weight: .semibold)
+                heading.alignment = alignment
+                location.alignment = alignment
             }
         }
+        summary.isHidden = !document
         heading.stringValue = item.title
         shortcut.isHidden = !shortcutAllowed
         var rows = [(String, String)]()
         switch item.object {
         case .local(let disk):
-            location.stringValue = disk.url.path
+            if refresh { location.stringValue = (disk.url.path as NSString).abbreviatingWithTildeInPath }
             if disk.kind == .app {
                 rows.append((L.text("preview.appStatus"), running ? L.text("preview.running") : L.text("preview.notRunning")))
                 rows.append((L.text("preview.identifier"), disk.bundleID ?? ""))
                 if let destination = item.object.destination { rows.append(("Tab", L.text("preview.searchIn", destination.name))) }
             } else {
-                rows.append((L.text("preview.type"), disk.kind == .folder ? L.text("preview.folder") : L.text("preview.file", disk.url.pathExtension.uppercased())))
+                if document && refresh {
+                    let size = disk.size.formatted(.byteCount(style: .file).locale(L.locale))
+                    let type = disk.url.pathExtension.isEmpty ? disk.kind.displayName : L.text("preview.file", disk.url.pathExtension.uppercased())
+                    summary.stringValue = L.text("preview.fileSummary", modifiedDate(disk), size, type)
+                }
+                if !document { rows.append((L.text("preview.type"), L.text("preview.folder"))) }
                 if disk.isPlaceholder { rows.append(("iCloud", L.text("preview.cloudOnlyNotDownloaded"))) }
-                if disk.kind == .file { rows.append((L.text("preview.size"), disk.size.formatted(.byteCount(style: .file).locale(L.locale)))) }
                 if !disk.isSafeToOpen && !disk.isPlaceholder { rows.append((L.text("preview.opening"), L.text("preview.verifyFileSafetyInFinder"))) }
             }
-            rows.append((L.text("preview.modified"), disk.modified.formatted(Date.FormatStyle(date: .numeric, time: .shortened, locale: L.locale))))
+            if !document { rows.append((L.text("preview.modified"), modifiedDate(disk))) }
         case .bookmark(let mark):
             location.stringValue = mark.address.original
             rows = [(L.text("preview.source"), mark.browser.rawValue + " · " + mark.profile), (L.text("preview.bookmarkFolder"), mark.folder), (L.text("preview.host"), mark.address.host),
@@ -113,7 +131,7 @@ final class Preview: NSScrollView {
         case .calculation, .running: break
         case .plugin(let command):
             location.stringValue = command.displayDetail
-            rows = [(L.text("preview.command"), command.keywords[0]), (L.text("preview.openPanel"), "↩"), (L.text("preview.back"), "Esc")]
+            rows = [(L.text("preview.command"), command.keywords[0]), (L.text("preview.back"), "Esc")]
         case .utility(let command):
             location.stringValue = command.detail
             rows = [(L.text("power.command"), item.title)]
@@ -143,6 +161,10 @@ final class Preview: NSScrollView {
         needsLayout = true
     }
 
+    private func modifiedDate(_ disk: DiskObject) -> String {
+        disk.modified.formatted(Date.FormatStyle(date: .numeric, time: .shortened, locale: L.locale))
+    }
+
     private func setDetails(_ rows: [(String, String)]) {
         while details.count > rows.count {
             let pair = details.removeLast()
@@ -165,13 +187,27 @@ final class Preview: NSScrollView {
         let token = previewToken
         task = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(110))
-            guard !Task.isCancelled, let self, token == previewToken, let current = policy.verifiedFile(disk), current.isSafeToOpen else { return }
+            guard !Task.isCancelled, let self, token == previewToken else { return }
+            guard let current = policy.verifiedFile(disk), current.modified == disk.modified else {
+                onInvalidFile?(disk.id)
+                return
+            }
             let request = QLThumbnailGenerator.Request(fileAt: disk.url, size: NSSize(width: 360, height: 162),
                                                        scale: window?.backingScaleFactor ?? 2, representationTypes: .thumbnail)
             self.request = request
-            guard let rep = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request),
-                  !Task.isCancelled, token == previewToken, policy.verifiedFile(disk)?.modified == current.modified else { return }
+            let rep = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request)
+            guard !Task.isCancelled, token == previewToken else { return }
             self.request = nil
+            guard policy.verifiedFile(disk)?.modified == current.modified else {
+                onInvalidFile?(disk.id)
+                return
+            }
+            guard let rep else {
+                failure.stringValue = L.text("preview.thumbnailUnavailable")
+                failure.isHidden = false
+                needsLayout = true
+                return
+            }
             hasThumbnail = true
             imageView.image = rep.nsImage
             needsLayout = true
@@ -182,22 +218,31 @@ final class Preview: NSScrollView {
         super.layout()
         let width = contentSize.width - 42
         guard width > 80 else { return }
-        let imageHeight = max(88, min(139, contentSize.height * 0.35))
-        art.place(21, 20, width, imageHeight)
-        let inset: CGFloat = hasThumbnail ? 4 : 15
-        imageView.place(inset, inset, width - inset * 2, imageHeight - inset * 2)
+        let document = !summary.isHidden
+        let imageHeight = max(88, min(document ? 147 : 124, contentSize.height * 0.37))
+        let inset: CGFloat = hasThumbnail ? 0 : 14
+        let top = document && details.isEmpty ? max(16, floor((contentSize.height - imageHeight - 104) / 2)) : 16
+        imageView.place(21, top + inset, width, imageHeight - 2 * inset)
         func place(_ label: NSTextField, _ x: CGFloat, _ y: CGFloat, _ width: CGFloat) -> CGFloat {
             let height = ceil(label.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: 10000)).height ?? 20) + 2
             label.place(x, y, width, height)
             return height
         }
-        var y = imageHeight + 33
-        shortcut.place(21 + width - 30, y - 1, 32, 28)
-        y += place(heading, 21, y, width - (shortcut.isHidden ? 0 : 36)) + 4
-        y += place(location, 21, y, width) + 12
+        var y = top + imageHeight + 14
+        let side: CGFloat = shortcut.isHidden ? 0 : 36
+        let leading = document ? side : 0
+        let titleEnd = ceil((width + heading.intrinsicContentSize.width) / 2)
+        let shortcutX = document ? min(width - 32, titleEnd + 4) : width - 32
+        shortcut.place(21 + shortcutX, y - 3, 32, 28)
+        y += place(heading, 21 + leading, y, width - side - leading) + 4
+        y += place(location, 21, y, width) + 4
+        if document { y += place(summary, 21, y, width) + 4 }
+        if !failure.isHidden { y += place(failure, 21, y, width) + 4 }
+        divider.isHidden = details.isEmpty
+        y += 8
         divider.place(21, y, width, 1)
         y += 12
-        let keyWidth = min(width * 0.43, max(75, ceil(details.map { $0.0.intrinsicContentSize.width }.max() ?? 0)))
+        let keyWidth = min(width * 0.43, max(75, ceil(details.map { $0.0.intrinsicContentSize.width }.max() ?? 0) + 6))
         for (key, value) in details {
             key.place(21, y, keyWidth, 20)
             key.toolTip = key.stringValue

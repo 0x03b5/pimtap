@@ -134,7 +134,8 @@ struct Preferences: Codable, Sendable {
         }
         return FilePolicy(roots: fileRoots + (searchHome ? [FilePolicy.home] : []), excludes: excludedPaths,
                           excludedSuffixes: Set(tokens(excludedSuffixes.lowercased()).map { $0.trimmingCharacters(in: CharacterSet(charactersIn: ".")) }),
-                          excludedFolders: Set(tokens(excludedFolders)), boundRoots: (chosenRoots ?? []).filter { fileRoots.contains($0.url) })
+                          excludedFolders: Set(tokens(excludedFolders)), boundRoots: (chosenRoots ?? []).filter { fileRoots.contains($0.url) },
+                          access: searchHome ? .home : .selected)
     }
 
     mutating func addRoot(_ disk: DiskObject, to path: WritableKeyPath<Preferences, [URL]>) {

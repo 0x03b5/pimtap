@@ -29,13 +29,25 @@ struct ChatPanelChecks {
             precondition(panel.childWindows?.isEmpty != false && !panel.ignoresMouseEvents && panel.task == nil)
             panel.submit?()
             let review = panel.childWindows!.first as! Dialog
-            review.onResignKey?()
+            let live = ProcessInfo.processInfo.environment["PIMTAP_LIVE_FOCUS"] == "1"
+            let other = KeyPanel(title: "", size: NSSize(width: 1, height: 1), floating: true)
+            if live {
+                precondition(review.isKeyWindow)
+                other.makeKeyAndOrderFront(nil)
+                precondition(other.isKeyWindow)
+            } else { review.onResignKey?() }
             precondition(!review.isVisible && review.completion == nil && panel.task == nil)
             precondition(panel.concealed && draft.window == nil && fields[2].window == nil)
             let resume = panel.contentView!.subviews.first as! SettingsAction
+            if live { panel.makeKeyAndOrderFront(nil) }
             resume.performClick(nil)
             precondition(!panel.concealed && draft.string == "synthetic question" && panel.task == nil)
-            panel.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification, object: panel))
+            if live {
+                precondition(panel.isKeyWindow)
+                other.makeKeyAndOrderFront(nil)
+                precondition(other.isKeyWindow)
+                other.orderOut(nil)
+            } else { panel.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification, object: panel)) }
             precondition(panel.concealed && draft.window == nil)
             panel.finish()
             precondition(draft.string.isEmpty && fields[2].stringValue.isEmpty && panel.task == nil)

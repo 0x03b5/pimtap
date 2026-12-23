@@ -32,6 +32,7 @@ extension SettingsPage {
         case .plugins: "puzzlepiece.extension"
         case .privacy: "hand.raised"
         case .backup: "icloud"
+        case .about: "info.circle"
         case .terminal: "terminal"
         }
     }
@@ -41,6 +42,7 @@ extension SettingsPage {
         case .general: L.text("settingsNavigation.launchSearch")
         case .features: L.text("settingsNavigation.toolsExtensions")
         case .privacy: L.text("settingsNavigation.data")
+        case .about: L.text("settingsNavigation.application")
         default: nil
         }
     }
@@ -89,16 +91,22 @@ final class SettingsNavigation: Canvas {
 
     func arrange(_ buttons: [Button]) {
         title.place(18, 10, bounds.width - 30, 27)
-        let short = bounds.height < 540
         var y: CGFloat = 42
+        let rows = CGFloat(buttons.count)
+        let groups = CGFloat(sections.count)
+        let available = bounds.height - y - 6
+        let short = available < groups * 26 + (groups - 1) * 19 + rows * 44
+        let gap: CGFloat = short ? 6 : 19
+        let header: CGFloat = short ? 22 : 26
+        let step = min(44, floor((available - groups * header - (groups - 1) * gap) / rows))
         for (page, button) in zip(SettingsPage.tabs, buttons) {
             if let label = sections[page] {
-                if page != .general { y += short ? 6 : 19 }
+                if page != .general { y += gap }
                 label.place(18, y, bounds.width - 30, 18)
-                y += short ? 22 : 26
+                y += header
             }
-            button.place(8, y, bounds.width - 16, short ? 36 : 40)
-            y += short ? 39 : 44
+            button.place(8, y, bounds.width - 16, step - (short ? 2 : 4))
+            y += step
         }
     }
 }

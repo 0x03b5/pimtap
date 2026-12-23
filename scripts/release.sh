@@ -13,8 +13,8 @@ files=("$base-arm64.dmg" "$base-x86_64.dmg" "$base-source.zip")
 channel=(--latest)
 if [[ $tag == *-* ]]; then
     channel=(--prerelease --latest=false)
-elif [[ -n "${PIMTAP_UPDATE_PUBLIC_KEY:-}" ]]; then
-    files+=("$base-arm64-update.zip" appcast.xml)
+elif [[ "$repo" == 0x03b5/pimtap || -n "${PIMTAP_UPDATE_PUBLIC_KEY:-}" ]]; then
+    files+=("$base-arm64-update.zip" appcast.xml "$base-x86_64-update.zip" appcast-x86_64.xml)
 fi
 
 # Recompute the manifest from the allowlist. Never publish a wildcard or dSYMs.

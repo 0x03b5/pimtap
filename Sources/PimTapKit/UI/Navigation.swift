@@ -32,6 +32,10 @@ extension PimTapController {
         let folder = session.scope.folder != nil
         let empty = session.results.rows.isEmpty
         let status = view.status
+        view.emptyBody.toolTip = nil
+        defer { status.setAccessibilityLabel(status.title) }
+        status.useTint = state == .timeout || state == .unavailable || state == .changed || state == .partial ||
+            state == .noRoots || !session.results.added.isEmpty
         status.isEnabled = true
         if session.inTerminal {
             let settings = preferences.terminal
@@ -77,7 +81,7 @@ extension PimTapController {
             status.title = L.text("navigation.incompleteRetry")
         } else if state == .partial {
             status.title = L.text("navigation.partialMore")
-        } else if [.noRoots, .chooseRoot].contains(state) {
+        } else if state == .noRoots {
             status.title = L.text("navigation.chooseFolderMenu")
         } else if !session.results.added.isEmpty {
             status.title = L.text("navigation.new", session.results.added.count)
@@ -91,6 +95,17 @@ extension PimTapController {
         guard empty else {
             view.help.stringValue = session.tabPartial && session.address != nil ?
                 L.text("navigation.someTabsOnlySelectR") : L.text("navigation.selectItemChooseActionRun")
+            return
+        }
+        if session.query.isPath && !session.filePending {
+            view.emptyTitle.stringValue = state == .ready ? L.text("navigation.noVisibleItems") : L.text("navigation.cannotBrowsePath")
+            view.emptyBody.stringValue = state == .ready ? L.text("navigation.typeDotForHidden") : state.message
+            if let parent = session.pathParent {
+                view.emptyBody.stringValue = L.text("navigation.availableParent", view.emptyBody.stringValue, parent.url.path)
+                view.emptyBody.toolTip = parent.url.path
+                view.emptyButton.title = L.text("navigation.browseParent")
+            } else { view.emptyButton.title = L.text("navigation.clearSearch") }
+            view.help.stringValue = L.text("navigation.searchSettingsEscBack")
             return
         }
         if state == .emptyQuery && !folder {
@@ -116,7 +131,7 @@ extension PimTapController {
             folder ? (session.scope.isSingleLevel ? L.text("navigation.thisLevelFiltersByName") : L.text("navigation.spotlightMayHaveMissedIt")) :
             L.text("navigation.tryAShorterSearchOr")
         view.emptyButton.title = quick ? L.text("navigation.allSources") : isWebScope ? SettingsPage.browsers.displayName + "…" :
-            state == .chooseRoot || state == .noRoots ? L.text("navigation.chooseFolderMenuHint") : folder && !session.scope.isSingleLevel ? L.text("navigation.browseHere") :
+            state == .noRoots ? L.text("navigation.chooseFolderMenuHint") : folder && !session.scope.isSingleLevel ? L.text("navigation.browseHere") :
             !session.text.isEmpty ? L.text("navigation.clearSearch") : L.text("pimTapDelegate.searchSettings")
         view.help.stringValue = quick ? L.text("navigation.dPinAResultReorder") : isWebScope ? L.text("navigation.escGoBackOneLevel") : L.text("navigation.searchSettingsEscBack")
     }
@@ -134,13 +149,18 @@ extension PimTapController {
             else { refreshFromKeyboard() }
         } else if session.isQuick { navigate { session.enter(.category(.all)) } }
         else if isWebScope { showSettings(.browsers) }
+        else if session.query.isPath {
+            if let parent = session.pathParent {
+                navigate { session.enter(.directory(parent, .current), viaPath: true) }
+            } else { navigate { session.type("") } }
+        }
         else if session.fileState == .emptyQuery && session.scope.folder == nil {
             let q = session.query
             let sample = q.folderOnly ? (q.scope.category == .folders ? L.text("navigation.designSample") : L.text("navigation.folderSample")) :
                 q.fullText ? (q.scope.category == .contents ? L.text("navigation.meetingSample") : L.text("navigation.contentSample")) : "pdf "
             navigate { session.type(sample) }
         }
-        else if [.chooseRoot, .noRoots].contains(session.fileState) { showSettings(.files) }
+        else if session.fileState == .noRoots { showSettings(.files) }
         else if session.scope.folder != nil && !session.scope.isSingleLevel { navigate { session.toggleDepth() } }
         else if !session.text.isEmpty { navigate { session.type("") } }
         else { showSettings(.files) }
@@ -149,7 +169,7 @@ extension PimTapController {
     func statusAction() {
         if session.inTerminal { showSettings(.terminal); return }
         if [.timeout, .unavailable, .partial, .changed].contains(session.fileState) { session.retryFiles() }
-        else if [.noRoots, .chooseRoot].contains(session.fileState) { showSettings(.files) }
+        else if session.fileState == .noRoots { showSettings(.files) }
         else if !session.results.added.isEmpty { session.results.jumpToNew(); render() }
         else if session.isQuick && preferences.pins.isEmpty { emptyAction() }
         else if session.isQuick { organize() }
@@ -253,7 +273,7 @@ extension PimTapController {
     }
 
     func isCurrent(_ disk: DiskObject) -> Bool {
-        disk.kind == .app ? disk.refreshed() != nil : preferences.filePolicy.verifiedFile(disk) != nil
+        disk.kind == .app ? disk.refreshed() != nil : session.filePolicy.verifiedFile(disk) != nil
     }
 
     func pinSelected() {

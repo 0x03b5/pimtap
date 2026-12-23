@@ -170,6 +170,99 @@ private struct TestMarket {
     }
 }
 
+@MainActor @Test func defaultMarketPinsGitHubAndLoadsOnlySignedMetadata() throws {
+    let f = try Fixture()
+    defer { f.remove() }
+    let store = PreferenceStore(directory: f.root)
+    let market = store.plugins
+    let arch = PluginRelease.architecture
+    #expect(market.source.directory?.absoluteString == "https://raw.githubusercontent.com/0x03b5/pimtap-plugins/main/\(arch)")
+    #expect(market.source.key?.base64EncodedString() == "TEcynsBBCQYJuVGh+kz4S25U9a7aGdhdwDLONAjypPk=")
+    let catalog = try #require(market.catalog)
+    for id in ["org.pimtap.chat", "org.pimtap.currency", "org.pimtap.json"] {
+        #expect(catalog.releases.contains { $0.command.id == id && $0.command.version >= 2 })
+    }
+    #expect(market.problem == nil && market.active.isEmpty && market.installed.isEmpty)
+    #expect(!FileManager.default.fileExists(atPath: f.root.appendingPathComponent("Plugins.noindex").path))
+}
+
+@Test func bothMarketSnapshotsHaveVerifiedMatchingArchitecture() throws {
+    let source = MarketSource.github
+    let directory = try #require(source.snapshot?.deletingLastPathComponent())
+    for arch in ["arm64", "x86_64"] {
+        let data = try Data(contentsOf: directory.appendingPathComponent(arch + ".json"))
+        let signed = try JSONDecoder().decode(SignedPluginData.self, from: data)
+        let catalog = try signed.verified(PluginCatalog.self, key: source.key)
+        #expect(catalog.releases.allSatisfy { $0.architecture == arch && $0.digest.count == 32 && $0.command.valid })
+        let ids = Set(catalog.releases.map { $0.command.id })
+        #expect(ids.isSuperset(of: ["org.pimtap.chat", "org.pimtap.json", "org.pimtap.currency"]))
+        if arch != PluginRelease.architecture { #expect(throws: PluginError.incompatible) { try catalog.validate() } }
+    }
+}
+
+#if arch(arm64)
+// Explicit release check. Regular test runs stay offline. No downloaded code is executed.
+@MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["PIMTAP_TEST_GITHUB_MARKET"] == "1"))
+func githubMarketUpgradeFromFirstRelease() async throws {
+    let f = try Fixture()
+    defer { f.remove() }
+    let store = PreferenceStore(directory: f.root)
+    let market = store.plugins
+    let snapshot = try #require(market.catalog)
+    try await market.refresh()
+    let catalog = try #require(market.catalog)
+    #expect(catalog.revision >= snapshot.revision)
+    for id in ["org.pimtap.chat", "org.pimtap.json", "org.pimtap.currency"] {
+        let data = try await market.source.fetch(id + "-1-arm64.pimtapplugin", limit: PluginRegistry.packageLimit)
+        try market.install(PropertyListDecoder().decode(PluginPackage.self, from: data))
+        let first = try #require(market.installed[id])
+        #expect(first.command.version == 1)
+        let target = try #require(market.update(for: first))
+        try await market.download(target)
+        #expect(target.command.version >= 2 && market.installed[id] == target && market.active.isEmpty)
+        try target.verifyCode(at: market.executable(for: target))
+        try market.remove(target)
+        try await market.download(target)
+        try market.setEnabled(true, for: target)
+        #expect(market.match(Query(target.command.keywords[0]))?.item.object == .plugin(target.command))
+        try market.remove(target)
+    }
+}
+#endif
+
+@MainActor @Test func nestedDevelopmentBuildUsesOnlyMatchingMarket() async throws {
+    let f = try Fixture()
+    defer { f.remove() }
+    let products = f.root.appendingPathComponent("build", isDirectory: true)
+    let app = products.appendingPathComponent("Preview/PimTap.app", isDirectory: true)
+    let shared = products.appendingPathComponent("PluginMarket", isDirectory: true)
+    let adjacent = app.deletingLastPathComponent().appendingPathComponent("PluginMarket", isDirectory: true)
+    let snapshot = app.appendingPathComponent("PluginCatalog.json")
+    try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+    let store = PreferenceStore(directory: f.root)
+    let signer = try TestMarket(store)
+    let package = try signer.package()
+    let key = signer.key.publicKey.rawRepresentation
+    let release = try package.validated(key: key)
+    try signer.catalog(1, releases: [release])
+    try FileManager.default.moveItem(at: signer.directory, to: shared)
+    try FileManager.default.copyItem(at: shared.appendingPathComponent("catalog.json"), to: snapshot)
+    func source() -> MarketSource {
+        MarketSource(key: key, directory: MarketSource.localDirectory(for: app, snapshot: snapshot), snapshot: snapshot)
+    }
+    #expect(source().directory == shared)
+    let market = PluginRegistry(store: store, source: source())
+    await #expect(throws: PluginError.missing) { try await market.download(release) }
+    try PropertyListEncoder().encode(package).write(to: shared.appendingPathComponent(release.filename))
+    try await market.download(release)
+    #expect(market.installed[release.command.id] == release && market.active.isEmpty)
+    try Data("different".utf8).write(to: shared.appendingPathComponent("catalog.json"))
+    #expect(source().directory == adjacent)
+    try Data(contentsOf: snapshot).write(to: shared.appendingPathComponent("catalog.json"))
+    try FileManager.default.createDirectory(at: adjacent, withIntermediateDirectories: true)
+    #expect(source().directory == adjacent)
+}
+
 @MainActor @Test func authenticatedCatalogAndVerifiedInstallation() async throws {
     let f = try Fixture()
     defer { f.remove() }
@@ -207,12 +300,17 @@ private struct TestMarket {
     try Data("replaced".utf8).write(to: binary)
     #expect(throws: PluginError.damaged) { try market.executable(for: release) }
     let update = try fixture.package(version: 2)
+    let next = try update.validated(key: market.source.key)
+    #expect(market.update(for: release) == nil)
+    try fixture.catalog(11, releases: [next])
+    try await market.refresh()
+    #expect(market.update(for: release) == next)
     try market.install(update)
     #expect(market.active.isEmpty && !FileManager.default.fileExists(atPath: binary.path))
-    let next = try update.validated(key: market.source.key)
+    #expect(market.update(for: next) == nil)
     try market.setEnabled(true, for: next)
     #expect(throws: PluginError.stale) { try market.install(package) }
-    try fixture.catalog(11, releases: [], revoked: [next.digest])
+    try fixture.catalog(12, releases: [], revoked: [next.digest])
     try await market.refresh()
     #expect(market.active.isEmpty)
     #expect(throws: PluginError.revoked) { try market.setEnabled(true, for: next) }
