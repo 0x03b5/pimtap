@@ -45,7 +45,7 @@ The last command executes programs from the specified directory. Use only a mark
 
 ### Host on GitHub
 
-The `main` branch of [0x03b5/pimtap-plugins](https://github.com/0x03b5/pimtap-plugins) hosts three Apple Silicon plugins, the signed catalog, and corresponding GPLv3 source. PimTap reads the files directly from GitHub Raw. Users do not need a GitHub account. Contributors can open pull requests in the plugin repository. Maintainers review and sign releases. Restrict write access and protect the publication branch.
+The `main` branch of [0x03b5/pimtap-plugins](https://github.com/0x03b5/pimtap-plugins/blob/main/README.en.md) hosts three Apple Silicon plugins, the signed catalog, and corresponding GPLv3 source. PimTap reads the files directly from GitHub Raw. Users do not need a GitHub account. Contributors can open pull requests in the plugin repository. Maintainers review and sign releases. Restrict write access and protect the publication branch.
 
 To connect a build to this market, run the following command from the app project root. It pins the original market public key locally.
 
