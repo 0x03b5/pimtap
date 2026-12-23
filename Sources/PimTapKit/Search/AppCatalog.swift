@@ -36,10 +36,32 @@ struct AppCatalog {
 
     static func names(for bundleID: String) -> [String] { synonyms[bundleID.lowercased()] ?? [] }
 
-    static func info(at url: URL) -> [String: Any]? { plist(url.appendingPathComponent("Contents/Info.plist")) }
+    static func info(at url: URL) -> [String: Any]? { metadata(at: url)?.info }
 
-    private static func plist(_ url: URL) -> [String: Any]? {
-        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe), data.count < 4_000_000 else { return nil }
+    private static func metadata(at url: URL) -> (info: [String: Any], resources: URL, wrapped: Bool)? {
+        if let info = plist(url.appendingPathComponent("Contents/Info.plist")) {
+            return (info, url.appendingPathComponent("Contents/Resources", isDirectory: true), false)
+        }
+
+        // iPhone and iPad apps on macOS launch from the outer .app. Only use the
+        // declared Wrapper/<name>.app for metadata, never as the launch target.
+        let link = url.appendingPathComponent("WrappedBundle", isDirectory: false)
+        guard let target = try? FileManager.default.destinationOfSymbolicLink(atPath: link.path) else { return nil }
+        let parts = target.split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.count == 2, parts[0] == "Wrapper", !parts[1].hasPrefix("."), parts[1].hasSuffix(".app") else { return nil }
+        let inner = url.appendingPathComponent(target, isDirectory: true)
+        guard let info = plist(inner.appendingPathComponent("Info.plist", isDirectory: false), wrapped: true),
+              info["CFBundlePackageType"] as? String == "APPL" else { return nil }
+        return (info, inner, true)
+    }
+
+    private static func plist(_ url: URL, wrapped: Bool = false) -> [String: Any]? {
+        let limit = 4_000_000
+        // Reject additional symlinks, placeholders and non-regular files inside Wrapper.
+        let data = wrapped
+            ? try? SharedPreferences.readBytes(url, maxBytes: limit - 1)
+            : try? Data(contentsOf: url, options: .mappedIfSafe)
+        guard let data, data.count < limit else { return nil }
         return try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
     }
 
@@ -51,14 +73,16 @@ struct AppCatalog {
             return app
         }
         guard let directory = DiskObject.read(url), directory.kind == .folder, !directory.isPlaceholder,
-              let info = info(at: url), let id = info["CFBundleIdentifier"] as? String, !id.isEmpty,
+              let (info, resources, wrapped) = metadata(at: url), let id = info["CFBundleIdentifier"] as? String, !id.isEmpty,
               info["LSBackgroundOnly"] as? Bool != true else { return nil }
-        let resources = url.appendingPathComponent("Contents/Resources", isDirectory: true)
-        let table = plist(resources.appendingPathComponent("InfoPlist.loctable"))
+        func resource(_ path: String) -> [String: Any]? {
+            plist(resources.appendingPathComponent(path, isDirectory: false), wrapped: wrapped)
+        }
+        let table = resource("InfoPlist.loctable")
         var names: [String] = []
         var englishName: String?
         for locale in ["zh_CN", "zh-Hans", "en", "zh_TW"] {
-            let strings = table?[locale] as? [String: Any] ?? plist(resources.appendingPathComponent("\(locale).lproj/InfoPlist.strings"))
+            let strings = table?[locale] as? [String: Any] ?? resource("\(locale).lproj/InfoPlist.strings")
             if let localized = strings?["CFBundleDisplayName"] as? String ?? strings?["CFBundleName"] as? String,
                !localized.isEmpty, !localized.contains("$(") {
                 names.append(localized)
@@ -66,11 +90,14 @@ struct AppCatalog {
             }
         }
         let english = url.deletingPathExtension().lastPathComponent
-        let chineseName = names.first(where: { $0.unicodeScalars.contains { (0x3400...0x9fff).contains($0.value) } })
+        let bundleNames = [info["CFBundleDisplayName"], info["CFBundleName"]].compactMap { $0 as? String }
+        let displayNames = wrapped ? names + bundleNames.filter { !$0.contains("$(") } : names
+        let chineseName = displayNames.first(where: { $0.unicodeScalars.contains { (0x3400...0x9fff).contains($0.value) } })
             ?? Self.names(for: id).first ?? english
         // Keep every localized name searchable regardless of the display language.
         let title = L.language == "en" ? englishName ?? english : chineseName
-        names += [english, info["CFBundleName"] as? String, info["CFBundleDisplayName"] as? String].compactMap { $0 }
+        names.append(english)
+        names += bundleNames
         names += Self.names(for: id)
         guard let app = DiskObject.read(url, appID: id, name: title), !app.isPlaceholder else { return nil }
         let subtitle = title == english ? (url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath : english

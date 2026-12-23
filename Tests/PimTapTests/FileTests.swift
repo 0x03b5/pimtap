@@ -115,6 +115,67 @@ struct Fixture {
     }
 }
 
+@Test func wrappedAppIndexesLocalizedNamesAndRevalidatesTheOuterApp() throws {
+    let f = try Fixture()
+    defer { f.remove() }
+    let outer = try f.folder("Reader.app").url
+    let inner = "Reader.app/Wrapper/Books.app"
+    let link = outer.appendingPathComponent("WrappedBundle")
+    try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "Wrapper/Books.app")
+    func write(_ file: String, _ values: [String: String]) throws {
+        let data = try PropertyListSerialization.data(fromPropertyList: values, format: .binary, options: 0)
+        try data.write(to: f.file(inner + "/" + file))
+    }
+    try write("Info.plist", ["CFBundleIdentifier": "org.example.books", "CFBundlePackageType": "APPL",
+                             "CFBundleName": "Books", "CFBundleDisplayName": "星海阅读"])
+    try write("zh-Hans.lproj/InfoPlist.strings", ["CFBundleDisplayName": "星海书"])
+    try write("en.lproj/InfoPlist.strings", ["CFBundleDisplayName": "Star Library"])
+    let apps = AppCatalog.load(roots: [f.root], includeFinder: false)
+    try #require(apps.count == 1)
+    let item = apps[0]
+    #expect(item.title == (L.language == "en" ? "Star Library" : "星海书"))
+    for word in ["星海书", "xhs", "xinghaishu", "Star Library", "Reader", "Books"] {
+        #expect(Query(word).match(item) != nil)
+    }
+    let disk = try #require(item.object.local)
+    #expect(disk.url.path == outer.path)
+    #expect(disk.refreshed()?.bundleID == "org.example.books")
+    try FileManager.default.removeItem(at: f.root.appendingPathComponent(inner + "/zh-Hans.lproj/InfoPlist.strings"))
+    let fallback = try #require(AppCatalog.application(at: outer))
+    #expect(fallback.title == (L.language == "en" ? "Star Library" : "星海阅读"))
+    #expect(Query("xhyd").match(fallback) != nil)
+    try write("Info.plist", ["CFBundleIdentifier": "org.example.replaced", "CFBundlePackageType": "APPL"])
+    #expect(disk.refreshed() == nil)
+}
+
+@Test func wrappedAppRejectsRedirectedBundlesAndResources() throws {
+    let f = try Fixture()
+    defer { f.remove() }
+    let manager = FileManager.default
+    let outer = try f.folder("Reader.app").url
+    let inner = try f.folder("Reader.app/Wrapper/Books.app").url
+    let info = try f.file("Reader.app/Wrapper/Books.app/Info.plist",
+                          text: "{ CFBundleIdentifier = org.example.books; CFBundlePackageType = APPL; }")
+    let link = outer.appendingPathComponent("WrappedBundle")
+    #expect(AppCatalog.application(at: outer) == nil)
+    try manager.createSymbolicLink(atPath: link.path, withDestinationPath: inner.path)
+    #expect(AppCatalog.application(at: outer) == nil)
+    try manager.removeItem(at: link)
+    try manager.createSymbolicLink(atPath: link.path, withDestinationPath: "Wrapper/Books.app")
+    let outside = try f.file("Other/InfoPlist.strings", text: "CFBundleDisplayName = ExternalName;")
+    try manager.createSymbolicLink(at: inner.appendingPathComponent("en.lproj"), withDestinationURL: outside.deletingLastPathComponent())
+    let item = try #require(AppCatalog.application(at: outer))
+    #expect(Query("ExternalName").match(item) == nil)
+    let moved = f.root.appendingPathComponent("Other/Info.plist")
+    try manager.moveItem(at: info, to: moved)
+    try manager.createSymbolicLink(at: info, withDestinationURL: moved)
+    #expect(AppCatalog.application(at: outer) == nil)
+    #expect(item.object.local?.refreshed() == nil)
+    try manager.removeItem(at: inner)
+    try manager.createSymbolicLink(at: inner, withDestinationURL: moved.deletingLastPathComponent())
+    #expect(AppCatalog.application(at: outer) == nil)
+}
+
 @MainActor @Test func spotlightNoDegenerateCompoundPredicates() {
     for input in ["wx", "md", "'hello", "md report", ",folder", "a b c"] {
         let predicate = FileSearch.predicate(for: Query(input))
