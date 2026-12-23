@@ -7,7 +7,7 @@ struct ChatPanelChecks {
         _ = NSApplication.shared
         for appearance in [NSAppearance.Name.aqua, .darkAqua] {
             let panel = MainPanel()
-            let chinese = ProcessInfo.processInfo.environment["PIMTAP_LANGUAGE"] == "zh-Hans"
+            let chinese = ProcessInfo.processInfo.environment["PIMTAP_LANGUAGE"] != "en"
             precondition(panel.title == (chinese ? "AI 快速对话" : "AI Quick Chat"))
             panel.appearance = NSAppearance(named: appearance)
             panel.setFrameOrigin(NSPoint(x: -30000, y: -30000))

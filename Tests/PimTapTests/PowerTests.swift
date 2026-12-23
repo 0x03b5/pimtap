@@ -103,7 +103,7 @@ import Testing
 @Test func powerResourcesAreBilingualAndKeepArguments() throws {
     #expect(L.translation("power.wake", in: "en") == "Keep Awake")
     #expect(L.translation("power.wake", in: "zh-Hans") == "保持唤醒")
-    #expect(L.translation("power.wake", in: "fr") == "Keep Awake")
+    #expect(L.translation("power.wake", in: "fr") == "保持唤醒")
     #expect(PowerCommand.wake(.four, lid: true).title.contains(WakeDuration.four.label))
     #expect(PowerCommand.keyboard.title == L.text("power.keyboard"))
 }

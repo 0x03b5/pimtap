@@ -1,6 +1,6 @@
 # Closed-lid builds and recovery
 
-**English** · [简体中文](LidService.zh-CN.md) · [Commands](../README.md#keep-awake-and-cleaning)
+**English** · [简体中文](LidService.zh-CN.md) · [Commands](../README.en.md#keep-awake-and-cleaning)
 
 Standard builds use an idle sleep assertion that macOS releases on exit. They never install a daemon. Keep the lid open. The screen can sleep and the Mac can still lock. **No closed-lid configuration has been certified by this change.**
 

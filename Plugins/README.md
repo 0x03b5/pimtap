@@ -1,12 +1,14 @@
-# Developing and publishing PimTap plugins
+# PimTap 独立插件开发与发布
 
-**English** · [简体中文](README.zh-CN.md)
+**简体中文** · [English](README.en.md)
 
-Each plugin provides one launcher command and one AppKit panel. PimTap keeps the command metadata, signed receipt, and enabled state on the Mac. The executable installs separately, runs when you invoke the command, and exits when its panel closes. See [JSON Formatter](JSON), [AI Quick Chat](Chat), and [Currency Converter](Currency) for working examples.
+一个插件包提供一条主框命令和一个独立的 AppKit 面板。应用只保存命令元数据、认证记录与启停状态。插件程序单独安装，执行命令时启动，面板关闭后退出。首批示例为 [JSON 格式化](JSON)、[AI 快速对话](Chat) 和[全球汇率转换](Currency)。
 
-## Try a local market
+插件默认使用简体中文。通过 PimTap 启动时，插件沿用宿主的界面语言。在「设置 → 通用 → 界面语言」选择 English，退出并重新打开 PimTap 后，再启动插件即可。
 
-On macOS with Swift 6 command line tools, run these commands from the project root.
+## 本机试用
+
+在仓库根目录用带 Swift 6 的 macOS 命令行工具运行以下命令。
 
 ~~~sh
 ./scripts/plugins.sh
@@ -14,21 +16,21 @@ On macOS with Swift 6 command line tools, run these commands from the project ro
 open build/PimTap.app
 ~~~
 
-The first command creates packages for the current architecture, the market public key, and a signed catalog in `build/PluginMarket/`. The second embeds the public key and matching catalog snapshot in the app. Plugin programs stay outside the bundle. Quit any older build, open **Plugin Center → Plugin Market**, install a plugin, and turn it on. Enter its command in the launcher and press Return.
+第一步生成当前架构的独立包、市场公钥和认证目录，输出在 `build/PluginMarket/`。第二步把公钥和匹配的目录快照写入应用，插件程序留在应用外。先前运行的旧版需要退出。打开“插件中心 → 插件市场”，安装一个插件，打开开关后在主框输入命令并回车。
 
-Once you have a complete market, run `./scripts/plugins.sh JSON` to rebuild just the JSON plugin and sign a new catalog. The publisher verifies and reuses the other packages. Increment a plugin's manifest version before changing a published release. Users can then select **Refresh** in the market to get the update. Rebuild the full market if another package is missing, its manifest has changed, or you have switched keys.
+有完整市场后，运行 `./scripts/plugins.sh JSON` 可只重建 JSON 插件并重新签发目录。其他插件沿用已验证的包。修改已发布插件时，先递增清单版本。用户在市场点“刷新”就能获取新目录，无需重打宿主。缺少其他包、换了密钥或另一个清单也有变更时，请重建完整市场。
 
-The first local build creates `~/Library/Application Support/PimTap Publisher/development.key`. Keep it private. CI uses a disposable test key and excludes that key from normal app builds. A standalone app build without a market key supports core features but cannot access the market or import plugins.
+本机开发密钥由脚本首次创建，存放在用户资源库的 `Application Support/PimTap Publisher/development.key`，切勿上传。普通 CI 使用一次性测试密钥，应用打包步骤不会自动采用 CI 测试公钥。单独构建应用且没有预设市场公钥时，核心功能照常工作，市场和导入不可用。
 
-## Contribute a plugin
+## 贡献插件
 
-1. Copy the [JSON manifest](JSON/manifest.json) to `Plugins/Name/manifest.json`. Use your own lowercase reverse domain name as the stable `id`, keep `author` consistent across updates, and start the integer `version` at 1. Supply a title, SF Symbol, description, and 1–16 keywords. PimTap shows the first keyword in the launch hint. Check for conflicts with existing commands and built-in search scopes.
-2. Add `MainPanel.swift` in that directory. Define `MainPanel` as a [PluginPanel](SDK/PluginPanel.swift) subclass with a no-argument initializer. Put testable logic in `Plugins/Logic/Name.swift`. The SDK manages the window, covers sensitive content on focus loss, closes on Esc, submits on ⌘↩, and cancels requests. Preserve these behaviors and test focus loss, close, cancellation, and failures with synthetic data.
-3. Default to `network: false`. If your plugin needs network access, document the service, data sent, user action that triggers it, retention, and potential charges. The entitlement allows outbound connections, so reviewers also check destinations and data handling. Never collect launcher queries, monitor users in the background, download and run code, or log user content.
-4. For local tests, add the directory name to the `plugins` array in the [build script](../scripts/plugins.sh) and build with your development key. Submit the source, tests, license, and permission rationale. Keep signing keys, compiled executables, and test credentials out of contributions.
-5. Maintainers verify authorship and ownership of identifiers, review code and dependencies, and check for command conflicts, sandbox permissions, network behavior, revocation, and cleanup. Only reviewed releases enter the publishing list. The market signature establishes approval.
+1. 参照 [JSON 清单](JSON/manifest.json) 建立 `Plugins/名称/manifest.json`。用自己的小写反向域名作为稳定的 `id`，`author` 在升级期间保持一致。整数 `version` 从 1 开始。填写标题、系统符号、简述和 1 至 16 个关键词。第一个关键词用于显示启动提示，避免与已有命令或内置范围重名。
+2. 在同目录添加 `MainPanel.swift`，定义继承 [PluginPanel](SDK/PluginPanel.swift) 的 `MainPanel` 和无参初始化器。把可单测的处理逻辑放进 `Plugins/Logic/名称.swift`。SDK 提供窗口生命周期、遮盖、Esc 关闭、⌘↩ 提交和取消请求。保留这些行为，使用合成数据测试失焦、关闭、取消和异常路径。
+3. 默认将 `network` 设为 `false`。确需联网时注明服务、发出的内容、触发操作、保存期限和潜在费用。联网授权允许出站连接，域名和数据范围仍需代码审核。禁止收集主框搜索词、后台监控、下载执行其他程序或把用户内容写入日志。
+4. 本地测试可在 [构建脚本](../scripts/plugins.sh) 的 `plugins` 数组中添加目录名，使用自己的开发密钥生成试用市场。提交源码、测试、许可和权限说明供维护者评审。请勿提交签名私钥、预编译程序或测试凭据。
+5. 维护者核对作者、标识归属、代码和依赖，检查命令冲突、沙盒权限、联网行为、撤回与清理，再将通过认证的版本加入正式构建清单。插件自行声明的认证状态不会被采信。贡献者可以独立试用，正式上架由市场维护者签发。
 
-## Verify a build
+## 验证
 
 ~~~sh
 swift test --disable-xctest --no-parallel
@@ -37,41 +39,41 @@ PIMTAP_TEST_MARKET="$PWD/build/PluginMarket" swift run NativeSmoke --offscreen
 PIMTAP_TEST_MARKET="$PWD/build/PluginMarket" swift run NativeSmoke --routes
 ~~~
 
-The last command executes programs from the specified directory. Use only a market you built and reviewed. Tests read the key from that directory. A packaged app trusts only the key pinned at build time.
+最后一条会实际执行目录内的程序，仅用于自己构建和审核过的测试市场。测试密钥从指定目录读取，正常应用只信任打包时固定的公钥。
 
-## Maintain an online market
+## 维护线上市场
 
-### Host on GitHub
+### 用 GitHub 托管
 
-The `main` branch of [0x03b5/pimtap-plugins](https://github.com/0x03b5/pimtap-plugins) hosts three Apple Silicon plugins, the signed catalog, and corresponding GPLv3 source. PimTap reads the files directly from GitHub Raw. Users do not need a GitHub account. Contributors can open pull requests in the plugin repository. Maintainers review and sign releases. Restrict write access and protect the publication branch.
+[0x03b5/pimtap-plugins](https://github.com/0x03b5/pimtap-plugins) 的 `main` 分支提供三个 Apple Silicon 插件、签名目录和 GPLv3 对应源码。应用从 GitHub Raw 直接读取文件，用户无需 GitHub 账号。开发者可在插件仓库提交贡献，维护者审核后签名发布。建议限制托管仓库的写入权限并保护发布分支。
 
-To connect a build to this market, run the following command from the app project root. It pins the original market public key locally.
+要从源码构建接入该市场的应用，在应用项目根目录运行以下命令。这里固定的是首发市场的公钥，客户端不从网络获取信任密钥。
 
 ~~~sh
 PIMTAP_MARKET_URL=github PIMTAP_MARKET_PUBLIC_KEY='TEcynsBBCQYJuVGh+kz4S25U9a7aGdhdwDLONAjypPk=' ./scripts/package.sh
 ~~~
 
-| Resource | Apple Silicon example |
+| 对象 | Apple Silicon 示例 |
 | --- | --- |
-| Repository directory | `arm64/` |
-| Signed catalog | `https://raw.githubusercontent.com/0x03b5/pimtap-plugins/main/arm64/catalog.json` |
-| Plugin package | `arm64/org.pimtap.json-1-arm64.pimtapplugin` |
+| 仓库内目录 | `arm64/` |
+| 认证目录 | `https://raw.githubusercontent.com/0x03b5/pimtap-plugins/main/arm64/catalog.json` |
+| 插件包 | `arm64/org.pimtap.json-1-arm64.pimtapplugin` |
 
-1. Configure the release keys in a trusted environment as described below and run `./scripts/plugins.sh`. When updating one plugin, reuse the other signed packages with a command such as `./scripts/plugins.sh JSON`. Keep published filenames and contents immutable.
-2. Run `./scripts/plugins.sh --export-github` with only the trusted public key in `PIMTAP_MARKET_PUBLIC_KEY`. The script verifies the catalog and every referenced package, then creates an architecture directory under `build/GitHubMarket.XXXXXXXX/` locally. Keep development keys, the full build directory, app checkout, and private history out of the market repository.
-3. Merge the exported `arm64/` into the market repository root, retaining other architectures and older packages still in use. Publish new packages first, check their Raw URLs, and then update `catalog.json`. GitHub caches can delay the visibility of individual files. Use direct downloads without Git LFS pointers or redirects.
-4. Set the app repository's Actions variables to `PIMTAP_MARKET_URL=github` and the release public key in `PIMTAP_MARKET_PUBLIC_KEY`. With the public key already set, use `PIMTAP_MARKET_URL=github ./scripts/package.sh` locally. The script selects the build architecture. Intel requires a separate `x86_64/` build and publication. For a different repository or host, supply the full HTTPS directory URL.
-5. Select **Refresh** in an app configured for the market. Download, install, and enable a plugin. Future releases using the same key and URL are available on refresh. Unconfigured development builds continue to use the directory next to the app.
+1. 在可信环境中按下节配置正式签名密钥并运行 `./scripts/plugins.sh`。后续更新单个插件时可复用其余已经签名的包，例如 `./scripts/plugins.sh JSON`。已发布版本的文件名和内容应保持不变。
+2. 在仅配置了可信公钥 `PIMTAP_MARKET_PUBLIC_KEY` 的环境中执行 `./scripts/plugins.sh --export-github`。脚本校验目录和所有被引用的包，在 `build/GitHubMarket.XXXXXXXX/` 下生成独立的架构目录。导出过程完全在本地完成。不要把开发密钥、完整构建目录、应用仓库或私有历史上传到市场仓库。
+3. 将导出目录下的 `arm64/` 合并到独立市场仓库根目录，保留其余架构和仍在使用的旧包。先提交新包，确认其 Raw 链接可直接访问，再更新 `catalog.json`。GitHub 缓存可能使各文件的可见时间不同。请不要使用 Git LFS 指针或需要重定向的下载链接。
+4. 在应用仓库的 Actions 变量中设置 `PIMTAP_MARKET_URL=github` 和正式公钥 `PIMTAP_MARKET_PUBLIC_KEY`。本地打包也可在设置好公钥后运行 `PIMTAP_MARKET_URL=github ./scripts/package.sh`。脚本按当前构建架构展开地址。Intel 需另行构建并发布 `x86_64/`。其他仓库或自建服务可直接传入完整 HTTPS 目录地址。
+5. 首次发布后，在已配置市场的应用里点“刷新”，选择一个插件下载安装并启用。后续发布沿用同一密钥和地址，用户无需升级应用即可刷新获取新版本。普通本机打包未配置线上市场时仍从应用同级目录中读取。
 
-### Signing and revocation
+### 签名和撤回
 
-1. Use one HTTPS directory per architecture and serve files directly. The build script targets macOS 14 on the local architecture. Development builds use ad hoc signing. Check Developer ID signing, notarization, and Gatekeeper before general distribution.
-2. Use a dedicated Ed25519 key pair. Supply `PIMTAP_MARKET_PRIVATE_KEY` and `PIMTAP_MARKET_PUBLIC_KEY` to `./scripts/plugins.sh` through a secret manager in a trusted release environment. Each is a Base64-encoded raw 32-byte key. Never expose release signing credentials to contribution or pull request builds. Manage app update keys separately.
-3. App packaging needs only `PIMTAP_MARKET_URL` and `PIMTAP_MARKET_PUBLIC_KEY`. CI reads repository variables with those names. Keep the private key out of app builds. Users without a bundled catalog can select **Refresh** to load it.
-4. To revoke a version, add the Base64-encoded SHA-256 digest of its executable to [revoked.json](revoked.json). Remove the plugin from the build list or provide a fixed release, then sign a new catalog. Retain previous revocations. After a successful refresh, users can no longer enable or launch the revoked version. Offline devices know only the last verified revocation list.
+1. 每个架构使用独立的 HTTPS 静态目录，直接提供文件，禁止重定向。当前脚本以本机架构构建，部署目标为 macOS 14。开发产物使用临时代码签名，公开发行前还需验证 Developer ID 签名、公证和 Gatekeeper 行为。
+2. 使用独立的 Ed25519 密钥对。仅在受信发布环境中通过密钥管理服务为 `./scripts/plugins.sh` 注入 `PIMTAP_MARKET_PRIVATE_KEY` 和 `PIMTAP_MARKET_PUBLIC_KEY`，分别是 32 字节原始私钥和公钥的 Base64 编码。不要把签名权限交给投稿或拉取请求构建。市场签名与应用更新签名分开管理。
+3. 应用打包步骤只需设置 `PIMTAP_MARKET_URL` 和 `PIMTAP_MARKET_PUBLIC_KEY`。CI 从同名仓库变量读取这两项。不要给应用构建步骤提供私钥。用户没有本机快照时可点击“刷新”首次加载。
+4. 需要撤回时，把有问题的可执行文件 SHA-256 摘要以 Base64 字符串加入 [revoked.json](revoked.json) 数组，从构建清单移除该插件或提供修正版，再签发更新目录。保留历史撤回项。用户成功刷新后，撤回的版本无法再次启用或运行。离线设备仅知道上一次已验证的撤回记录。
 
-## File format and runtime boundaries
+## 文件和运行边界
 
-[Version 1 of the format](../Sources/PimTapKit/Plugins/PluginFormat.swift) uses a signed JSON catalog. Each binary property list package contains a signed release record and an executable of up to 16 MiB. The record binds the command, author, version, architecture, network declaration, size, and SHA-256 digest. The host verifies the record and contents, then checks the macOS signature, identifier, and sandbox entitlements before launch. The SDK receives only focus and disconnect signals from the host.
+[协议实现](../Sources/PimTapKit/Plugins/PluginFormat.swift)定义版本 1。目录为签名 JSON。独立包为二进制属性列表，包含签名的发行记录和最多 16 MiB 的可执行文件。发行记录绑定命令、作者、版本、架构、联网声明、大小和 SHA-256 摘要。宿主验证记录及内容，执行前另查 macOS 签名、标识和沙盒权限。SDK 仅接收聚焦和断开信号。
 
-PimTap stores local plugins under `Plugins.noindex` in the app data directory. Manual imports and updates require confirmation. If you enable automatic import, PimTap checks `Inbox` on startup and whenever the directory changes. It skips installed IDs and retains successfully imported files with an `.imported` suffix. Enable each new installation and update manually. Removal deletes the local executable and activation record and preserves the original imported package.
+本机插件位于应用数据目录下的 `Plugins.noindex`。手动导入和更新需确认。用户主动启用自动导入后，启动及目录变化时检查 `Inbox`，成功的文件改名保留为 `.imported`。已有标识会跳过。所有新装和更新的插件都需要手动启用。移除操作删除本机程序和启用记录，保留导入的原包。

@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "PimTap",
-    defaultLocalization: "en",
+    defaultLocalization: "zh-Hans",
     platforms: [.macOS(.v14)],
     products: [.executable(name: "PimTap", targets: ["PimTap"])],
     targets: [

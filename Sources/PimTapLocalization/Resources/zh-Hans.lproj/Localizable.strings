@@ -1014,6 +1014,11 @@
 "settings.notRegisteredAddPimtapApp" = "系统未登记。可在“系统登录项…”中添加 PimTap.app。";
 "settings.number" = "⌘ 数字";
 "settings.numberLabel" = "⌥ 数字";
+"settings.language" = "界面语言";
+"settings.languageRestart" = "退出并重新打开 PimTap 后，应用和插件会使用所选语言。";
+"settings.languageCurrent" = "已选择当前界面语言。";
+"settings.languageChinese" = "简体中文";
+"settings.languageEnglish" = "English";
 "settings.onLaunch" = "唤起时";
 "settings.onMultipleDisplaysOpenOn" = "连接多台显示器时，在鼠标所在屏幕唤起。";
 "settings.onlyDownloadedImagesAndPdfs" = "仅加载已下载到本机的图片和 PDF。";

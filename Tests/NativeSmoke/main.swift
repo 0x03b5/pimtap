@@ -866,6 +866,10 @@ final class NativeChecks {
         let local = PreferenceStore(directory: scratch.appendingPathComponent("SettingsLayout"))
         let service = LoginItem(status: { .off }, register: {}, unregister: {}, showSystemSettings: {})
         let settings = Settings(store: local, keys: hot, loginItem: service)
+        let domain = "org.pimtap.LanguageTest." + UUID().uuidString
+        guard let preferences = UserDefaults(suiteName: domain) else { throw SmokeFailure("language test suite") }
+        defer { preferences.removePersistentDomain(forName: domain) }
+        settings.languagePreference = L.Preference(defaults: preferences, domain: domain)
         let form = settings.form
         settings.bookmarkSummary = { _ in L.text("pimTapDelegate.automaticallyLoaded", 12) }
         settings.browserSummary = { _ in L.text("browserAutomation.accessGrantedToTabsIn") }
@@ -926,6 +930,19 @@ final class NativeChecks {
         try check(terminal.trigger == .dollar && !terminal.searchHistory && terminal.source == .zsh, "terminal settings persist immediately")
         local.update { $0.terminalSettings = nil }
         settings.tabs.options[0].performClick(nil)
+        guard let language = form.subviews.compactMap({ $0 as? NSPopUpButton }).first,
+              language.accessibilityLabel() == L.text("settings.language") else { throw SmokeFailure("language picker") }
+        try check(language.itemTitles == ["简体中文", "English"] && language.indexOfSelectedItem == (L.language == "en" ? 1 : 0),
+                  "language picker shows the active language and both native names")
+        let other = L.language == "en" ? 0 : 1
+        language.selectItem(at: other)
+        language.sendAction(language.action, to: language.target)
+        try check(L.Preference(defaults: preferences, domain: domain).selection == (other == 0 ? "zh-Hans" : "en") &&
+                  settings.note.stringValue == L.text("settings.languageRestart"), "language survives reopening with a restart hint")
+        language.selectItem(at: 1 - other)
+        language.sendAction(language.action, to: language.target)
+        try check(settings.languagePreference.selection == L.language && settings.note.stringValue == L.text("settings.languageCurrent"),
+                  "restoring the active language clears the restart hint")
         let groups = form.subviews.compactMap { $0 as? SettingsChoices }
         guard let sizes = groups.first(where: { $0.layoutStyle == .previews }),
               let modes = groups.first(where: { $0.layoutStyle == .modes }),

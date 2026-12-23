@@ -1,6 +1,6 @@
 import Foundation
 
-/// One language per process. macOS includes per-app overrides in the preferred languages.
+/// Use the explicit per-app language, independently of the Mac’s global language list.
 public enum L {
     public static func resolve(_ preferences: [String]) -> String {
         for identifier in preferences {
@@ -11,14 +11,36 @@ public enum L {
             default: continue
             }
         }
-        return "en"
+        return "zh-Hans"
+    }
+
+    public struct Preference {
+        private let defaults: UserDefaults
+        private let domain: String
+
+        public init(defaults: UserDefaults = .standard, domain: String = Bundle.main.bundleIdentifier ?? ProcessInfo.processInfo.processName) {
+            self.defaults = defaults
+            self.domain = domain
+        }
+
+        // Reading the app domain directly excludes NSGlobalDomain's AppleLanguages.
+        public var selection: String? {
+            let languages = defaults.persistentDomain(forName: domain)?["AppleLanguages"] as? [String]
+            return languages.map(L.resolve)
+        }
+
+        public func select(_ language: String) {
+            defaults.set([L.resolve([language])], forKey: "AppleLanguages")
+        }
     }
 
     public static let language: String = {
         #if PIMTAP_PLUGIN
         if let host = ProcessInfo.processInfo.environment["PIMTAP_LANGUAGE"] { return resolve([host]) }
         #endif
-        return resolve(Locale.preferredLanguages)
+        let arguments = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+        if let languages = arguments["AppleLanguages"] as? [String] { return resolve(languages) }
+        return Preference().selection ?? "zh-Hans"
     }()
 
     // Relative dates and list conjunctions need the app language even in a bare
@@ -52,12 +74,12 @@ public enum L {
     #endif
 
     public static func translation(_ key: String, in language: String) -> String {
-        if language == "zh-Hans", let value = chinese[key] { return value }
-        return english[key] ?? key
+        if language == "en", let value = english[key] { return value }
+        return chinese[key] ?? english[key] ?? key
     }
 
     public static func text(_ key: String, _ arguments: Any...) -> String {
-        let singular = arguments.first as? Int == 1 && english[key + ".one"] != nil
+        let singular = arguments.first as? Int == 1 && chinese[key + ".one"] != nil
         let template = translation(singular ? key + ".one" : key, in: language)
         guard !arguments.isEmpty else { return template }
         // Only substitute tokens in the original template. User text may itself contain {2} or %.

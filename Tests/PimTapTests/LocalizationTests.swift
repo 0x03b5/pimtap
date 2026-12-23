@@ -10,18 +10,19 @@ private func table(_ path: String) throws -> [String: String] {
     return try PropertyListDecoder().decode([String: String].self, from: data)
 }
 
-@Test func localizationResolvesAppLanguageAndFallsBackToEnglish() {
+@Test func localizationResolvesAppLanguageAndFallsBackToChinese() {
     if let flag = CommandLine.arguments.firstIndex(of: "-AppleLanguages"), flag + 1 < CommandLine.arguments.count {
         let requested = CommandLine.arguments[flag + 1]
-        if requested == "(en)" || requested == "(fr)" { #expect(L.language == "en") }
-        if requested == "(zh-Hans)" { #expect(L.language == "zh-Hans") }
+        if requested == "(en)" { #expect(L.language == "en") }
+        if requested == "(zh-Hans)" || requested == "(fr)" { #expect(L.language == "zh-Hans") }
     }
     for locale in ["zh-Hans", "zh-CN", "zh_SG", "zh-Hans-US"] { #expect(L.resolve([locale]) == "zh-Hans") }
-    for locale in ["fr", "zh-Hant", "zh-TW", "en-GB"] { #expect(L.resolve([locale]) == "en") }
+    for locale in ["fr", "zh-Hant", "zh-TW"] { #expect(L.resolve([locale]) == "zh-Hans") }
+    #expect(L.resolve(["en-GB"]) == "en")
     #expect(L.resolve(["de-DE", "zh-Hans", "en"]) == "zh-Hans")
     #expect(L.resolve(["en-US", "zh-CN"]) == "en")
-    #expect(L.resolve([]) == "en")
-    #expect(L.translation("actions.open", in: "de") == "Open")
+    #expect(L.resolve([]) == "zh-Hans")
+    #expect(L.translation("actions.open", in: "de") == "打开")
     #expect(L.translation("actions.open", in: "zh-Hans") == "打开")
     #expect(L.locale.language.languageCode?.identifier == (L.language == "en" ? "en" : "zh"))
     #expect(L.locale.region == Locale.current.region)
@@ -71,16 +72,16 @@ private func table(_ path: String) throws -> [String: String] {
     }
 }
 
-@Test func privacyPromptsAreCompleteAndEnglishByDefault() throws {
+@Test func privacyPromptsAreCompleteAndChineseByDefault() throws {
     let info = try Data(contentsOf: project.appendingPathComponent("Resources/Info.plist"))
     let plist = try #require(PropertyListSerialization.propertyList(from: info, format: nil) as? [String: Any])
-    #expect(plist["CFBundleDevelopmentRegion"] as? String == "en")
+    #expect(plist["CFBundleDevelopmentRegion"] as? String == "zh-Hans")
     let keys = Set(plist.keys.filter { $0.hasSuffix("UsageDescription") })
     let english = try table("Resources/en.lproj/InfoPlist.strings")
     let chinese = try table("Resources/zh-Hans.lproj/InfoPlist.strings")
     #expect(Set(english.keys) == keys && Set(chinese.keys) == keys)
     for key in keys {
-        #expect(english[key] == plist[key] as? String)
+        #expect(chinese[key] == plist[key] as? String)
         #expect(english[key] != chinese[key])
     }
 }

@@ -58,7 +58,7 @@ enum PackagedStartup {
     }
 
     private static func hasLocalizations(_ bundle: Bundle) -> Bool {
-        guard bundle.developmentLocalization == "en", let root = bundle.resourceURL else { return false }
+        guard bundle.developmentLocalization == "zh-Hans", let root = bundle.resourceURL else { return false }
         for language in ["en", "zh-Hans"] {
             let folder = root.appendingPathComponent(language + ".lproj")
             func table(_ name: String) -> [String: String]? {

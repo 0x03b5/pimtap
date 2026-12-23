@@ -1014,6 +1014,11 @@
 "settings.notRegisteredAddPimtapApp" = "Not registered. Add PimTap.app in Login Items.";
 "settings.number" = "⌘ number";
 "settings.numberLabel" = "⌥ number";
+"settings.language" = "Language";
+"settings.languageRestart" = "Quit and reopen PimTap to use the selected language in the app and plugins.";
+"settings.languageCurrent" = "The selected language is already in use.";
+"settings.languageChinese" = "简体中文";
+"settings.languageEnglish" = "English";
 "settings.onLaunch" = "On Launch";
 "settings.onMultipleDisplaysOpenOn" = "On multiple displays, open on the screen with the pointer.";
 "settings.onlyDownloadedImagesAndPdfs" = "Only downloaded images and PDFs.";

@@ -11,6 +11,7 @@ final class Settings: NSObject, NSWindowDelegate {
     let backupStatus = Style.label(size: 13, color: .secondaryLabelColor)
     let keys: HotKeys
     let loginItem: LoginItem
+    var languagePreference = L.Preference()
     let updates = AppUpdates()
     let loginSwitch = PreferenceSwitch()
     private let loginStatus = Style.label(size: 11.5, color: .secondaryLabelColor)
@@ -317,7 +318,7 @@ final class Settings: NSObject, NSWindowDelegate {
         }
         if flags.isEmpty && [123, 124].contains(code) && !(panel.firstResponder is NSTextView) {
             if panel.firstResponder is NSSwitch { return true }
-            if panel.firstResponder is NSSlider { return false }
+            if panel.firstResponder is NSSlider || panel.firstResponder is Picker { return false }
             let group = (panel.firstResponder as? NSView)?.superview as? SettingsChoices
             (group ?? tabs).move(code == 123 ? -1 : 1)
             return true
@@ -370,6 +371,21 @@ final class Settings: NSObject, NSWindowDelegate {
     }
 
     func general() {
+        let languages = ["zh-Hans", "en"]
+        let selection = languagePreference.selection ?? L.language
+        let language = Picker([L.text("settings.languageChinese"), L.text("settings.languageEnglish")],
+                              selected: languages.firstIndex(of: selection) ?? 0) { [weak self] index in
+            guard let self, let value = languages[safe: index] else { return }
+            languagePreference.select(value)
+            message(L.text(value == L.language ? "settings.languageCurrent" : "settings.languageRestart"))
+        }
+        language.setAccessibilityLabel(L.text("settings.language"))
+        language.setAccessibilityHelp(L.text("settings.languageRestart"))
+        language.toolTip = L.text("settings.languageRestart")
+        form.label(L.text("settings.language"), width: 260)
+        form.add(language, x: 278, width: 218, height: 29, advance: 36)
+        if selection != L.language { message(L.text("settings.languageRestart")) }
+
         form.title(L.text("settings.onLaunch"), small: true)
         let size = SettingsChoices([L.text("settings.compact"), L.text("settings.expanded")], layout: .previews, name: L.text("settings.onLaunch"))
         size.selectedSegment = defaults.expanded ? 1 : 0

@@ -1,6 +1,6 @@
 # PimTap · 原生验收记录
 
-2026-12-22 · [启动与配置](../README.zh-CN.md) · [原型试验](Validation.md) · [产品验收条件](PRD.md)
+2026-12-22 · [启动与配置](../README.md) · [原型试验](Validation.md) · [产品验收条件](PRD.md)
 
 本轮在两台 Apple Silicon Mac 上执行。本机为 macOS 27.3、Swift 6.4.4，第二台为 macOS 27.0.1、Swift 6.4.2。两台均使用 Chrome 159 和本地临时签名。部署目标为 macOS 14，尚未在最低版本和 Intel Mac 上实测。
 
@@ -89,7 +89,7 @@ done
 - Release Swift 测试通过 44 项，涵盖两代设置导入、保留已有数据、拒绝链接重定向、禁止混用不同版本的排序记录，以及两项性能测试。
 - 以 `swift run NativeSmoke --packaged-startup --project-open --installed-editors` 通过 30 项检查。分别在独立主目录验证从 Keyaroo 和 MacLauncher 升级，覆盖首次引导、静默启动、项目交接、Toolbox 和 Zed 的 Tab 操作。登录项测试使用模拟服务。
 - 在已解锁的桌面执行 `swift run NativeSmoke --require-spotlight --installed-editors --project-open --cycles --launch`，198 项全部通过。测试只向本进程投递 Carbon 事件，旧应用标识不会触发动作。连续 100 次唤起均保留首字符，P95 为 19.75 毫秒。已验证真实 Spotlight 检索和系统计算器启动。
-- PimTap Bridge 的 14 项扩展单测及两套隔离 Chrome 配置的 7 组集成测试均通过。保留扩展 ID，原生连接名称改为 `org.pimtap.tabs`。升级步骤见[使用说明](../README.zh-CN.md#从旧版升级)。
+- PimTap Bridge 的 14 项扩展单测及两套隔离 Chrome 配置的 7 组集成测试均通过。保留扩展 ID，原生连接名称改为 `org.pimtap.tabs`。升级步骤见[使用说明](../README.md#从旧版升级)。
 
 ## 0.4.0 · Keyaroo 改名验证（构建 4）
 
@@ -220,6 +220,6 @@ npm install --prefix "$qa_dir" --ignore-scripts --no-audit --no-fund playwright-
 NODE_PATH="$qa_dir/node_modules" node Tests/ChromeIntegration/run.mjs
 ```
 
-测试通过 Playwright 本地管道启用扩展调试，只在新建的临时配置中加载。日常使用请按 [README](../README.zh-CN.md) 手动授权，勿给常用浏览器添加测试启动参数。
+测试通过 Playwright 本地管道启用扩展调试，只在新建的临时配置中加载。日常使用请按 [README](../README.md) 手动授权，勿给常用浏览器添加测试启动参数。
 
 **验收边界**　Chrome 已验证普通窗口中的切回、撤销和断开。扩展单元测试另覆盖隐私窗口、未知状态、标签移动和并发导航。配置标识无法证明网站登录身份。Edge 的书签使用合成文件，未在 Edge 内验收标签切换。Safari 仅验证了书签文件解析。共享网盘、云端文件下载和可选插件未列入这轮原生验收。
