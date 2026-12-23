@@ -1,0 +1,46 @@
+name: Prepare a PimTap disk image
+description: Verify the build, create the installer and retain only encrypted symbols
+inputs:
+  arch:
+    description: Expected architecture of the packaged app
+    required: true
+outputs:
+  base:
+    description: Shared filename prefix for this version
+    value: ${{ steps.image.outputs.base }}
+runs:
+  using: composite
+  steps:
+    - id: image
+      shell: bash
+      env:
+        ARCH: ${{ inputs.arch }}
+      run: |
+        app=build/PimTap.app
+        test "$(lipo -archs "$app/Contents/MacOS/PimTap")" = "$ARCH"
+        version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
+        base="PimTap-$version-${GITHUB_SHA:0:12}"
+        if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+          ./scripts/release-tag.sh "$GITHUB_REF_NAME" "$version"
+          base="PimTap-${GITHUB_REF_NAME#v}"
+        fi
+        mkdir build/dist
+        ./scripts/dmg.sh "$app" "build/dist/$base-$ARCH.dmg"
+        echo "base=$base" >> "$GITHUB_OUTPUT"
+    # Readers of public repos can download artifacts. Never upload a raw dSYM.
+    - id: symbols
+      shell: bash
+      run: |
+        symbols=("$RUNNER_TEMP"/PimTap-symbols/PimTap-*/PimTap.dSYM)
+        test "${#symbols[@]}" -eq 1 && test -d "${symbols[0]}" || exit 1
+        folder=$(dirname "${symbols[0]}")
+        /usr/bin/aa archive -D "$folder" -recipient-pub .github/dsym-recipient.pem -o "$folder.dSYM.aea"
+        echo "file=$folder.dSYM.aea" >> "$GITHUB_OUTPUT"
+        echo "name=$(basename "$folder").dSYM" >> "$GITHUB_OUTPUT"
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ steps.symbols.outputs.name }}-${{ github.run_attempt }}
+        path: ${{ steps.symbols.outputs.file }}
+        if-no-files-found: error
+        compression-level: 0
+        retention-days: 90
