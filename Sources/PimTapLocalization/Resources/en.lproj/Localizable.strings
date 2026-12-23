@@ -269,7 +269,7 @@
 "clipController.thisItemExpiredOrWas" = "This item expired or was removed.";
 "clipController.tryAnotherSearchOrSwitch" = "Try another search or switch groups.";
 "clipController.updatesR" = "Updates  ⌘R";
-"clipDialogs.allowPimtapUnderAccessibilityIn" = "Allow PimTap under Accessibility in System Settings, then use the shortcut to paste into the original field. If PimTap can’t verify the target, it only copies.";
+"clipDialogs.allowPimtapUnderAccessibilityIn" = "Allow PimTap in System Settings → Privacy & Security → Accessibility. Focus the text field, reopen history, then double-click or press Return to paste.";
 "clipDialogs.alsoExcludeTheseAppsComma" = "Also exclude these apps (comma-separated bundle IDs)";
 "clipDialogs.autoPaste" = "Auto-Paste";
 "clipDialogs.autoPasteAccessibility" = "Auto-Paste & Accessibility…";
@@ -355,6 +355,7 @@
 "clipSurface.allSnippets" = "All Snippets";
 "clipSurface.clipboardAndSnippetsList" = "Clipboard and snippets list";
 "clipSurface.dragToReorderRightClick" = " · Drag to reorder, right-click to manage";
+"clipSurface.enablePaste" = "Enable Paste…  ↩";
 "clipSurface.historyGroupsAndMoreActions" = "History, groups and more actions";
 "clipSurface.newSnippet" = " New Snippet";
 "clipSurface.newSnippetN" = "New Snippet ⌘N";

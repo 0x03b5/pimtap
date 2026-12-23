@@ -21,7 +21,7 @@ final class NativeChecks {
     private var field: QueryField { launcher.field }
     private var session: SearchSession { launcher.session }
     private var checks = 0
-    private var output: URL { project.appendingPathComponent(".build/Smoke", isDirectory: true) }
+    var output: URL { project.appendingPathComponent(".build/Smoke", isDirectory: true) }
     private let hot = HotKeys()
     private var sendingFixture = false
 
@@ -2308,6 +2308,9 @@ Task { @MainActor in
         if CommandLine.arguments.contains("--installed-projects") { try await checks.installedProjects() }
         else if CommandLine.arguments.contains("--reopen") { try await checks.reopen() }
         else if CommandLine.arguments.contains("--routes") { try await checks.routes() }
+        else if CommandLine.arguments.contains("--clip-focus") { try await checks.clipFocus() }
+        else if CommandLine.arguments.contains("--clip-access") { try checks.clipAccess() }
+        else if CommandLine.arguments.contains("--clip-paste") { try await checks.clipPaste() }
         else if CommandLine.arguments.contains("--paths") { try await checks.pathBrowsing() }
         else if CommandLine.arguments.contains("--appearance") { try await checks.appearance() }
         else if CommandLine.arguments.contains("--offscreen") { try await checks.offscreen() }

@@ -59,7 +59,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         connectLearning()
         launcher.openClips = { [weak self] in
             guard let self else { return }
-            toggleClips(allowPaste: true, initial: session.query.clipFeature == .snippets ? .snippets : .all)
+            toggleClips(initial: session.query.clipFeature == .snippets ? .snippets : .all)
         }
         if store.value.pluginAutoImport == true {
             do { try store.plugins.watchInbox(true) }
@@ -118,6 +118,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
     }
 
     public func applicationWillTerminate(_ notification: Notification) {
+        clips?.cancelPendingPaste()
         clipMonitor?.stop()
         try? store.plugins.watchInbox(false)
         if let clips, clips.panel.isVisible { clips.close(resume: false) }
@@ -151,6 +152,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
     @objc private func wake() { startRecording() }
 
     @objc private func sleep() {
+        clips?.cancelPendingPaste()
         clipMonitor?.stop()
         if let clips, clips.panel.isVisible { clips.close(resume: false) }
         menuRabbit?.reset()
@@ -198,7 +200,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
             let clipKey = keys.active(.clipboard)?.display ?? (store.value.clips.shortcut == nil ? "" : L.text("pimTapDelegate.shortcutInactive"))
             let clipState = store.value.clips.recording ? (clipMonitor?.needsPermission == true ? L.text("pimTapDelegate.needsAccess") : L.text("pimTapDelegate.recording")) : ""
             menu.addItem(MenuItem(store.value.clipTitle + clipState, icon: "doc.on.clipboard", hint: clipKey) { [weak self] in
-                self?.toggleClips(allowPaste: false)
+                self?.toggleClips()
             })
         }
         menu.addItem(MenuItem(L.text("pimTapDelegate.quickStart"), icon: "questionmark.circle", hint: "⌘/") { [weak self] in
@@ -248,14 +250,14 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         if clipMonitor == nil { monitor.start(); clipMonitor = monitor }
         let controller = ClipController(store: store, monitor: monitor)
         controller.onChange = { [weak self] in self?.updateMenu() }
-        controller.onClose = { [weak self] resume in
+        controller.onClose = { [weak self, weak controller] resume in
             guard let self else { return }
             let fromSettings = managingClips
             managingClips = false
-            // A failed paste can immediately reopen this panel. Wait for the
-            // action to finish before releasing the UI and the snippet snapshot.
-            Task { @MainActor [weak self] in
-                guard let self, let clips, !clips.panel.isVisible else { return }
+            // Keep the controller alive through the final focus and pasteboard checks.
+            Task { @MainActor [weak self, weak controller] in
+                await controller?.pendingPaste?.value
+                guard let self, let clips, clips === controller, !clips.panel.isVisible, clips.pendingPaste == nil else { return }
                 clips.library.unloadSnippets()
                 self.clips = nil
                 if !store.value.clips.recording && clips.library.history.isEmpty {
@@ -288,6 +290,8 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func releaseClips() -> Bool {
+        // A different command can arrive after the panel closes but before ⌘V.
+        clips?.cancelPendingPaste()
         guard let clips, clips.panel.isVisible else { return true }
         if let dialog = clips.dialog ?? clips.panel.attachedSheet { dialog.makeKeyAndOrderFront(nil); return false }
         guard !clips.view.input.isComposing else { return false }
@@ -295,7 +299,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
-    private func toggleClips(allowPaste: Bool, initial: ClipScope = .all) {
+    private func toggleClips(initial: ClipScope = .all) {
         if let plugin = launcher.pluginProcess { plugin.focus(); return }
         guard store.value.hasClips else { return }
         if settings.isOpen { settings.focus(); return }
@@ -306,7 +310,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         if let dialog = clips.dialog ?? clips.panel.attachedSheet { dialog.makeKeyAndOrderFront(nil); return }
         if clips.panel.isVisible { clips.close(resume: true); return }
         if launcher.hasSession { launcher.suspendPanel() }
-        clips.show(allowPaste: allowPaste, initial: initial)
+        clips.show(allowPaste: true, initial: initial)
     }
 
     private func openSettings(_ page: SettingsPage) {
@@ -366,7 +370,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         guard launcher.openDialog == nil, !launcher.field.isComposing else { return }
         if target != .clipboard, !releaseClips() { return }
         switch target {
-        case .clipboard: toggleClips(allowPaste: true)
+        case .clipboard: toggleClips()
         case .launcher: launcher.toggle()
         case .item(let id):
             guard let binding = store.value.bindings.first(where: { $0.target.id == id }),

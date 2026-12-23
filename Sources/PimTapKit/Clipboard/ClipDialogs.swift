@@ -64,6 +64,14 @@ extension ClipController {
         else { menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.more.bounds.maxY), in: view.more) }
     }
 
+    func explainAutoPaste() {
+        confirm(L.text("clipDialogs.autoPaste"), L.text("clipDialogs.allowPimtapUnderAccessibilityIn"), L.text("clipDialogs.openSettings")) { [weak self] in
+            self?.close(resume: false)
+            if !CGPreflightPostEventAccess() { _ = CGRequestPostEventAccess() }
+            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") { NSWorkspace.shared.open(url) }
+        }
+    }
+
     func actionsMenu() -> NSMenu {
         let menu = NSMenu()
         if let current {
@@ -111,10 +119,7 @@ extension ClipController {
         }
         if menu.numberOfItems > 0 { menu.addItem(.separator()) }
         menu.addItem(MenuItem(L.text("clipDialogs.autoPasteAccessibility"), icon: "accessibility") { [weak self] in
-            self?.confirm(L.text("clipDialogs.autoPaste"), L.text("clipDialogs.allowPimtapUnderAccessibilityIn"), L.text("clipDialogs.openSettings")) { [weak self] in
-                self?.close(resume: false)
-                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") { NSWorkspace.shared.open(url) }
-            }
+            self?.explainAutoPaste()
         })
         return menu
     }

@@ -269,7 +269,7 @@
 "clipController.thisItemExpiredOrWas" = "该记录已过期或移除。";
 "clipController.tryAnotherSearchOrSwitch" = "试试其他关键词，或切换分组。";
 "clipController.updatesR" = "有更新  ⌘R";
-"clipDialogs.allowPimtapUnderAccessibilityIn" = "要在原输入框直接粘贴，请在系统设置的“辅助功能”中允许 PimTap，再用快捷键唤起。无法确认目标时仅复制。";
+"clipDialogs.allowPimtapUnderAccessibilityIn" = "在“系统设置 → 隐私与安全性 → 辅助功能”中允许 PimTap。回到输入框，重新打开历史，双击或按回车即可粘贴。无法确认输入框时仅复制。";
 "clipDialogs.alsoExcludeTheseAppsComma" = "另行排除的应用（Bundle ID，用逗号分隔）";
 "clipDialogs.autoPaste" = "自动粘贴";
 "clipDialogs.autoPasteAccessibility" = "自动粘贴与辅助功能…";
@@ -355,6 +355,7 @@
 "clipSurface.allSnippets" = "全部片段";
 "clipSurface.clipboardAndSnippetsList" = "剪贴板与片段列表";
 "clipSurface.dragToReorderRightClick" = " · 拖动排序，右键管理";
+"clipSurface.enablePaste" = "启用粘贴…  ↩";
 "clipSurface.historyGroupsAndMoreActions" = "历史记录、分组与更多操作";
 "clipSurface.newSnippet" = " 新建片段";
 "clipSurface.newSnippetN" = "新建片段 ⌘N";

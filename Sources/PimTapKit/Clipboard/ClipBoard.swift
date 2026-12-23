@@ -168,6 +168,8 @@ final class ClipMonitor {
 // or paste into a replacement window/field if focus moved during selection.
 @MainActor
 struct PasteTarget {
+    static var hasAccess: Bool { AXIsProcessTrusted() && CGPreflightPostEventAccess() }
+
     private let app: NSRunningApplication
     private let window: AXUIElement
     private let field: AXUIElement
@@ -184,13 +186,31 @@ struct PasteTarget {
     }
 
     init?(_ options: ClipOptions) {
-        guard AXIsProcessTrusted(), !IsSecureEventInputEnabled(), let app = NSWorkspace.shared.frontmostApplication,
+        self.init(options, whileSelecting: nil)
+    }
+
+    private init?(_ options: ClipOptions, whileSelecting original: PasteTarget?) {
+        guard Self.hasAccess, !IsSecureEventInputEnabled(), let app = NSWorkspace.shared.frontmostApplication,
               app != .current, let bundle = app.bundleIdentifier, !options.excludes(bundle) else { return nil }
         let root = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(root, 0.12)
-        guard let window = Self.element(kAXFocusedWindowAttribute, of: root),
-              let field = Self.element(kAXFocusedUIElementAttribute, of: root),
-              let role = Self.attribute(kAXRoleAttribute, of: field) as? String,
+        guard let window = Self.element(kAXFocusedWindowAttribute, of: root) else { return nil }
+        var value: CFTypeRef?
+        let field: AXUIElement
+        switch AXUIElementCopyAttributeValue(root, kAXFocusedUIElementAttribute as CFString, &value) {
+        case .success:
+            guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+            field = value as! AXUIElement
+        case .noValue:
+            // Electron can withhold the app-level focus while our panel owns the keyboard.
+            // Only the original field can vouch for itself, and only before the write.
+            guard let original, original.app == app, CFEqual(original.window, window),
+                  Self.attribute(kAXFocusedAttribute, of: original.field) as? Bool == true,
+                  let owner = Self.element(kAXWindowAttribute, of: original.field), CFEqual(owner, window) else { return nil }
+            field = original.field
+        default: return nil
+        }
+        guard let role = Self.attribute(kAXRoleAttribute, of: field) as? String,
               [kAXTextAreaRole, kAXTextFieldRole, kAXComboBoxRole].contains(role),
               Self.attribute(kAXSubroleAttribute, of: field) as? String != kAXSecureTextFieldSubrole else { return nil }
         self.app = app
@@ -198,8 +218,8 @@ struct PasteTarget {
         self.field = field
     }
 
-    func matches(_ options: ClipOptions) -> Bool {
-        guard !app.isTerminated, let live = PasteTarget(options) else { return false }
+    func matches(_ options: ClipOptions, panelIsKey: Bool = false) -> Bool {
+        guard !app.isTerminated, let live = PasteTarget(options, whileSelecting: panelIsKey ? self : nil) else { return false }
         return live.app == app && CFEqual(live.window, window) && CFEqual(live.field, field)
     }
 

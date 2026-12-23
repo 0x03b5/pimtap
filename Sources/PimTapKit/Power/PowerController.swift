@@ -19,7 +19,6 @@ import PowerSupport
     private var display: Process?
     private var filter: KeyboardCleaning?
     private var panel: CleaningPanel?
-    private var receipt: NSPanel?
     private weak var wakeItem: NSMenuItem?
     private weak var endItem: NSMenuItem?
     private var shuttingDown = false
@@ -54,7 +53,7 @@ import PowerSupport
     @objc private func pause(_ note: Notification) {
         preparing?.cancel()
         preparing = nil
-        receipt?.orderOut(nil)
+        ActionReceipt.dismiss()
         standalone?.end(false)
         endCleaning()
         if note.name == NSWorkspace.sessionDidResignActiveNotification, lid != nil {
@@ -166,7 +165,7 @@ import PowerSupport
         if let standalone { standalone.makeKeyAndOrderFront(nil); return }
         if let dialog = launcher?.openDialog { dialog.makeKeyAndOrderFront(nil); return }
         if command != .stop && launcher?.field.isComposing == true { return }
-        receipt?.orderOut(nil)
+        ActionReceipt.dismiss()
         switch command {
         case .invalid: break
         case .wake(let time, let closed):
@@ -229,42 +228,11 @@ import PowerSupport
     }
     private func report(_ key: String) {
         guard !shuttingDown else { return }
-        showReceipt(L.text(key))
-    }
-    private func showReceipt(_ text: String) {
-        guard let area = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame else { return }
-        let label = Style.paragraph(text, size: 14, weight: .semibold, color: .labelColor)
-        let width = min(area.width - 32, min(460, ceil(label.intrinsicContentSize.width) + 40))
-        let size = label.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width - 20, height: 500))
-        let height = max(48, ceil(size?.height ?? 22) + 26)
-        let frame = NSRect(x: area.midX - width / 2, y: area.maxY - height - 32, width: width, height: height)
-        let window = NSPanel(contentRect: frame, styleMask: [.nonactivatingPanel, .titled, .fullSizeContentView],
-                             backing: .buffered, defer: false)
-        window.titlebarAppearsTransparent = true
-        window.titleVisibility = .hidden
-        window.level = .statusBar
-        window.isReleasedWhenClosed = false
-        window.hidesOnDeactivate = false
-        window.ignoresMouseEvents = true
-        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
-        label.alignment = .center
-        window.contentView?.addSubview(label)
-        label.place(10, 13, width - 20, height - 26)
-        receipt?.orderOut(nil)
-        receipt = window
-        window.orderFrontRegardless()
-        NSAccessibility.post(element: window, notification: .announcementRequested,
-                             userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
-        Task { [weak self, weak window] in
-            try? await Task.sleep(for: .seconds(height > 48 ? 8 : 3))
-            guard let self, let window, receipt === window else { return }
-            window.orderOut(nil)
-            receipt = nil
-        }
+        ActionReceipt.show(L.text(key))
     }
     private func start(_ time: WakeDuration, closed: Bool) {
         guard !transition, !shuttingDown else { return }
-        if closed, let reason = LidConnection.restriction { showReceipt(reason); return }
+        if closed, let reason = LidConnection.restriction { ActionReceipt.show(reason); return }
         guard let next = WakeAssertion(time) else { report("power.wakeFailed"); return }
         let session = launcher?.sessionID
         let end: ContinuousClock.Instant? = time == .unlimited ? nil : .now + .seconds(time.seconds)
@@ -276,7 +244,7 @@ import PowerSupport
             nextRenewal = .now + .seconds(10)
             refresh()
             if session == launcher?.sessionID { launcher?.dismiss(restore: true) }
-            showReceipt(L.text(closed ? "power.lidDuration" : "power.wakeDuration", endLabel))
+            ActionReceipt.show(L.text(closed ? "power.lidDuration" : "power.wakeDuration", endLabel))
         }
         if closed {
             guard !needsRecovery || lid != nil else { report("power.recoveryHint"); return }
@@ -286,7 +254,7 @@ import PowerSupport
             needsRecovery = true
             transition = true
             refresh()
-            showReceipt(L.text("power.checking"))
+            ActionReceipt.show(L.text("power.checking"))
             client.lost = { [weak self] in self?.lostConnection() }
             client.send(.apply(time)) { [weak self, weak client] ok in
                 guard let self, let client, self.lid === client else { return }

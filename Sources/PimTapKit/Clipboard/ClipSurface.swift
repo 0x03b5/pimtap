@@ -99,6 +99,7 @@ final class ClipSurface: Canvas, NSTableViewDelegate, NSTableViewDataSource {
     let preview = Button(L.text("clipSurface.previewY"))
     let edit = Button()
     let copy = Button(L.text("clipController.copyC"))
+    let enablePaste = Button(L.text("clipSurface.enablePaste"), hint: L.text("clipDialogs.autoPasteAccessibility"))
     let paste = Button(L.text("clipSurface.paste"))
     let empty = Style.label(size: 15, weight: .medium)
     let hint = Style.label(size: 13, color: Style.muted)
@@ -144,8 +145,10 @@ final class ClipSurface: Canvas, NSTableViewDelegate, NSTableViewDataSource {
         for label in [empty, hint, notice] { label.alignment = .center }
         start.currentlySelected = true
         paste.currentlySelected = true
+        enablePaste.isHidden = true
+        enablePaste.currentlySelected = true
         notice.isHidden = true
-        install(tabs, add, topLine, input, new, more, middleLine, scroll, bottomLine, status, preview, edit, copy, paste, empty, hint, start, notice)
+        install(tabs, add, topLine, input, new, more, middleLine, scroll, bottomLine, status, enablePaste, preview, edit, copy, paste, empty, hint, start, notice)
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -164,8 +167,9 @@ final class ClipSurface: Canvas, NSTableViewDelegate, NSTableViewDataSource {
         table.tableColumns.first?.width = scroll.contentSize.width
         bottomLine.place(0, h - 48, w, 1)
         let y = h - 40
-        let right = paste.isHidden ? w : w - 80
+        let right = !enablePaste.isHidden ? w - 134 : (paste.isHidden ? w : w - 80)
         status.place(12, y, min(218, right - 362), 32)
+        enablePaste.place(w - 144, y, 132, 32)
         preview.place(right - 336, y, 102, 32)
         edit.place(right - 232, y, 140, 32)
         copy.place(right - 89, y, 78, 32)

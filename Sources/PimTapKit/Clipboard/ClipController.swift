@@ -28,7 +28,16 @@ final class ClipController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     var presentedHistory: UUID?
     var onClose: ((Bool) -> Void)?
     var onChange: (() -> Void)?
-    private var target: PasteTarget?
+    enum Destination {
+        case copyOnly, needsAccess, paste(PasteTarget), invalidated
+
+        @MainActor static func capture(_ options: ClipOptions) -> Self {
+            if let target = PasteTarget(options) { return .paste(target) }
+            return PasteTarget.hasAccess ? .copyOnly : .needsAccess
+        }
+    }
+    private var destination = Destination.copyOnly
+    private(set) var pendingPaste: Task<Void, Never>?
     private var outside: Any?
     private var closing = false
     private var pending = false
@@ -86,6 +95,7 @@ final class ClipController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         view.edit.handler = { [weak self] in self?.edit(self?.current) }
         view.copy.handler = { [weak self] in self?.perform(paste: false) }
         view.paste.handler = { [weak self] in self?.perform(paste: true) }
+        view.enablePaste.handler = { [weak self] in self?.explainAutoPaste() }
     }
 
     func position() {
@@ -97,10 +107,20 @@ final class ClipController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     }
 
     func show(allowPaste: Bool, initial: ClipScope = .all) {
+        show(destination: allowPaste ? .capture(options) : .copyOnly, initial: initial)
+    }
+
+    func cancelPendingPaste() {
+        pendingPaste?.cancel()
+        pendingPaste = nil
+    }
+
+    func show(destination: Destination, initial: ClipScope = .all) {
         guard store.value.hasClips else { return }
         if let dialog { dialog.makeKeyAndOrderFront(nil); return }
+        cancelPendingPaste()
+        self.destination = destination
         monitor.tick()
-        target = allowPaste ? PasteTarget(options) : nil
         position()
         library.refresh(options)
         scope = scopes.contains(initial) ? initial : .all
@@ -134,17 +154,18 @@ final class ClipController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
 
     private func blur() {
         guard panel.isVisible else { return }
-        target = nil
+        destination = .invalidated
         if dialog == nil && panel.attachedSheet == nil { close(resume: false) }
         else { footer() }
     }
 
     func close(resume: Bool) {
         guard !closing else { return }
+        cancelPendingPaste()
         closing = true
         defer { closing = false }
         if let outside { NSEvent.removeMonitor(outside); self.outside = nil }
-        target = nil
+        destination = .copyOnly
         dialog?.onResignKey = nil
         dialog?.completion = nil
         dialog?.end(false)
@@ -263,24 +284,40 @@ final class ClipController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         view.status.setAccessibilityHelp(view.status.toolTip)
         view.edit.title = current?.isSnippet == true ? L.text("clipController.editE") : L.text("clipController.saveSnippetS")
         view.edit.setAccessibilityLabel(view.edit.title)
-        view.copy.title = target == nil ? L.text("clipController.copy") : L.text("clipController.copyC")
-        view.copy.currentlySelected = target == nil
+        let copyDefault: Bool
+        switch destination {
+        case .copyOnly: copyDefault = true
+        case .needsAccess, .paste, .invalidated: copyDefault = false
+        }
+        view.copy.title = copyDefault ? L.text("clipController.copy") : L.text("clipController.copyC")
+        view.copy.currentlySelected = copyDefault
         view.copy.setAccessibilityLabel(view.copy.title)
         view.needsLayout = true
-        view.copy.toolTip = target == nil ? L.text("clipController.copyOnlyAutoPasteRequires") : L.text("clipController.copyOnly")
+        view.copy.toolTip = copyDefault ? L.text("clipController.copyOnlyAutoPasteRequires") : L.text("clipController.copyOnly")
         view.status.isHidden = !view.notice.isHidden
-        for button in [view.preview, view.edit, view.copy, view.paste] {
-            button.isHidden = (button === view.edit && !snippetsEnabled) || current == nil || !view.notice.isHidden || (button === view.paste && target == nil)
-        }
+        let hideActions = current == nil || !view.notice.isHidden
+        view.preview.isHidden = hideActions
+        view.edit.isHidden = hideActions || !snippetsEnabled
+        view.copy.isHidden = hideActions
+        view.paste.isHidden = true
+        view.enablePaste.isHidden = true
+        if case .paste = destination { view.paste.isHidden = hideActions }
+        if case .needsAccess = destination { view.enablePaste.isHidden = hideActions }
     }
 
     func perform(paste: Bool, rich: Bool = false) {
         guard let clip = current, !input.isComposing, dialog == nil, panel.attachedSheet == nil else { return }
         if library.refresh(options) { reload(keeping: clip.id, selectFirst: false) }
         guard current?.id == clip.id else { notice(L.text("clipController.itemExpiredSelectAnother")); return }
-        let destination = paste ? target : nil
-        if let destination, !destination.matches(options) {
-            target = nil
+        let target: PasteTarget?
+        switch paste ? destination : .copyOnly {
+        case .copyOnly: target = nil
+        case .needsAccess:
+            explainAutoPaste()
+            return
+        case .paste(let original) where original.matches(options, panelIsKey: panel.isKeyWindow): target = original
+        case .paste, .invalidated:
+            destination = .invalidated
             notice(L.text("clipController.focusChangedClipboardUnchangedPress"))
             return
         }
@@ -288,10 +325,19 @@ final class ClipController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         guard ClipBoard.write(clip, to: board, rich: rich) else { notice(L.text("clipController.canTWriteToThe")); return }
         let count = board.changeCount
         close(resume: false)
-        guard let destination else { return }
-        if !destination.paste(options, board: board, count: count) {
-            show(allowPaste: false)
-            notice(L.text("clipController.copiedTheTargetOrContent"))
+        guard let target else { return }
+        // orderOut returns before the external app necessarily has keyboard focus.
+        // Allow the triggering event to finish, then validate and send exactly once.
+        let deadline = ContinuousClock.now.advanced(by: .milliseconds(500))
+        pendingPaste = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(60)) } catch { return }
+            guard let self, !Task.isCancelled else { return }
+            pendingPaste = nil
+            guard ContinuousClock.now < deadline, NSApp.keyWindow == nil,
+                  target.paste(options, board: board, count: count) else {
+                ActionReceipt.show(L.text("clipController.copiedTheTargetOrContent"))
+                return
+            }
         }
     }
 

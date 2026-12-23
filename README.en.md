@@ -27,7 +27,7 @@ Requires **macOS 14 or later**. Double-click **PimTap.app** or [build from sourc
 | `prj` or `tool` | Press Tab to search recent projects. `prj` covers JetBrains IDEs, Zed, VS Code, and Cursor. `tool` limits results to Toolbox. |
 | `bmk` or `tabs` | Press Tab to search bookmarks or open tabs. Select a tab and press Return to switch to its window. |
 | `calc` | Press Return to open the calculator, enter `128 × 3.5`, and press Return again to copy `448`. |
-| `clip` or `snippet` | Open Clipboard & Snippets. You can also press ⌥V. Use ⌘N to create a snippet or ⌘S to save a history entry as a snippet. |
+| `clip` or `snippet` | Press ⌥V in a text field to open Clipboard & Snippets. Double-click an entry or select it and press Return to paste text or an image. Press ⌘C to copy only, ⌘N to create a snippet, or ⌘S to save a history entry as a snippet. |
 | `> pwd` | Review the command and press Return to run it. Ghostty is the default. To use Terminal, go to **Settings → Features → Terminal Settings**. |
 | `kill` | Press Return to list running apps. Choose an instance by name or PID and confirm before quitting. Force Quit can discard unsaved changes. |
 

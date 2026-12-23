@@ -13,15 +13,32 @@ final class ProjectReceiver: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let focusTest = CommandLine.arguments.contains("--focus-window")
-        guard focusTest || CommandLine.arguments.contains("--minimize-window") else { return }
+        let pasteTest = CommandLine.arguments.contains("--paste-window")
+        guard focusTest || pasteTest || CommandLine.arguments.contains("--minimize-window") else { return }
         let parent = Bundle.main.bundleURL.deletingLastPathComponent()
         guard parent.lastPathComponent.hasPrefix("PimTapSmoke-"),
               parent.isInside(FileManager.default.temporaryDirectory) else { exit(3) }
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 240, height: 120),
                               styleMask: [.titled, .miniaturizable], backing: .buffered, defer: false)
         window.center()
+        if pasteTest {
+            let editor = PasteReceiver(frame: window.contentView!.bounds)
+            editor.isRichText = true
+            editor.importsGraphics = true
+            window.contentView = editor
+            window.initialFirstResponder = editor
+            let menu = NSMenu()
+            let edit = NSMenu(title: "Edit")
+            // AppKit's normal menu validation would consult the user's general board.
+            edit.autoenablesItems = false
+            edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+            menu.addItem(NSMenuItem())
+            menu.addItem(withTitle: "Edit", action: nil, keyEquivalent: "").submenu = edit
+            NSApp.mainMenu = menu
+        }
         window.makeKeyAndOrderFront(nil)
-        if focusTest { focusWindow = window; return }
+        if pasteTest { NSApp.activate() }
+        if focusTest || pasteTest { focusWindow = window; return }
         window.miniaturize(nil)
         Task { @MainActor in
             do {
