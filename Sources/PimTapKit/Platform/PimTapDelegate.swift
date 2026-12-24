@@ -40,6 +40,10 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         super.init()
         automation.diagnostics = diagnostics
         capture.directory = { [weak self] in self?.store.value.captureDirectory }
+        settings.takingScreenshot = { [weak self] in
+            guard let self else { return false }
+            return capture.sourcePanel === settings.panel
+        }
     }
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
@@ -433,16 +437,16 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
     private func beginCapture() {
         guard store.value.enabled(.capture) else { return }
         if capture.active { capture.focusDialog(); return }
-        guard !utilities.blockingKeys, !settings.isOpen, launcher.openDialog == nil,
+        guard !utilities.blockingKeys, !settings.handlesShortcut(.capture), launcher.openDialog == nil,
               !launcher.field.isComposing, launcher.pluginProcess == nil, releaseClips() else { return }
-        if launcher.hasSession { launcher.dismiss(restore: true) }
-        capture.start(autoSnap: store.value.autoSnapEnabled)
+        let source = settings.isOpen ? settings.panel : launcher.prepareForScreenshot()
+        capture.start(autoSnap: store.value.autoSnapEnabled, including: source)
     }
 
     private func trigger(_ target: HotTarget) {
         if capture.active { capture.focusDialog(); return }
         guard !utilities.blockingKeys else { return }
-        if settings.isOpen {
+        if settings.handlesShortcut(target) {
             settings.handleRegisteredShortcut(keys.active(target))
             return
         }

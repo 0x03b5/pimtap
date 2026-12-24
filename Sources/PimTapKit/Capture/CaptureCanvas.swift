@@ -28,6 +28,7 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
     private var resizeHandle: Int?
     private var windowIndex = 0
     private var moving = false
+    private var copyOnRelease = false
     private var editing: NSTextField?
     private var palette: CaptureBar?
     private let colors: [NSColor] = [.systemRed, .systemYellow, .systemGreen, .systemBlue, .white, .black]
@@ -258,6 +259,7 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
     }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) {
+        copyOnRelease = false
         if !active { activate?(false) }
         if editing != nil { endText(commit: true); return }
         window?.makeFirstResponder(self)
@@ -280,7 +282,17 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
             }
             return
         }
-        guard marks.isEmpty else { NSSound.beep(); return }
+        if mode == .region && marks.isEmpty && !selection.isEmpty {
+            resizeHandle = handles.firstIndex { hypot(anchor.x-$0.x,anchor.y-$0.y) <= 9 }
+        }
+        // Let the first click lock an auto-detected window. Wait for the
+        // second release so a double-click followed by a drag can still move it.
+        copyOnRelease = event.clickCount == 2 && active && !gifSetup && tool == .move &&
+            resizeHandle == nil && selection.contains(anchor) && !bottom.isHidden
+        guard marks.isEmpty else {
+            if !selection.contains(anchor) { NSSound.beep() }
+            return
+        }
         if mode == .window {
             selection = windows.first(where: { $0.contains(anchor) }) ?? .zero
             if !selection.isEmpty { mode = .region }
@@ -289,7 +301,6 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
         guard mode == .region else { return }
         if canPreview { previewWindow(at: anchor) }
         selecting = true
-        if !selection.isEmpty { resizeHandle = handles.firstIndex { hypot(anchor.x-$0.x,anchor.y-$0.y) <= 9 } }
         moving = resizeHandle == nil && selection.contains(anchor)
         if !moving && resizeHandle == nil { selection = .zero }
         top.isHidden = true; bottom.isHidden = true
@@ -297,6 +308,10 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
     override func mouseDragged(with event: NSEvent) {
         guard editing == nil else { return }
         let p = convert(event.locationInWindow, from: nil)
+        if copyOnRelease {
+            guard hypot(p.x - anchor.x, p.y - anchor.y) >= 4 else { return }
+            copyOnRelease = false
+        }
         if draft != nil {
             draft?.points.append(CGPoint(x: min(selection.maxX,max(selection.minX,p.x)), y: min(selection.maxY,max(selection.minY,p.y))))
             needsDisplay = true; return
@@ -327,7 +342,12 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
             else if selection.width < 4 || selection.height < 4 { selection = original }
             selecting = false
         }
+        let point = convert(event.locationInWindow, from: nil)
+        let shouldCopy = copyOnRelease && active && selection == original && selection.contains(point) &&
+            hypot(point.x - anchor.x, point.y - anchor.y) < 4
+        copyOnRelease = false
         refresh()
+        if shouldCopy { choose(.copy) }
     }
     func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
         guard !textView.hasMarkedText() else { return false }

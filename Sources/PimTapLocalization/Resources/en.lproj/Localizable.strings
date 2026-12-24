@@ -1237,14 +1237,14 @@
 "capture.usage" = "Using screenshots";
 "capture.autoSnap" = "Automatically detect windows";
 "capture.autoSnapDetail" = "Click to select the window under the pointer or drag to select an area.";
-"capture.guide" = "Select Screenshot in the menu bar or search for shot. Allow screen recording on first use.\nSelect an area, then press Return to copy, ⌘P to pin or ⌘S to save.";
+"capture.guide" = "Select Screenshot in the menu bar or search for shot. Allow screen recording on first use.\nDouble-click inside the selection or press Return to copy. ⌘P pins and ⌘S saves.";
 "capture.unassigned" = "No active global shortcut";
 "capture.shortcutInactive" = "{1} is inactive. Choose another shortcut.";
 "capture.binding" = "Screenshot    {1}";
 "capture.choose" = "Choose folder…";
 "capture.reset" = "Use default folder";
 "capture.location" = "Save to {1}. Press ⇧⌘S to save somewhere else.";
-"capture.hint" = "Drag to select, or choose Window or Screen. Return copies and ⌘P pins.";
+"capture.hint" = "Drag to select, or choose Window or Screen. Double-click inside the selection or press Return to copy. ⌘P pins.";
 "capture.region" = "Area";
 "capture.window" = "Window";
 "capture.full" = "Screen";

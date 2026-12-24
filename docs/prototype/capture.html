@@ -1330,7 +1330,7 @@
             ? (kind === "region"
                 ? t("拖动选区或边角调整范围。", "Drag the area or its handles to adjust it.")
                 : t("已选中整个目标，可直接标注。", "The entire target is ready to annotate.")) +
-              t("回车复制，⌘P 钉图，Esc 退出。", " Return copies, ⌘P pins, Esc exits.")
+              t("双击选区或按回车复制，⌘P 钉图，Esc 退出。", " Double-click inside or press Return to copy. ⌘P pins, Esc exits.")
             : t(
                 "在选区内" + (tool === "text" ? "点按添加文字" : "拖动以标注") + "，⌘Z 撤销，Esc 返回移动工具。",
                 (tool === "text" ? "Click to add text." : "Drag inside the selection to draw.") +
@@ -1865,7 +1865,7 @@
           action = "draw";
         } else if (kind === "region" && !marks.length) {
           action = hit(x, y) >= 0 ? "size" : inside(x, y, box) ? "move" : "new";
-        } else if (marks.length) tell(t("请先撤销标注再调整选区。", "Undo annotations before resizing."));
+        } else if (marks.length && !inside(x, y, box)) tell(t("请先撤销标注再调整选区。", "Undo annotations before resizing."));
       }
       if (!action) return;
       drag = { action, x, y, b: { ...box }, i: hit(x, y), start: scrollYpx, p: { ...pos } };
@@ -1942,8 +1942,12 @@
         scrollByStep(e.deltaY * (e.deltaMode ? 16 : 1));
       }
     };
-    scene.ondblclick = () => {
-      if (mode === "pin") {
+    scene.ondblclick = (e) => {
+      const [x, y] = coords(e);
+      if (mode === "shot" && tool === "move" && inside(x, y, box) &&
+          (kind !== "region" || marks.length || hit(x, y) < 0)) {
+        run("copy");
+      } else if (mode === "pin") {
         zoom = 1;
         zoomBy(0);
       }

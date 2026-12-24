@@ -1237,14 +1237,14 @@
 "capture.usage" = "使用说明";
 "capture.autoSnap" = "自动识别窗口";
 "capture.autoSnapDetail" = "单击选中鼠标下的窗口，直接拖动可自由框选。";
-"capture.guide" = "从菜单栏选择「截图」或搜索 shot，首次使用时允许屏幕录制。\n框选后按回车复制、⌘P 钉图、⌘S 保存。";
+"capture.guide" = "从菜单栏选择「截图」或搜索 shot，首次使用时允许屏幕录制。\n双击选区内部或按回车复制，⌘P 钉图，⌘S 保存。";
 "capture.unassigned" = "尚未启用全局快捷键";
 "capture.shortcutInactive" = "截图快捷键 {1} 未生效，请重新设置。";
 "capture.binding" = "截图    {1}";
 "capture.choose" = "选择保存目录…";
 "capture.reset" = "恢复默认目录";
 "capture.location" = "保存到 {1}。按 ⇧⌘S 另存为其他位置。";
-"capture.hint" = "拖动框选，也可选择窗口或全屏。回车复制，⌘P 钉图。";
+"capture.hint" = "拖动框选，也可选择窗口或全屏。双击选区内部或按回车复制，⌘P 钉图。";
 "capture.region" = "区域";
 "capture.window" = "窗口";
 "capture.full" = "全屏";

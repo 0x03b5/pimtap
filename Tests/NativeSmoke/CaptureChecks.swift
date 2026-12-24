@@ -4,6 +4,91 @@ import AppKit
 @testable import PimTapKit
 
 extension NativeChecks {
+    /// Inspect only the fixture process. No display images or user data are read.
+    @available(macOS 14.4, *)
+    private func captureHostChecks(_ folder: URL) async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = PreferenceStore(directory: directory)
+        try check(store.update {
+            $0.configured = true; $0.searchHome = false; $0.captureKey = .capture
+            $0.directCalculation = true
+            $0.captureDirectory = URL(fileURLWithPath: "/Users/Example/Pictures/截图", isDirectory: true)
+        }, "Isolated screenshot preferences")
+        let board = NSPasteboard.withUniqueName()
+        let launcher = PimTapController(store: store, pasteboard: board, projects: ProjectCatalog(home: directory), faviconSupport: directory)
+        let settings = Settings(store: store, keys: HotKeys())
+        let overlay = CapturePanel(title: "Test", size: CGSize(width: 110, height: 68), floating: true)
+        overlay.backgroundColor = .windowBackgroundColor
+        // Keep the fixture deterministic even when the user is typing in another app.
+        for panel in [launcher.panel as KeyPanel, settings.panel, overlay] {
+            panel.ignoresMouseEvents = true
+            panel.intercept = { _ in true }
+        }
+        defer { overlay.orderOut(nil); settings.close(); launcher.dismiss(restore: false); board.releaseGlobally() }
+        func verify(_ window: NSWindow, _ name: String) async throws {
+            try await eventually("Fixture panel is key") { window.isVisible && window.isKeyWindow }
+            overlay.setFrameOrigin(CGPoint(x: window.frame.midX, y: window.frame.midY))
+            overlay.order(.below, relativeTo: window.windowNumber)
+            try await Task.sleep(for: .milliseconds(220))
+            let content = try await SCShareableContent.currentProcess
+            let id = CGWindowID(window.windowNumber)
+            let overlayID = CGWindowID(overlay.windowNumber)
+            try check(content.windows.contains { $0.windowID == overlayID && $0.isOnScreen }, "Fixture overlay is present before filtering")
+            let windows = try CaptureWindows(content, including: window)
+            try check(windows.included.map(\.windowID) == [id], "Only the requested host panel is included")
+            try check(!windows.candidates.contains { $0.windowID == overlayID } && CaptureController.windowFrames(windows.included).count == 1,
+                      "Floating panel is a window snap target, overlay is excluded")
+            let hidden = try CaptureWindows(content, including: nil)
+            try check(hidden.included.isEmpty && !hidden.candidates.contains { [id, overlayID].contains($0.windowID) },
+                      "No panel leaks into ordinary screenshots")
+            let stream = try CaptureWindows(content, including: window, streaming: true)
+            try check(stream.included.map(\.windowID) == [id], "Long screenshots and GIFs retain only the requested panel")
+            if #available(macOS 15.2, *), let displayID = window.screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32,
+               let screen = content.displays.first(where: { $0.displayID == displayID }) {
+                let filter = windows.filter(for: screen)
+                try check(filter.includedWindows.contains { $0.windowID == id } &&
+                          !filter.includedWindows.contains { $0.windowID == overlayID }, "ScreenCaptureKit includes the panel exception")
+            }
+            if CommandLine.arguments.contains("--owned-window") {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+                process.arguments = ["-x", "-o", "-l" + String(id), folder.appendingPathComponent(name + "-" + L.language + ".png").path]
+                try process.run(); process.waitUntilExit()
+                try check(process.terminationStatus == 0, "Capture the fixture window only")
+            }
+            overlay.makeKeyAndOrderFront(nil)
+            try await eventually("Overlay takes focus") { overlay.isKeyWindow }
+            try check(window.isVisible, "Source remains visible while selecting")
+            overlay.orderOut(nil)
+            CaptureController.restoreFocus(to: window)
+            try await eventually("Focus returns to source") { window.isKeyWindow }
+        }
+        launcher.show()
+        launcher.navigate { launcher.session.type("128 * 3") }
+        launcher.view.top.performClick(nil)
+        try check(launcher.pinned && launcher.prepareForScreenshot() === launcher.panel, "Pinned launcher is retained")
+        try await verify(launcher.panel, "pinned-search")
+        try check(launcher.hasSession && launcher.session.text == "128 * 3", "Pinned query survives selection")
+        launcher.suspendPanel()
+        settings.show(.capture)
+        try check(!settings.handlesShortcut(.capture) && settings.handlesShortcut(.launcher), "Only the capture shortcut passes through settings")
+        settings.takingScreenshot = { overlay.isVisible }
+        settings.select(.capture)
+        try await verify(settings.panel, "settings")
+        try check(settings.hasCandidate && launcher.suspended, "Unsaved shortcut and suspended search survive")
+        settings.resetCandidate()
+        settings.recorder?.performClick(nil)
+        try check(settings.recording && settings.handlesShortcut(.capture), "Shortcut recording has priority")
+        settings.handleRegisteredShortcut(.capture)
+        try check(settings.candidate == .capture && !settings.recording, "Shortcut recorder receives the key")
+        settings.close()
+        launcher.resume()
+        try check(launcher.hasSession && launcher.session.text == "128 * 3", "Closing settings restores the search")
+        launcher.pinned = false
+        try check(launcher.prepareForScreenshot() == nil && !launcher.hasSession && !launcher.panel.isVisible, "Ordinary launcher still hides")
+    }
+
     /// Supply only a generated background. Limit the screenshot filter to our own test window.
     func captureChecks() async throws {
         guard #available(macOS 14.4, *) else { throw SmokeFailure("requires macOS 14.4") }
@@ -11,6 +96,10 @@ extension NativeChecks {
               let image = NSImage(contentsOfFile: path)?.cgImage(forProposedRect:nil,context:nil,hints:nil)
         else { throw SmokeFailure("Missing synthetic fixture") }
         let folder = URL(fileURLWithPath: path).deletingLastPathComponent()
+        if CommandLine.arguments.contains("--capture-host") {
+            try await captureHostChecks(folder)
+            return
+        }
         let size = CGSize(width:1024,height:676)
         let panel = CapturePanel(title: "PimTap", size: size, floating:true)
         let canvas = CaptureCanvas(image:image,size:size)

@@ -1,6 +1,48 @@
 import AppKit
 @preconcurrency import ScreenCaptureKit
 
+/// Exclude the entire host except for the specific panel the user left visible.
+/// Re-resolve the ID on every stream start so capture controls never enter the feed.
+@MainActor struct CaptureWindows {
+    private let owners: [SCRunningApplication]
+    let included: [SCWindow]
+    let candidates: [SCWindow]
+
+    // An ordered window can still be on another Space. Only the current
+    // desktop may contribute a panel to an on-screen capture.
+    static func activePanel(_ panel: NSWindow?) -> NSWindow? {
+        guard let panel, panel.isVisible, panel.isOnActiveSpace, !panel.isMiniaturized else { return nil }
+        return panel
+    }
+
+    static func isTarget(_ windowID: CGWindowID, own: Bool, layer: Int, including sourceID: CGWindowID?) -> Bool {
+        own ? windowID == sourceID : layer == 0
+    }
+
+    init(_ content: SCShareableContent, including panel: NSWindow?, streaming: Bool = false) throws {
+        let id = Self.activePanel(panel).flatMap { CGWindowID(exactly: $0.windowNumber) }
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let host = content.applications.first { $0.processID == pid } ??
+            content.windows.lazy.compactMap(\.owningApplication).first { $0.processID == pid }
+        // A hidden launcher can have no shareable windows. If we do have a
+        // visible panel, never fall back to capturing the host unfiltered.
+        if host == nil && (streaming || id != nil || NSApp.windows.contains(where: { $0 is KeyPanel && Self.activePanel($0) != nil })) {
+            throw CocoaError(.fileReadUnknown)
+        }
+        owners = host.map { [$0] } ?? []
+        candidates = content.windows.filter { window in
+            window.isOnScreen && Self.isTarget(window.windowID, own: window.owningApplication?.processID == pid,
+                                             layer: window.windowLayer, including: id)
+        }
+        included = candidates.filter { $0.owningApplication?.processID == pid }
+        if id != nil && included.isEmpty { throw CocoaError(.fileReadUnknown) }
+    }
+
+    func filter(for display: SCDisplay) -> SCContentFilter {
+        SCContentFilter(display: display, excludingApplications: owners, exceptingWindows: included)
+    }
+}
+
 @MainActor final class CaptureController: NSObject, NSWindowDelegate {
     private struct Surface {
         let panel: KeyPanel
@@ -9,6 +51,8 @@ import AppKit
         let scale: CGFloat
     }
     private var surfaces: [Surface] = []
+    private(set) weak var sourcePanel: NSWindow?
+    private var restoreKey = false
     private var session = UUID()
     private var loading: Task<Void, Never>?
     private var saving: Task<Void, Never>?
@@ -86,7 +130,7 @@ import AppKit
         }
     }
 
-    func start(autoSnap: Bool = true) {
+    func start(autoSnap: Bool = true, including panel: NSWindow? = nil) {
         guard !active else { focusDialog(); return }
         receipt?.orderOut(nil); receipt = nil
         if !CGPreflightScreenCaptureAccess() {
@@ -99,6 +143,8 @@ import AppKit
             }
             return
         }
+        sourcePanel = CaptureWindows.activePanel(panel)
+        restoreKey = sourcePanel?.isKeyWindow == true
         let token = session
         loading = Task { [weak self] in
             guard let self else { return }
@@ -106,16 +152,16 @@ import AppKit
             do {
                 try await Task.sleep(for: .milliseconds(110))
                 let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-                let pid = ProcessInfo.processInfo.processIdentifier
-                let excluded = content.applications.filter { $0.processID == pid }
-                let ordered = Self.windowFrames(content.windows.filter {
-                    $0.windowLayer == 0 && $0.isOnScreen && $0.owningApplication?.processID != pid
-                })
+                try Task.checkCancellation()
+                guard token == session else { return }
+                sourcePanel = CaptureWindows.activePanel(sourcePanel)
+                let windows = try CaptureWindows(content, including: sourcePanel)
+                let ordered = Self.windowFrames(windows.candidates)
                 for screen in NSScreen.screens {
                     try Task.checkCancellation()
                     guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32,
                           let display = content.displays.first(where: { $0.displayID == id }) else { continue }
-                    let filter = SCContentFilter(display: display, excludingApplications: excluded, exceptingWindows: [])
+                    let filter = windows.filter(for: display)
                     let config = SCStreamConfiguration()
                     let scale = screen.backingScaleFactor
                     config.width = Int(screen.frame.width * scale); config.height = Int(screen.frame.height * scale)
@@ -182,9 +228,16 @@ import AppKit
            surfaces.contains(where: { $0.panel === event.window }) { return }
         clearSelection()
     }
-    private func clearSelection() {
+    private func clearSelection(restore: Bool = false) {
         let old = surfaces; surfaces = []
         for surface in old { surface.panel.delegate = nil; surface.panel.orderOut(nil) }
+        if restore && restoreKey, let sourcePanel { Self.restoreFocus(to: sourcePanel) }
+        sourcePanel = nil
+        restoreKey = false
+    }
+    static func restoreFocus(to window: NSWindow) {
+        guard window.isVisible, window.isOnActiveSpace, !window.isKeyWindow, NSApp.keyWindow == nil else { return }
+        window.makeKey()
     }
     @objc func clear() {
         session = UUID()
@@ -199,7 +252,7 @@ import AppKit
         pin?.close(); pin = nil
     }
     private func handle(_ action: CaptureAction, on surface: Surface) {
-        if action == .close { clearSelection(); return }
+        if action == .close { clearSelection(restore: true); return }
         let canvas = surface.canvas
         guard !canvas.selection.isEmpty else { return }
         if action == .scroll || action == .record {
@@ -207,7 +260,7 @@ import AppKit
             guard area.width >= 48, area.height >= 48 else { notify(L.text("capture.small")); return }
             let frame = surface.panel.frame
             let rect = CGRect(x: frame.minX + area.minX, y: frame.maxY - area.maxY, width: area.width, height: area.height)
-            let view = CapturePlayer(frame: rect, fps: action == .record ? canvas.fps : nil)
+            let view = CapturePlayer(frame: rect, fps: action == .record ? canvas.fps : nil, sourcePanel: sourcePanel)
             view.permissionDenied = { [weak self, weak view] in
                 guard let self, let view, view === player else { return }
                 view.close(); player = nil; accessHelp()
@@ -217,6 +270,8 @@ import AppKit
                 if action == .close { view.close(); player = nil; return }
                 export(action, images: images, fps: fps, source: view.panel, frame: rect)
             }
+            // The user may switch to a different app to scroll or record.
+            // Release the still selection without taking focus back from it.
             clearSelection()
             player = view
             view.start(displayID: surface.displayID, area: area, scale: surface.scale)
@@ -232,7 +287,7 @@ import AppKit
         let fromPin = pin?.panel === source
         let token = session
         func finish() {
-            if !fromPin { clearSelection(); player?.close(); player = nil }
+            if !fromPin { clearSelection(restore: action != .pin); player?.close(); player = nil }
         }
         if action == .pin {
             finish(); pin?.close()

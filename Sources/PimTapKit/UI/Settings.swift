@@ -78,6 +78,15 @@ final class Settings: NSObject, NSWindowDelegate {
     var target: HotTarget { editingCapture ? .capture : editingClips ? .clipboard : object.map { .item($0.id) } ?? .launcher }
     var effective: Shortcut? { keys.active(target) }
     var isOpen: Bool { panel.isVisible }
+    var takingScreenshot: () -> Bool = { false }
+    var allowsScreenshot: Bool {
+        !recording && presentedDialog == nil && appEditor == nil &&
+            (panel.firstResponder as? NSTextView)?.hasMarkedText() != true
+    }
+
+    func handlesShortcut(_ target: HotTarget) -> Bool {
+        isOpen && (target != .capture || !allowsScreenshot)
+    }
     // AppKit attaches the system sheet asynchronously. Its parent must not
     // switch pages or close during the gap before the picker becomes visible.
     var presentedDialog: NSWindow? {
@@ -133,6 +142,8 @@ final class Settings: NSObject, NSWindowDelegate {
 
     func windowDidResignKey(_ notification: Notification) {
         guard page == .keys || editingCapture, recording || hasCandidate else { return }
+        // The selection overlay briefly takes key status. Keep an unsaved shortcut intact.
+        if !recording && takingScreenshot() { return }
         resetCandidate()
         message(L.text("settings.recordingStoppedWhenFocusChanged"))
     }

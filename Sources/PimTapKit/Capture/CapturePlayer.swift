@@ -30,7 +30,10 @@ import AppKit
     private var stitcher = CaptureStitcher()
     var perform: ((CaptureAction, [CGImage], Int?) -> Void)?
 
-    init(frame: CGRect, fps: Int?) {
+    private weak var sourcePanel: NSWindow?
+
+    init(frame: CGRect, fps: Int?, sourcePanel: NSWindow? = nil) {
+        self.sourcePanel = sourcePanel
         self.frame = frame; self.fps = fps
         timeline = CaptureTimeline(fps: fps ?? 10)
         border = KeyPanel(title: "", size: frame.size, floating: true)
@@ -66,12 +69,12 @@ import AppKit
                 // The launcher may not have had a visible window when the still was taken.
                 // Resolve its identity again with the toolbar on screen, or fail closed.
                 let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-                guard let display = content.displays.first(where: { $0.displayID == displayID }),
-                      let owner = content.applications.first(where: { $0.processID == ProcessInfo.processInfo.processIdentifier }) else {
+                guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
                     throw CocoaError(.fileReadUnknown)
                 }
                 try Task.checkCancellation()
-                let filter = SCContentFilter(display: display, excludingApplications: [owner], exceptingWindows: [])
+                let windows = try CaptureWindows(content, including: self?.sourcePanel, streaming: true)
+                let filter = windows.filter(for: display)
                 try await feed.start(filter: filter, area: area, scale: streamScale, fps: fps ?? 6)
                 for await image in feed.frames {
                     guard let self, self.feed === feed, !Task.isCancelled else { return }

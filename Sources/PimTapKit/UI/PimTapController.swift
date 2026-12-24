@@ -200,6 +200,13 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         field.editor?.setSelectedRange(NSRange(location: 0, length: 0))
     }
 
+    func prepareForScreenshot() -> NSWindow? {
+        guard hasSession, !suspended else { return nil }
+        if pinned { return panel.isVisible ? panel : nil }
+        dismiss(restore: true)
+        return nil
+    }
+
     func dismiss(restore: Bool) {
         pluginProcess?.stop()
         pluginProcess = nil

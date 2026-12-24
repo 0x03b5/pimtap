@@ -346,3 +346,193 @@ private func sample(_ start: Int = 0, flat: Bool = false) throws -> CGImage {
         #expect(actions.frame.maxY < canvas.selection.minY)
     }
 }
+
+@Test @MainActor func captureSettingsPrioritizesRecordingAndDialogs() throws {
+    _ = NSApplication.shared
+    let fixture = try Fixture()
+    defer { fixture.remove() }
+    let settings = Settings(store: PreferenceStore(directory: fixture.root), keys: HotKeys())
+    settings.page = .capture
+    settings.render()
+    #expect(settings.allowsScreenshot)
+    settings.recorder?.performClick(nil)
+    #expect(settings.recording && !settings.allowsScreenshot)
+    settings.handleRegisteredShortcut(.capture)
+    #expect(settings.candidate == .capture && settings.allowsScreenshot)
+    settings.takingScreenshot = { true }
+    let blur = Notification(name: NSWindow.didResignKeyNotification, object: settings.panel)
+    settings.windowDidResignKey(blur)
+    #expect(settings.candidate == .capture && settings.hasCandidate)
+    settings.takingScreenshot = { false }
+    settings.windowDidResignKey(blur)
+    #expect(!settings.hasCandidate)
+    settings.helpDialog = CaptureController.permissionDialog()
+    #expect(!settings.allowsScreenshot)
+    settings.helpDialog = nil
+    #expect(settings.allowsScreenshot)
+}
+
+@Test @MainActor func captureKeepsSearchSuspendedBehindSettings() throws {
+    _ = NSApplication.shared
+    let fixture = try Fixture()
+    defer { fixture.remove() }
+    let store = PreferenceStore(directory: fixture.root)
+    let app = PimTapController(store: store, projects: ProjectCatalog(home: fixture.root), faviconSupport: fixture.root)
+    app.hasSession = true
+    app.session.type("128 * 3")
+    app.suspended = true
+    #expect(app.prepareForScreenshot() == nil)
+    #expect(app.hasSession && app.suspended && app.session.text == "128 * 3")
+    app.suspended = false
+    app.pinned = true
+    _ = app.prepareForScreenshot()
+    #expect(app.hasSession && app.pinned && app.session.text == "128 * 3")
+    app.pinned = false
+    #expect(app.prepareForScreenshot() == nil)
+    #expect(!app.hasSession)
+}
+
+@Test @MainActor func captureIgnoresPanelsOnOtherSpaces() {
+    final class Panel: NSPanel {
+        var currentSpace = false
+        var ordered = true
+        override var isOnActiveSpace: Bool { currentSpace }
+        override var isVisible: Bool { ordered }
+    }
+    _ = NSApplication.shared
+    let panel = Panel(contentRect: CGRect(x: 0, y: 0, width: 64, height: 64), styleMask: .borderless, backing: .buffered, defer: true)
+    #expect(CaptureWindows.activePanel(panel) == nil)
+    panel.currentSpace = true
+    #expect(CaptureWindows.activePanel(panel) === panel)
+    panel.ordered = false
+    #expect(CaptureWindows.activePanel(panel) == nil)
+}
+
+@Test @MainActor func captureOnlyAllowsTheSelectedHostWindow() {
+    let floating = NSWindow.Level.floating.rawValue
+    #expect(CaptureWindows.isTarget(12, own: true, layer: floating, including: 12))
+    #expect(!CaptureWindows.isTarget(13, own: true, layer: floating, including: 12))
+    #expect(!CaptureWindows.isTarget(13, own: true, layer: 0, including: nil))
+    #expect(CaptureWindows.isTarget(14, own: false, layer: 0, including: 12))
+    #expect(!CaptureWindows.isTarget(15, own: false, layer: floating, including: 12))
+}
+
+/// Exercise selection and export with actual AppKit views, without opening a
+/// window, reading the desktop or requesting Screen Recording access.
+@Test @MainActor func captureHostViewsOffscreen() throws {
+    guard let path = ProcessInfo.processInfo.environment["PIMTAP_CAPTURE_FIXTURE"] else { return }
+    _ = NSApplication.shared
+    let fixture = try Fixture()
+    defer { fixture.remove() }
+    let store = PreferenceStore(directory: fixture.root)
+    try #require(store.update {
+        $0.searchHome = false
+        $0.directCalculation = true
+        $0.captureDirectory = URL(fileURLWithPath: "/Users/Example/Pictures/截图", isDirectory: true)
+    })
+    let launcher = PimTapController(store: store, projects: ProjectCatalog(home: fixture.root), faviconSupport: fixture.root)
+    launcher.hasSession = true
+    launcher.pinned = true
+    launcher.panel.setContentSize(CGSize(width: Style.fullSize.width, height: 346))
+    launcher.view.setExpanded(true)
+    launcher.navigate { launcher.session.type("128 * 3") }
+    launcher.render()
+    #expect(launcher.view.calculation.value.stringValue == "384")
+    let settings = Settings(store: store, keys: HotKeys())
+    settings.page = .capture
+    settings.render()
+    let folder = URL(fileURLWithPath: path).deletingLastPathComponent()
+    let size = CGSize(width: 1120, height: 860)
+    let enter = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+        windowNumber: 0, context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
+    for (view, name) in [(launcher.view as NSView, "pinned-search"), (settings.surface as NSView, "settings")] {
+        #expect(view.window?.isVisible == false)
+        view.appearance = NSAppearance(named: .aqua)
+        view.layoutSubtreeIfNeeded()
+        let host = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: host)
+        let area = CGRect(x: (size.width - view.bounds.width) / 2, y: (size.height - view.bounds.height) / 2,
+                          width: view.bounds.width, height: view.bounds.height)
+        let scene = try #require(CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8,
+            bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        scene.setFillColor(red: 0.77, green: 0.84, blue: 0.92, alpha: 1)
+        scene.fill(CGRect(origin: .zero, size: size))
+        scene.draw(try #require(host.cgImage), in: area)
+        let canvas = CaptureCanvas(image: try #require(scene.makeImage()), size: size)
+        canvas.windows = [area]
+        canvas.previewWindow(at: CGPoint(x: area.midX, y: area.midY))
+        try #require(canvas.preview == area)
+        #expect(canvas.key(enter) && canvas.selection == area)
+        let output = try #require(canvas.flattened())
+        #expect(output.width == Int(area.width) && output.height == Int(area.height))
+        let rep = try #require(canvas.bitmapImageRepForCachingDisplay(in: canvas.bounds))
+        canvas.cacheDisplay(in: canvas.bounds, to: rep)
+        let data = try #require(rep.representation(using: .png, properties: [:]))
+        try data.write(to: folder.appendingPathComponent("offscreen-" + name + "-" + L.language + ".png"))
+    }
+}
+
+@Test @MainActor func captureDoubleClickCopiesOnlyAConfirmedStill() throws {
+    _ = NSApplication.shared
+    let size = CGSize(width: 1024, height: 676)
+    let panel = CapturePanel(title: "Test", size: size, floating: true)
+    let canvas = CaptureCanvas(image: try sample(flat: true), size: size)
+    panel.contentView = canvas
+    let rect = CGRect(x: 120, y: 100, width: 640, height: 380)
+    let center = CGPoint(x: rect.midX, y: rect.midY)
+    canvas.windows = [rect]
+    var actions: [CaptureAction] = []
+    canvas.perform = { actions.append($0) }
+    func click(_ point: CGPoint, count: Int = 2, drag: CGPoint? = nil) throws {
+        func event(_ type: NSEvent.EventType, _ location: CGPoint) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(with: type, location: canvas.convert(location, to: nil), modifierFlags: [],
+                timestamp: 0, windowNumber: panel.windowNumber, context: nil, eventNumber: 1, clickCount: count, pressure: 1))
+        }
+        let previous = actions.count
+        canvas.mouseDown(with: try event(.leftMouseDown, point))
+        if let drag { canvas.mouseDragged(with: try event(.leftMouseDragged, drag)) }
+        #expect(actions.count == previous)
+        canvas.mouseUp(with: try event(.leftMouseUp, drag ?? point))
+    }
+    try click(center, count: 1)
+    #expect(actions.isEmpty && canvas.selection == rect)
+    try click(center)
+    #expect(actions == [.copy])
+    actions.removeAll()
+    try click(center, drag: CGPoint(x: center.x + 25, y: center.y))
+    #expect(canvas.selection == rect.offsetBy(dx: 25, dy: 0))
+    try click(canvas.selection.origin)
+    try click(CGPoint(x: 42, y: 210))
+    #expect(actions.isEmpty)
+    canvas.choose(.region)
+    try click(center)
+    #expect(actions.isEmpty && canvas.selection.isEmpty)
+    try click(rect.origin, count: 1, drag: CGPoint(x: rect.maxX, y: rect.maxY))
+    try click(center, count: 1)
+    try click(center, drag: CGPoint(x: center.x + 1, y: center.y))
+    #expect(actions == [.copy] && canvas.selection == rect)
+    canvas.choose(.window)
+    try click(center, count: 1)
+    try click(center)
+    canvas.choose(.full)
+    try click(center, count: 1)
+    try click(center)
+    #expect(actions == [.copy, .copy, .copy])
+    actions.removeAll()
+    canvas.choose(.block)
+    try click(center, count: 1, drag: CGPoint(x: center.x + 100, y: center.y + 80))
+    try click(center)
+    #expect(actions.isEmpty)
+    canvas.choose(.move)
+    try click(center, count: 1)
+    try click(center)
+    #expect(actions == [.copy])
+    let image = NSBitmapImageRep(cgImage: try #require(canvas.flattened()))
+    #expect(try #require(image.colorAt(x: 95, y: 61)).redComponent < 0.01)
+    canvas.choose(.undo)
+    canvas.choose(.gif)
+    actions.removeAll()
+    try click(center, count: 1)
+    try click(center)
+    #expect(actions.isEmpty)
+}
