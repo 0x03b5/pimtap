@@ -22,7 +22,8 @@ package final class FinderMenu {
     }
 
     func build(container: Bool, target: URL?, selected: [URL]?, applications: [FinderApplication],
-               owner: AnyObject, selector: Selector) -> NSMenu? {
+               owner: AnyObject, selector: Selector,
+               appIcon: @MainActor (URL) -> NSImage = { NSWorkspace.shared.icon(forFile: $0.path) }) -> NSMenu? {
         actions.removeAll()
         let urls = container ? target.map { [$0] } : selected
         selection = nil
@@ -78,7 +79,7 @@ package final class FinderMenu {
                     let duplicate = rows.contains { $0.title == app.title && $0.app.url != app.app.url }
                     let label = duplicate ? L.text("finder.appSource", app.title, app.bundleID) : app.title
                     let item = add(label, .open(app), to: apps)
-                    let icon = NSWorkspace.shared.icon(forFile: app.app.url.path)
+                    let icon = appIcon(app.app.url)
                     icon.size = NSSize(width: 16, height: 16)
                     item.image = icon
                 }

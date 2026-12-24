@@ -101,7 +101,8 @@ extension NativeChecks {
         let fixture = FinderApplication(bundleID: ApplicationIdentity.terminal, role: .terminal, name: "Terminal", app: terminal)
         func menu(_ selected: [URL], folder: URL? = nil, tools: [FinderApplication] = []) throws -> NSMenu {
             guard let menu = menus.build(container: folder != nil, target: folder, selected: selected,
-                                         applications: tools, owner: receiver, selector: selector)?.items.first?.submenu
+                                         applications: tools, owner: receiver, selector: selector,
+                                         appIcon: { Icons.shared.fileIcon(at: $0) })?.items.first?.submenu
             else { throw SmokeFailure("No native Finder menu") }
             return menu
         }
