@@ -172,7 +172,9 @@ private func sample(_ start: Int = 0, flat: Bool = false) throws -> CGImage {
 @Test @MainActor func capturePinHasOnlyOneBottomBar() throws {
     _ = NSApplication.shared
     let screen = NSScreen.main?.visibleFrame ?? .zero
-    let frame = CGRect(x: screen.midX - 100, y: screen.midY - 64, width: 200, height: 128)
+    // An odd-sized visible frame can have its center between pixels. Start
+    // on whole points so AppKit can preserve the exact top edge at 1x and 2x.
+    let frame = CGRect(x: screen.midX.rounded() - 100, y: screen.midY.rounded() - 64, width: 200, height: 128)
     let pin = CapturePin(image: try sample(), frame: frame)
     defer { pin.close() }
     let bars = pin.subviews.compactMap { $0 as? CaptureBar }
