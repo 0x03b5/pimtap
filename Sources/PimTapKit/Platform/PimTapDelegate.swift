@@ -6,6 +6,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
     private let capture = CaptureController()
     private let utilities = PowerController()
     private var status: NSStatusItem?
+    private var installReminder: Dialog?
     private var menuRabbit: MenuRabbit?
     private let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
     private let store: PreferenceStore
@@ -27,7 +28,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
 
     public override init() {
         let library = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
-        let diagnostics = DiagnosticLog(directory: library.appendingPathComponent("Logs/PimTap", isDirectory: true))
+        let diagnostics = DiagnosticLog(directory: library.appendingPathComponent("Logs/" + AppLocations.current.name, isDirectory: true))
         diagnostics.record(.started)
         let prefs = PreferenceStore(diagnostics: diagnostics)
         let hotKeys = HotKeys()
@@ -42,7 +43,49 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
     }
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
+        let event = NSAppleEventManager.shared().currentAppleEvent
         makeMenu()
+        let background = CommandLine.arguments.contains("--background") || LoginItem.isLoginEvent(event)
+        let presentSetup = !background && settings.loginItem.shouldPresentSetup(configured: store.value.configured, event: event)
+        let bundle = Bundle.main
+        guard InstallLocation.needsReminder(bundle: bundle.bundleURL, identifier: bundle.bundleIdentifier,
+                                            background: background) else {
+            start(presentSetup: presentSetup)
+            return
+        }
+        // Resolve the user's choice before starting the updater, hotkeys or first-run setup.
+        let translocated = InstallLocation.isTranslocated(bundle.bundleURL)
+        let dialog = InstallLocation.reminder(translocated: translocated)
+        installReminder = dialog
+        let menu = NSMenu()
+        menu.addItem(MenuItem(dialog.title, icon: "folder") { [weak self] in self?.focusReminder() })
+        menu.addItem(MenuItem(L.text("pimTapDelegate.quitPimtap"), key: "q", icon: "power") { NSApp.terminate(nil) })
+        status?.menu = menu
+        dialog.completion = { [weak self] reveal in
+            guard let self else { return }
+            installReminder = nil
+            if reveal {
+                if translocated {
+                    NSWorkspace.shared.open(URL(fileURLWithPath: "/Applications", isDirectory: true))
+                } else {
+                    NSWorkspace.shared.activateFileViewerSelecting([bundle.bundleURL])
+                }
+                NSApp.terminate(nil)
+            } else {
+                start(presentSetup: presentSetup)
+            }
+        }
+        dialog.center()
+        focusReminder()
+        dialog.makeFirstResponder(dialog.cancel)
+    }
+
+    private func focusReminder() {
+        NSApp.activate(ignoringOtherApps: true)
+        installReminder?.makeKeyAndOrderFront(nil)
+    }
+
+    private func start(presentSetup: Bool) {
         utilities.launcher = launcher
         utilities.changed = { [weak self] in self?.updateMenu() }
         launcher.runUtility = { [weak self] command in
@@ -98,8 +141,6 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         connectBookmarks()
         connectTabs()
         keys.onPress = { [weak self] target in self?.trigger(target) }
-        let presentSetup = settings.loginItem.shouldPresentSetup(configured: store.value.configured,
-                                                                 event: NSAppleEventManager.shared().currentAppleEvent)
         _ = keys.replace(.launcher, with: store.value.shortcut)
         registerClipKey()
         keys.applyCaptureShortcut(store.value)
@@ -119,11 +160,12 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
             center.addObserver(self, selector: #selector(sleep), name: name, object: nil)
         }
         // A cold start stays in the menu bar. Only the first interactive launch offers setup.
-        if presentSetup && !CommandLine.arguments.contains("--background") { settings.show(.keys, firstRun: true) }
+        if presentSetup { settings.show(.keys, firstRun: true) }
     }
 
     public func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if capture.active { capture.focusDialog() }
+        if installReminder != nil { focusReminder() }
+        else if capture.active { capture.focusDialog() }
         else if let panel = launcher.openDialog { panel.makeKeyAndOrderFront(nil) }
         else if let clips, clips.panel.isVisible { (clips.dialog ?? clips.panel).makeKeyAndOrderFront(nil) }
         else if settings.isOpen { settings.focus() }
@@ -196,7 +238,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = main
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let status { menuRabbit = MenuRabbit(item: status, image: Style.menuIcon()) }
-        status?.button?.setAccessibilityLabel("PimTap")
+        status?.button?.setAccessibilityLabel(AppLocations.current.name)
     }
 
     static func addCaptureItem(to menu: NSMenu, preferences: Preferences, hint: String, action: @escaping () -> Void) {
@@ -207,7 +249,8 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
     func updateMenu() {
         let missingShortcut = store.value.shortcut != nil && keys.active(.launcher) == nil
         let key = keys.active(.launcher)?.display ?? (missingShortcut ? L.text("pimTapDelegate.launcherShortcutUnavailable") : L.text("pimTapDelegate.menuBarOnly"))
-        let title = version.map { "PimTap " + $0 } ?? "PimTap"
+        let name = AppLocations.current.name
+        let title = version.map { name + " " + $0 } ?? name
         menuRabbit?.hint = title + " · " + key
         let menu = NSMenu(title: "PimTap")
         menu.addItem(.sectionHeader(title: title))
@@ -393,7 +436,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         guard !utilities.blockingKeys, !settings.isOpen, launcher.openDialog == nil,
               !launcher.field.isComposing, launcher.pluginProcess == nil, releaseClips() else { return }
         if launcher.hasSession { launcher.dismiss(restore: true) }
-        capture.start()
+        capture.start(autoSnap: store.value.autoSnapEnabled)
     }
 
     private func trigger(_ target: HotTarget) {

@@ -1,7 +1,21 @@
 #!/bin/zsh
 set -euo pipefail
 cd -P "$(dirname "$0")/.."
-destination="$PWD/build/PimTap.app"
+name=PimTap
+identifier=org.pimtap.app
+if (( $# == 0 )); then
+    name="PimTap Dev"
+    identifier=org.pimtap.app.dev
+    if [[ -n ${PIMTAP_LID_HOST:-} ]]; then
+        echo '合盖服务需要正式版身份，请使用 ./scripts/package.sh --release。' >&2
+        exit 1
+    fi
+    export PIMTAP_UPDATE_REPOSITORY=off PIMTAP_UPDATE_PUBLIC_KEY=''
+elif (( $# != 1 )) || [[ "$1" != --release ]]; then
+    echo '用法：./scripts/package.sh [--release]' >&2
+    exit 1
+fi
+destination="$PWD/build/$name.app"
 preview="$PWD/build/PimTap.png"
 if [[ -L "$preview" || ( -e "$preview" && ! -f "$preview" ) ]]; then
     echo "图标导出路径已被占用，请检查 build/PimTap.png。" >&2
@@ -9,7 +23,7 @@ if [[ -L "$preview" || ( -e "$preview" && ! -f "$preview" ) ]]; then
 fi
 if [[ -e "$destination" || -L "$destination" ]]; then
     existing=$(/usr/bin/plutil -extract CFBundleIdentifier raw "$destination/Contents/Info.plist" 2>/dev/null || true)
-    if [[ "$existing" != org.pimtap.app || -L "$destination" ]]; then
+    if [[ "$existing" != "$identifier" || -L "$destination" ]]; then
         echo "目标已有其他应用，请保留原件并检查 build 目录。" >&2
         exit 1
     fi
@@ -75,6 +89,11 @@ for lang in en zh-Hans; do
     plutil -lint "$localized"/*.strings
 done
 /usr/bin/install -m 644 Resources/Info.plist "$contents/Info.plist"
+if [[ "$identifier" == org.pimtap.app.dev ]]; then
+    plutil -replace CFBundleIdentifier -string "$identifier" "$contents/Info.plist"
+    plutil -replace CFBundleName -string "$name" "$contents/Info.plist"
+    plutil -replace CFBundleDisplayName -string "$name" "$contents/Info.plist"
+fi
 plutil -insert PimTapMarketKey -string "$marketKey" "$contents/Info.plist"
 plutil -insert PimTapMarketURL -string "$marketURL" "$contents/Info.plist"
 if [[ -f "$marketSnapshot" ]]; then

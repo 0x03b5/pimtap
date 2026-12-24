@@ -71,7 +71,22 @@ import AppKit
         dialog.makeFirstResponder(dialog.cancel)
     }
 
-    func start() {
+    // ScreenCaptureKit makes no stacking-order guarantee. Match only the
+    // eligible windows by ID against the system's front-to-back ordering.
+    static func windowFrames(_ windows: [SCWindow]) -> [CGRect] {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
+                                                    kCGNullWindowID) as? [[String: Any]] else {
+            return windows.map(\.frame)
+        }
+        let frames = Dictionary(uniqueKeysWithValues: windows.map { ($0.windowID, $0.frame) })
+        return list.compactMap { info in
+            guard let id = info[kCGWindowNumber as String] as? CGWindowID,
+                  (info[kCGWindowAlpha as String] as? NSNumber)?.doubleValue != 0 else { return nil }
+            return frames[id]
+        }
+    }
+
+    func start(autoSnap: Bool = true) {
         guard !active else { focusDialog(); return }
         receipt?.orderOut(nil); receipt = nil
         if !CGPreflightScreenCaptureAccess() {
@@ -93,7 +108,9 @@ import AppKit
                 let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
                 let pid = ProcessInfo.processInfo.processIdentifier
                 let excluded = content.applications.filter { $0.processID == pid }
-                let mouse = NSEvent.mouseLocation
+                let ordered = Self.windowFrames(content.windows.filter {
+                    $0.windowLayer == 0 && $0.isOnScreen && $0.owningApplication?.processID != pid
+                })
                 for screen in NSScreen.screens {
                     try Task.checkCancellation()
                     guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32,
@@ -110,12 +127,10 @@ import AppKit
                     panel.coversDisplay = true
                     panel.setFrame(screen.frame, display: false)
                     panel.level = .screenSaver; panel.hasShadow = false; panel.acceptsMouseMovedEvents = true
-                    let canvas = CaptureCanvas(image: image, size: screen.frame.size)
+                    let canvas = CaptureCanvas(image: image, size: screen.frame.size, autoSnap: autoSnap)
                     let origin = display.frame.origin
-                    canvas.windows = content.windows.compactMap { window in
-                        guard window.windowLayer == 0, window.owningApplication?.processID != pid,
-                              window.isOnScreen else { return nil }
-                        let frame = window.frame.offsetBy(dx: -origin.x, dy: -origin.y).intersection(canvas.bounds)
+                    canvas.windows = ordered.compactMap { window in
+                        let frame = window.offsetBy(dx: -origin.x, dy: -origin.y).intersection(canvas.bounds)
                         return frame.width > 20 && frame.height > 20 ? frame : nil
                     }
                     panel.contentView = canvas; panel.delegate = self
@@ -123,13 +138,22 @@ import AppKit
                         guard let self, let canvas, let target = surfaces.first(where: { $0.canvas === canvas }) else { return }
                         handle(action, on: target)
                     }
-                    canvas.activate = { [weak self, weak canvas] in if let canvas { self?.focus(canvas) } }
+                    canvas.onManualRegion = { [weak self, weak canvas] in
+                        for surface in self?.surfaces ?? [] where surface.canvas !== canvas { surface.canvas.disableAutoSnap() }
+                    }
+                    canvas.activate = { [weak self, weak canvas] hover in
+                        guard let self, let canvas else { return }
+                        if hover && surfaces.contains(where: { $0.canvas.active && !$0.canvas.canPreview }) { return }
+                        focus(canvas)
+                    }
                     panel.intercept = { [weak canvas] event in canvas?.key(event) ?? false }
                     surfaces.append(Surface(panel: panel, canvas: canvas, displayID: id, scale: scale))
                 }
+                let mouse = NSEvent.mouseLocation
                 guard let current = surfaces.first(where: { $0.panel.frame.contains(mouse) }) ?? surfaces.first else { throw CocoaError(.fileReadUnknown) }
                 for surface in surfaces { surface.panel.orderFrontRegardless() }
                 focus(current.canvas)
+                current.canvas.previewWindow(at: current.canvas.convert(current.panel.convertPoint(fromScreen: mouse), from: nil))
             } catch {
                 guard token == session else { return }
                 clearSelection()
@@ -143,13 +167,16 @@ import AppKit
         return !CGPreflightScreenCaptureAccess() || (failure.domain == SCStreamErrorDomain && failure.code == -3801)
     }
 
+    private var switchingDisplay = false
     private func focus(_ canvas: CaptureCanvas) {
+        switchingDisplay = true
+        defer { switchingDisplay = false }
         for surface in surfaces { surface.canvas.active = surface.canvas === canvas }
         canvas.window?.makeKeyAndOrderFront(nil)
         canvas.window?.makeFirstResponder(canvas)
     }
     func windowDidResignKey(_ notification: Notification) {
-        guard picker == nil, saving == nil else { return }
+        guard !switchingDisplay, picker == nil, saving == nil else { return }
         // A click on another display belongs to the same selection session.
         if let event = NSApp.currentEvent, event.type == .leftMouseDown,
            surfaces.contains(where: { $0.panel === event.window }) { return }

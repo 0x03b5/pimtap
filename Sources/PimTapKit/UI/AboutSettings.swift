@@ -9,7 +9,7 @@ extension Settings {
         icon.imageScaling = .scaleProportionallyUpOrDown
         icon.setAccessibilityElement(false)
         form.add(icon, width: 84, height: 84, advance: 14)
-        form.add(Style.label("PimTap", size: 24, weight: .semibold), x: 96, height: 32, advance: 34)
+        form.add(Style.label(AppLocations.current.name, size: 24, weight: .semibold), x: 96, height: 32, advance: 34)
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
         let detail = version.map { L.text("about.version", $0) } ?? L.text("about.developmentBuild")
         form.add(Style.label(detail, color: Style.muted), x: 96, height: 20, advance: 52)

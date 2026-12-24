@@ -1235,6 +1235,8 @@
 "capture.configure" = "Configure…";
 "capture.saveFolder" = "Save folder";
 "capture.usage" = "Using screenshots";
+"capture.autoSnap" = "Automatically detect windows";
+"capture.autoSnapDetail" = "Click to select the window under the pointer or drag to select an area.";
 "capture.guide" = "Select Screenshot in the menu bar or search for shot. Allow screen recording on first use.\nSelect an area, then press Return to copy, ⌘P to pin or ⌘S to save.";
 "capture.unassigned" = "No active global shortcut";
 "capture.shortcutInactive" = "{1} is inactive. Choose another shortcut.";
@@ -1291,7 +1293,6 @@
 "capture.saved" = "Saved to {1}";
 "capture.saveError" = "Cannot save. {1} Press ⇧⌘S to save elsewhere.";
 "capture.small" = "Select a larger area and try again.";
-"capture.pinned" = "Pinned to desktop";
 "capture.opacity" = "Opacity";
 "capture.pinHint" = "Drag to move, scroll to zoom, double-click to reset. Esc closes.";
 "capture.scrollHint" = "Scroll down slowly in the selection";
@@ -1301,3 +1302,10 @@
 "capture.time" = "Recording GIF · {1} s / 15 s";
 "capture.paused" = "Recording paused";
 "capture.exporting" = "Exporting…";
+
+"installLocation.title" = "Move PimTap to Applications";
+"installLocation.detail" = "This copy is outside Applications. macOS may open another copy after an update or a permission change. Quit, drag PimTap.app into Applications, then open it from there.";
+"installLocation.reveal" = "Show in Finder and Quit";
+"installLocation.continue" = "Continue";
+"installLocation.openApplications" = "Open Applications and Quit";
+"installLocation.translocated" = "macOS opened a temporary copy. After quitting, find the original PimTap.app in your download or disk image, drag it into Applications, then open it from there.";

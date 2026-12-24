@@ -164,9 +164,30 @@ private func sample(_ start: Int = 0, flat: Bool = false) throws -> CGImage {
     for size in [CGSize(width: 930,height: 550), CGSize(width: 200,height: 160), CGSize(width: 50,height: 1400)] {
         let scale = CapturePin.maximumZoom(initial:size,visible:screen)
         #expect(scale <= 3 && scale > 0)
-        #expect(size.height * scale + 116 <= screen.height)
+        #expect(size.height * scale + 58 <= screen.height)
         #expect(size.width * scale <= screen.width)
     }
+}
+
+@Test @MainActor func capturePinHasOnlyOneBottomBar() throws {
+    _ = NSApplication.shared
+    let screen = NSScreen.main?.visibleFrame ?? .zero
+    let frame = CGRect(x: screen.midX - 100, y: screen.midY - 64, width: 200, height: 128)
+    let pin = CapturePin(image: try sample(), frame: frame)
+    defer { pin.close() }
+    let bars = pin.subviews.compactMap { $0 as? CaptureBar }
+    try #require(bars.count == 1)
+    let bar = bars[0]
+    #expect(bar.frame.maxY == pin.bounds.maxY)
+    if screen.width >= 540 && screen.height >= 300 {
+        #expect(bar.frame.minY == frame.height + 10)
+        #expect(pin.panel.frame.maxY == frame.maxY)
+    }
+    #expect(Set(bar.buttons.keys) == [.minus, .plus, .save, .saveAs, .copy, .close])
+    var action: CaptureAction?
+    pin.perform = { action = $0 }
+    bar.buttons[.close]?.performClick(nil)
+    #expect(action == .close)
 }
 
 @Test @MainActor func captureNarrowBarKeepsDistinctOutputActions() {
@@ -195,5 +216,131 @@ private func sample(_ start: Int = 0, flat: Bool = false) throws -> CGImage {
         canvas.cacheDisplay(in:canvas.bounds,to:bitmap)
         let output = try #require(bitmap.representation(using:.png,properties:[:]))
         try output.write(to:folder.appendingPathComponent("offscreen-"+appearance.rawValue+"-"+L.language+".png"))
+    }
+}
+
+@Test @MainActor func captureAutoSnapPreferenceSurvivesRelaunch() throws {
+    _ = NSApplication.shared
+    let fixture = try Fixture()
+    defer { fixture.remove() }
+    let store = PreferenceStore(directory: fixture.root)
+    let legacy = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(Preferences()))
+    #expect(legacy.captureAutoSnap == nil && legacy.autoSnapEnabled)
+    let settings = Settings(store: store, keys: HotKeys())
+    settings.page = .capture
+    settings.render()
+    let toggle = try #require(settings.form.subviews.compactMap { $0 as? PreferenceSwitch }.first {
+        $0.identifier?.rawValue == "capture.autoSnap"
+    })
+    #expect(toggle.state == .on)
+    for enabled in [false, true] {
+        toggle.state = enabled ? .on : .off
+        toggle.applyChange()
+        #expect(try Preferences.read(from: store.file).autoSnapEnabled == enabled)
+    }
+}
+
+@Test @MainActor func captureWindowClickAndFreeDrag() throws {
+    _ = NSApplication.shared
+    let size = CGSize(width: 1024, height: 676)
+    let panel = CapturePanel(title: "Test", size: size, floating: true)
+    let front = CGRect(x: 150, y: 120, width: 420, height: 322)
+    let back = CGRect(x: 40, y: 90, width: 870, height: 550)
+    let point = CGPoint(x: 200, y: 180)
+    for enabled in [true, false] {
+        let canvas = CaptureCanvas(image: try sample(), size: size, autoSnap: enabled)
+        panel.contentView = canvas
+        canvas.windows = [front, back]
+        func mouse(_ type: NSEvent.EventType, _ p: CGPoint) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(with: type, location: canvas.convert(p, to: nil), modifierFlags: [],
+                timestamp: 0, windowNumber: panel.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+        }
+        canvas.previewWindow(at: CGPoint(x: 72, y: 300))
+        #expect(canvas.preview == (enabled ? back : nil))
+        canvas.previewWindow(at: .zero)
+        #expect(canvas.preview == nil)
+        canvas.previewWindow(at: point)
+        #expect(canvas.preview == (enabled ? front : nil))
+        #expect(canvas.selection.isEmpty)
+        canvas.mouseDown(with: try mouse(.leftMouseDown, point))
+        canvas.mouseDragged(with: try mouse(.leftMouseDragged, CGPoint(x: 202, y: 181)))
+        canvas.mouseUp(with: try mouse(.leftMouseUp, point))
+        #expect(canvas.selection == (enabled ? front : .zero))
+        canvas.previewWindow(at: CGPoint(x: 72, y: 300))
+        #expect(canvas.preview == nil)
+        canvas.selection = .zero
+        canvas.mouseDown(with: try mouse(.leftMouseDown, point))
+        let end = CGPoint(x: 380, y: 320)
+        canvas.mouseDragged(with: try mouse(.leftMouseDragged, end))
+        canvas.mouseUp(with: try mouse(.leftMouseUp, end))
+        #expect(canvas.selection == CGRect(x: 200, y: 180, width: 180, height: 140))
+        canvas.choose(.region)
+        canvas.previewWindow(at: point)
+        #expect(canvas.preview == nil)
+        canvas.choose(.window)
+        #expect(canvas.selection == front)
+        canvas.previewWindow(at: CGPoint(x: front.midX, y: front.maxY + 6))
+        #expect(canvas.selection == front)
+        canvas.previewWindow(at: CGPoint(x: 60, y: 270))
+        #expect(canvas.selection == back)
+        let empty = CGPoint(x: 16, y: 270)
+        canvas.mouseDown(with: try mouse(.leftMouseDown, empty))
+        canvas.mouseUp(with: try mouse(.leftMouseUp, empty))
+        #expect(canvas.selection.isEmpty)
+        let right = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: panel.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 124))
+        #expect(canvas.key(right))
+        #expect(canvas.selection == front)
+        let bars = canvas.subviews.compactMap { $0 as? CaptureBar }
+        #expect(bars.contains { !$0.isHidden && $0.buttons[.copy] != nil })
+    }
+}
+
+@Test func captureLayoutAvoidsEdgesAndOtherControls() {
+    let safe = CGRect(x: 8, y: 38, width: 1008, height: 628)
+    let bar = CGSize(width: 708, height: 48)
+    let nearBottom = CGRect(x: 350, y: 440, width: 670, height: 233)
+    let above = CaptureLayout(safe: safe, selection: nearBottom).actions(bar)
+    #expect(above.maxY < nearBottom.minY && safe.contains(above))
+    let nearTop = CGRect(x: 1, y: 0, width: 670, height: 233)
+    let below = CaptureLayout(safe: safe, selection: nearTop).actions(bar)
+    #expect(below.minY > nearTop.maxY && safe.contains(below))
+    let tall = CGRect(x: 0, y: 0, width: 230, height: 676)
+    #expect(CaptureLayout(safe: safe, selection: tall).actions(bar).minX > tall.maxX)
+    for width in [390, 720, 1024, 1440] {
+        let screen = CGRect(x: 0, y: 0, width: width, height: 676)
+        let safe = screen.insetBy(dx: 8, dy: 16)
+        for y in stride(from: 0, through: 660, by: 20) {
+            for height in [16, 270, 676] {
+                let rect = CGRect(x: 0, y: y, width: width, height: height).intersection(screen)
+                let layout = CaptureLayout(safe: safe, selection: rect)
+                let actions = layout.actions(CGSize(width: min(708, safe.width), height: width < 724 ? 86 : 48))
+                let modes = layout.modes(CGSize(width: 324, height: 48), avoiding: [actions])
+                let color = layout.colors(CGSize(width: 202, height: 48), button: actions.origin, bar: actions, modes: modes)
+                let badge = layout.badge(CGSize(width: 110, height: 24), avoiding: [actions, modes, color])
+                var others: [CGRect] = []
+                for item in [actions, modes, color, badge] {
+                    #expect(safe.contains(item))
+                    #expect(!others.contains(where: { item.intersects($0) }))
+                    others.append(item)
+                }
+            }
+        }
+    }
+}
+
+@Test @MainActor func captureManualWindowKeepsBothBarsReachable() throws {
+    _ = NSApplication.shared
+    for width in [390, 1024] {
+        let canvas = CaptureCanvas(image: try sample(), size: CGSize(width: width, height: 676))
+        canvas.windows = [CGRect(x: 8, y: width == 390 ? 120 : 80, width: width - 16, height: width == 390 ? 556 : 596)]
+        canvas.choose(.window)
+        let bars = canvas.subviews.compactMap { $0 as? CaptureBar }
+        let modes = try #require(bars.first { $0.buttons[.window] != nil })
+        let actions = try #require(bars.first { $0.buttons[.copy] != nil })
+        #expect(!modes.isHidden && !actions.isHidden)
+        #expect(!modes.frame.intersects(actions.frame))
+        #expect(canvas.bounds.contains(modes.frame) && canvas.bounds.contains(actions.frame))
+        #expect(actions.frame.maxY < canvas.selection.minY)
     }
 }

@@ -13,12 +13,12 @@
 ~~~sh
 ./scripts/plugins.sh
 PIMTAP_MARKET_URL=local ./scripts/package.sh
-open build/PimTap.app
+open "build/PimTap Dev.app"
 ~~~
 
 第一步生成当前架构的独立包、市场公钥和认证目录，输出在 `build/PluginMarket/`。第二步把公钥和匹配的目录快照写入应用，插件程序留在应用外。打开“插件中心 → 插件市场”，安装一个插件，打开开关后在主框输入命令并回车。
 
-移动本机试用版时，请将 `PluginMarket/` 文件夹与 `PimTap.app` 放在同一目录。若应用在 `build/` 的一级子目录中且旁边没有市场，应用也可使用与内置快照完全匹配的 `build/PluginMarket/`。刷新后，已安装列表会为有新版的插件显示“更新”。更新会停用插件，请核对权限后重新启用。
+移动本机试用版时，请将 `PluginMarket/` 文件夹与 `PimTap Dev.app` 放在同一目录。若应用在 `build/` 的一级子目录中且旁边没有市场，应用也可使用与内置快照完全匹配的 `build/PluginMarket/`。刷新后，已安装列表会为有新版的插件显示“更新”。更新会停用插件，请核对权限后重新启用。
 
 有完整市场后，运行 `./scripts/plugins.sh JSON` 可只重建 JSON 插件并重新签发目录。其他插件沿用已验证的包。修改已发布插件时，先递增清单版本。用户在市场点“刷新”就能获取新目录，无需重打宿主。缺少其他包、换了密钥或另一个清单也有变更时，请重建完整市场。
 

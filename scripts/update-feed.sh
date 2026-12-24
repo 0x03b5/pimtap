@@ -43,14 +43,17 @@ sign() {
 
 file=${archive:t}
 cp "$archive" "$stage/$file"
+notes="docs/releases/$tag.md"
+if [[ -s "$notes" ]]; then cp "$notes" "$stage/${file:r}.md"; fi
 url="https://github.com/$repo/releases/download/$tag/"
 xml="$stage/$feedName"
-sign generate_appcast -o "$xml" --maximum-deltas 0 --download-url-prefix "$url" --link "https://github.com/$repo/releases/tag/$tag" "$stage"
+sign generate_appcast -o "$xml" --embed-release-notes --maximum-deltas 0 --download-url-prefix "$url" --link "https://github.com/$repo/releases/tag/$tag" "$stage"
 sign sign_update --verify "$xml"
 field() { xmllint --xpath "string($1)" "$xml"; }
 [[ "$(field '/rss/channel/*[local-name()="bundleIdentifier"]')" == org.pimtap.app ]]
 [[ "$(field '/rss/channel/item/*[local-name()="version"]')" == "$(plutil -extract CFBundleVersion raw "$plist")" ]]
 [[ "$(field '/rss/channel/item/enclosure/@url')" == "$url$file" ]]
+if [[ -s "$notes" ]]; then [[ -n "$(field '/rss/channel/item/description')" ]]; fi
 signature=$(field '/rss/channel/item/enclosure/@*[local-name()="edSignature"]')
 [[ -n "$signature" ]]
 sign sign_update --verify "$archive" "$signature"

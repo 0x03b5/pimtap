@@ -1235,6 +1235,8 @@
 "capture.configure" = "截图设置…";
 "capture.saveFolder" = "保存目录";
 "capture.usage" = "使用说明";
+"capture.autoSnap" = "自动识别窗口";
+"capture.autoSnapDetail" = "单击选中鼠标下的窗口，直接拖动可自由框选。";
 "capture.guide" = "从菜单栏选择「截图」或搜索 shot，首次使用时允许屏幕录制。\n框选后按回车复制、⌘P 钉图、⌘S 保存。";
 "capture.unassigned" = "尚未启用全局快捷键";
 "capture.shortcutInactive" = "截图快捷键 {1} 未生效，请重新设置。";
@@ -1291,7 +1293,6 @@
 "capture.saved" = "已保存到 {1}";
 "capture.saveError" = "无法保存。{1} 请按 ⇧⌘S 另存为。";
 "capture.small" = "选区太小，请扩大选区后重试。";
-"capture.pinned" = "已钉在桌面";
 "capture.opacity" = "不透明度";
 "capture.pinHint" = "拖动移动，滚轮缩放，双击恢复大小，Esc 关闭。";
 "capture.scrollHint" = "请在选区内缓慢向下滚动";
@@ -1301,3 +1302,10 @@
 "capture.time" = "正在录制 GIF · {1} 秒 / 15 秒";
 "capture.paused" = "录制已暂停";
 "capture.exporting" = "正在导出…";
+
+"installLocation.title" = "请将 PimTap 移到「应用程序」";
+"installLocation.detail" = "当前副本位于「应用程序」之外。更新或授权后重启时，系统可能打开另一份副本。请退出后将 PimTap.app 拖入「应用程序」，再从那里打开。";
+"installLocation.reveal" = "在访达中显示并退出";
+"installLocation.continue" = "继续使用";
+"installLocation.openApplications" = "打开「应用程序」并退出";
+"installLocation.translocated" = "macOS 正在运行临时副本。退出后，请从原始下载文件或磁盘镜像中找到 PimTap.app，拖入「应用程序」，再从那里打开。";

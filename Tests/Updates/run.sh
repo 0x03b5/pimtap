@@ -30,10 +30,18 @@ import Foundation
 let key = Curve25519.Signing.PrivateKey()
 try key.rawRepresentation.base64EncodedData().write(to: URL(fileURLWithPath: "test-key"))
 print(key.publicKey.rawRepresentation.base64EncodedString())')
-if PIMTAP_UPDATE_REPOSITORY=0x03b5/pimtap ./scripts/package.sh; then exit 1; fi
+if PIMTAP_UPDATE_REPOSITORY=0x03b5/pimtap ./scripts/package.sh --release; then exit 1; fi
 export PIMTAP_UPDATE_REPOSITORY=sample/PimTap
-if PIMTAP_UPDATE_REPOSITORY=sample/../other ./scripts/package.sh; then exit 1; fi
+if PIMTAP_UPDATE_REPOSITORY=sample/../other ./scripts/package.sh --release; then exit 1; fi
 ./scripts/package.sh
+dev="build/PimTap Dev.app"
+devplist="$dev/Contents/Info.plist"
+[[ $(plutil -extract CFBundleIdentifier raw "$devplist") == org.pimtap.app.dev ]]
+[[ $(plutil -extract CFBundleDisplayName raw "$devplist") == 'PimTap Dev' ]]
+[[ ! -e build/PimTap.app && ! -e "$dev/Contents/Frameworks/Sparkle.framework" ]]
+if plutil -extract SUFeedURL raw "$devplist" >/dev/null 2>&1; then exit 1; fi
+./scripts/package.sh --release
+codesign --verify --deep --strict "$dev"
 app=build/PimTap.app
 plist="$app/Contents/Info.plist"
 tag="v$(plutil -extract CFBundleShortVersionString raw "$plist")"
@@ -65,7 +73,10 @@ other="dist/PimTap-${tag#v}-$wrong-update.zip"
 cp "$zip" "$other"
 if ./scripts/update-feed.sh "$tag" "$other"; then exit 1; fi
 if ./scripts/update-feed.sh "$tag-beta.1" "$zip"; then exit 1; fi
+mkdir -p docs/releases
+printf '## 更新说明 · Release notes\n\n- Sample change\n' > "docs/releases/$tag.md"
 ./scripts/update-feed.sh "$tag" "$zip"
+[[ $(xmllint --xpath 'string(/rss/channel/item/description)' "dist/$feed") == *'更新说明 · Release notes'* ]]
 if PIMTAP_UPDATE_PRIVATE_KEY="$(openssl rand -base64 32)" ./scripts/update-feed.sh "$tag" "$zip"; then exit 1; fi
 verify() { build/Sparkle/bin/sign_update --verify --ed-key-file - "$@" < test-key; }
 verify "dist/$feed"

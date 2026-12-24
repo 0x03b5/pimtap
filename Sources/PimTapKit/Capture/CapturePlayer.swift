@@ -190,9 +190,12 @@ import AppKit
         }
         bar.action(.close)
         let size = bar.frame.size
-        let x = max(visible.minX,min(visible.maxX-size.width,frame.midX-size.width/2))
-        let y = finished ? visible.minY+14 : max(visible.minY+6,frame.minY-size.height-12)
-        panel.setFrame(CGRect(origin:CGPoint(x:x,y:y),size:size),display:true)
+        let screen = visible
+        let flipped = CGRect(x: frame.minX, y: -frame.maxY, width: frame.width, height: frame.height)
+        let safe = CGRect(x: screen.minX, y: -screen.maxY, width: screen.width, height: screen.height).insetBy(dx: 6, dy: 6)
+        let controls = CaptureLayout(safe: safe, selection: flipped).actions(size)
+        let y = finished ? screen.minY + 14 : -controls.maxY
+        panel.setFrame(CGRect(origin: CGPoint(x: controls.minX, y: y), size: size), display: true)
         panel.contentView = bar
         bar.updateTarget()
     }

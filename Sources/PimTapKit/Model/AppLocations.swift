@@ -2,9 +2,20 @@ import Darwin
 import Foundation
 
 struct AppLocations: Sendable {
-    static let current = AppLocations(support: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0])
+    static let current = AppLocations(
+        support: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0],
+        development: Bundle.main.bundleIdentifier == "org.pimtap.app.dev" ||
+            (Bundle.main.bundleIdentifier == nil && Bundle.main.executableURL?.lastPathComponent == "PimTap"))
     let support: URL
-    var data: URL { support.appendingPathComponent("PimTap", isDirectory: true) }
+    let development: Bool
+
+    init(support: URL, development: Bool = false) {
+        self.support = support
+        self.development = development
+    }
+
+    var name: String { development ? "PimTap Dev" : "PimTap" }
+    var data: URL { support.appendingPathComponent(name, isDirectory: true) }
     var bridge: URL { data.appendingPathComponent("Bridge", isDirectory: true) }
     var socket: URL { data.appendingPathComponent("tabs.sock", isDirectory: false) }
     private static let preferenceFiles = ["settings.json", "ranking.key", "ranking.json"]
@@ -30,6 +41,7 @@ struct AppLocations: Sendable {
     // copy its extension, sockets, browser manifests or unrelated files.
     func importPreviousSettings() throws {
         if try hasExistingData() { return }
+        guard !development else { return }
         // The newest installation owns the entire snapshot. An empty directory
         // or a missing ranking file must never revive older settings or history.
         for name in ["Keyaroo", "MacLauncher"] {

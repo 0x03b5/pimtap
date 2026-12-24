@@ -90,7 +90,7 @@ jobs:
       - name: Package and verify compatibility build
         env:
           PIMTAP_DSYM_DIR: ${{ runner.temp }}/PimTap-symbols
-        run: ./scripts/package.sh
+        run: ./scripts/package.sh --release
       - name: Prepare Intel installer
         if: matrix.os == 26 && (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch')
         uses: ./.github/actions/distribution
@@ -163,7 +163,7 @@ jobs:
           PIMTAP_MARKET_PUBLIC_KEY: ${{ vars.PIMTAP_MARKET_PUBLIC_KEY }}
           PIMTAP_MARKET_URL: ${{ vars.PIMTAP_MARKET_URL }}
         run: |
-          ./scripts/package.sh
+          ./scripts/package.sh --release
           symbols=("$PIMTAP_DSYM_DIR"/PimTap-*/PimTap.dSYM)
           test "${#symbols[@]}" -eq 1 && test -d "${symbols[0]}" || exit 1
           ./Tests/Updates/symbols.sh "${symbols[0]}"

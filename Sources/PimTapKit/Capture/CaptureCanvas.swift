@@ -7,7 +7,19 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
     var mode: CaptureAction = .region
     var selection = CGRect.zero { didSet { needsDisplay = true } }
     var perform: ((CaptureAction) -> Void)?
-    var activate: (() -> Void)?
+    var activate: ((_ hover: Bool) -> Void)?
+    var onManualRegion: (() -> Void)?
+    private var autoSnap: Bool
+    func disableAutoSnap() {
+        autoSnap = false
+        preview = nil
+        refresh()
+    }
+    private(set) var preview: CGRect?
+    private var selecting = false
+    var canPreview: Bool {
+        autoSnap && mode == .region && selection.isEmpty && !selecting && !gifSetup && tool == .move && marks.isEmpty
+    }
     private var tool: CaptureAction = .move
     private var marks: [CaptureMark] = []
     private var draft: CaptureMark?
@@ -25,18 +37,23 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
     private let sizeLabel = Style.label(size: 12, weight: .medium, color: .white)
     private let badge = Canvas()
     private var tracking: NSTrackingArea?
-    var active = true { didSet { refresh() } }
+    var active = true {
+        didSet {
+            if !active { preview = nil }
+            refresh()
+        }
+    }
     var gifSetup = false
     var fps = 15
     override var acceptsFirstResponder: Bool { true }
 
-    init(image: CGImage, size: CGSize) {
+    init(image: CGImage, size: CGSize, autoSnap: Bool = true) {
+        self.autoSnap = autoSnap
         self.image = image
         background = NSImage(cgImage: image, size: size)
         super.init(frame: CGRect(origin: .zero, size: size))
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel(L.text("capture.hint"))
         badge.fill = .black.withAlphaComponent(0.84)
         badge.radius = 7
         badge.addSubview(sizeLabel)
@@ -52,7 +69,7 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
         bottom = CaptureBar(limit: bounds.width - 16)
         top.perform = { [weak self] in self?.choose($0) }
         bottom.perform = top.perform
-        let inset = max(16, (window?.screen?.safeAreaInsets.top ?? 0) + 6)
+        setAccessibilityLabel(L.text(canPreview ? "capture.autoSnapDetail" : "capture.hint"))
         if gifSetup {
             top.add(Style.label("GIF", size: 13, weight: .semibold), width: 36)
             let rates = NSPopUpButton()
@@ -77,15 +94,14 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
             bottom.action(.copy, title: true, primary: true)
         }
         top.divider(); top.action(.close)
-        top.placeCentered(in: self, y: inset)
-        bottom.placeCentered(in: self, y: bounds.height - bottom.frame.height - 20)
+        top.placeCentered(in: self, y: 0)
+        bottom.placeCentered(in: self, y: 0)
         top.isHidden = !active
         bottom.isHidden = !active || selection.isEmpty
         if let focused, let target = top.buttons[focused] ?? bottom.buttons[focused], !target.isHiddenOrHasHiddenAncestor, target.isEnabled {
             window?.makeFirstResponder(target); target.indicateKeyboardFocus()
         }
-        badge.isHidden = !active || selection.isEmpty
-        updateBadge()
+        positionControls()
         needsDisplay = true
     }
     @objc private func rateChanged(_ sender: NSPopUpButton) { fps = [10,15,24][sender.indexOfSelectedItem] }
@@ -96,6 +112,9 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
         switch id {
         case .region, .window, .full:
             guard marks.isEmpty else { NSSound.beep(); return }
+            preview = nil
+            autoSnap = false
+            if id == .region { onManualRegion?() }
             mode = id; tool = .move
             windowIndex = 0
             selection = id == .full ? bounds : id == .window ? windows.first ?? .zero : .zero
@@ -113,12 +132,14 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
                 button.plainColor = color
                 button.currentlySelected = color == ink
                 if button.currentlySelected { button.setAccessibilityValue(L.text("capture.selected")) }
-                button.image = Style.icon(color == ink ? "checkmark.circle.fill" : "circle.fill", size: 17)?
-                    .withSymbolConfiguration(.init(paletteColors:[color]))
-                button.contentTintColor = color
+                let contrast: NSColor = color == .white || color == .systemYellow || color == .systemGreen ? .black : .white
+                let symbol = color == ink ? "checkmark.circle.fill" : "circle.fill"
+                button.image = Style.icon(symbol, size: 17)?.withSymbolConfiguration(.init(paletteColors: color == ink ? [contrast, color] : [color]))
+                button.contentTintColor = nil
                 bar.add(button, width: 30)
             }
-            bar.placeCentered(in: self, y: bottom.frame.minY - 56); palette = bar
+            bar.placeCentered(in: self, y: 0); palette = bar
+            positionControls()
             return
         case .gif: gifSetup = true; mode = .region; tool = .move
         default: perform?(id); return
@@ -129,8 +150,9 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
     func flattened() -> CGImage? { CaptureRender.flatten(image, bounds: bounds, selection: selection, marks: marks) }
     func key(_ event: NSEvent) -> Bool {
         if editing != nil { return false }
+        if selecting && event.keyCode != 53 { return true }
         if event.keyCode == 53 {
-            if let palette { palette.removeFromSuperview(); self.palette = nil }
+            if let palette { palette.removeFromSuperview(); self.palette = nil; positionControls() }
             else if gifSetup { gifSetup = false; refresh() }
             else if tool != .move { tool = .move; refresh() }
             else { choose(.close) }
@@ -141,6 +163,7 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
         guard event.modifierFlags.intersection([.command,.control,.option]).isEmpty else { return false }
         if [36,76].contains(event.keyCode) {
             if let button = window?.firstResponder as? NSButton { button.performClick(nil) }
+            else if let preview { selection = preview; self.preview = nil; refresh() }
             else if mode == .window && selection.isEmpty { NSSound.beep() }
             else if selection.isEmpty { selection = bounds.insetBy(dx: bounds.width * 0.16, dy: bounds.height * 0.2); mode = .region; refresh() }
             else { choose(gifSetup ? .record : .copy) }
@@ -149,7 +172,9 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
         if mode == .window, !windows.isEmpty, marks.isEmpty, (123...126).contains(event.keyCode) {
             let step = [123,126].contains(event.keyCode) ? -1 : 1
             windowIndex = (windowIndex + windows.count + step) % windows.count
-            selection = windows[windowIndex]; updateBadge(); return true
+            selection = windows[windowIndex]
+            bottom.isHidden = false
+            positionControls(); return true
         }
         if (123...126).contains(event.keyCode), mode == .region, !selection.isEmpty, marks.isEmpty {
             let d: CGFloat = event.modifierFlags.contains(.shift) ? 10 : 1
@@ -157,7 +182,7 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
                                           dy: event.keyCode == 125 ? d : event.keyCode == 126 ? -d : 0)
             selection.origin = CGPoint(x: max(0, min(bounds.width-next.width,next.minX)),
                                        y: max(0, min(bounds.height-next.height,next.minY)))
-            updateBadge()
+            positionControls()
             return true
         }
         return false
@@ -168,15 +193,42 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
         return [CGPoint(x:r.minX,y:r.minY),CGPoint(x:r.midX,y:r.minY),CGPoint(x:r.maxX,y:r.minY),CGPoint(x:r.maxX,y:r.midY),
                 CGPoint(x:r.maxX,y:r.maxY),CGPoint(x:r.midX,y:r.maxY),CGPoint(x:r.minX,y:r.maxY),CGPoint(x:r.minX,y:r.midY)]
     }
-    private func updateBadge() {
-        badge.isHidden = selection.isEmpty || !active
-        guard !badge.isHidden else { return }
-        let pixels = CaptureRender.pixels(selection, in: bounds, image: image)
+    private func positionControls() {
+        let target = preview ?? selection
+        let inset = max(16, (window?.screen?.safeAreaInsets.top ?? 0) + 6)
+        let safe = CGRect(x: 8, y: inset, width: bounds.width - 16, height: bounds.height - inset - 10)
+        let layout = CaptureLayout(safe: safe, selection: target)
+        var occupied: [CGRect] = []
+        if !bottom.isHidden {
+            bottom.frame = layout.actions(bottom.frame.size)
+            occupied.append(bottom.frame)
+        }
+        if !top.isHidden {
+            // Don't move the mode buttons as the pointer crosses windows.
+            if selection.isEmpty {
+                top.setFrameOrigin(CGPoint(x: floor(bounds.midX - top.frame.width / 2), y: inset))
+            } else {
+                top.frame = layout.modes(top.frame.size, avoiding: occupied)
+            }
+            occupied.append(top.frame)
+        }
+        if let palette, let button = bottom.buttons[.color] {
+            let point = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: self)
+            palette.frame = layout.colors(palette.frame.size, button: point, bar: bottom.frame, modes: top.frame)
+            occupied.append(palette.frame)
+        }
+        badge.isHidden = target.isEmpty || !active
+        guard !badge.isHidden else { setAccessibilityValue(""); return }
+        let pixels = CaptureRender.pixels(target, in: bounds, image: image)
         sizeLabel.stringValue = L.text("capture.dimensions", Int(pixels.width), Int(pixels.height))
         let width = ceil(sizeLabel.intrinsicContentSize.width) + 26
-        badge.place(min(selection.minX, bounds.width-width-5), selection.minY > 90 ? selection.minY - 31 : max(70, selection.minY + 6), width, 24)
+        badge.frame = layout.badge(CGSize(width: width, height: 24), avoiding: occupied)
         sizeLabel.place(8, 3, width - 14, 18)
         setAccessibilityValue(sizeLabel.stringValue)
+    }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return hit === badge || hit === sizeLabel ? self : hit
     }
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -185,17 +237,28 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
         tracking = area; addTrackingArea(area)
     }
     override func mouseMoved(with event: NSEvent) {
-        guard active, mode == .window, tool == .move, marks.isEmpty else { return }
         let point = convert(event.locationInWindow, from: nil)
-        guard !top.frame.contains(point), !bottom.frame.contains(point) else { return }
-        guard let index = windows.firstIndex(where: { $0.contains(point) }) else { return }
-        windowIndex = index
-        let rect = windows[index]
-        if rect != selection { selection = rect; bottom.isHidden = false; updateBadge() }
+        if !active, canPreview, bounds.contains(point) { activate?(true) }
+        previewWindow(at: point)
+    }
+    func previewWindow(at point: CGPoint) {
+        guard active, tool == .move, marks.isEmpty, !gifSetup, !selecting else { return }
+        let overControls = [top, bottom, palette].compactMap { $0 }.contains { !$0.isHidden && $0.frame.contains(point) }
+        if canPreview {
+            let hit = overControls ? nil : windows.first { $0.contains(point) }
+            guard preview != hit else { return }
+            preview = hit
+            positionControls(); needsDisplay = true
+        } else if mode == .window, !overControls, let index = windows.firstIndex(where: { $0.contains(point) }) {
+            // Crossing the gap to a toolbar must not select a window behind it.
+            if !bottom.isHidden && !selection.contains(point) && bottom.frame.insetBy(dx: -13, dy: -13).contains(point) { return }
+            windowIndex = index
+            if selection != windows[index] { selection = windows[index]; bottom.isHidden = false; positionControls() }
+        }
     }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) {
-        activate?()
+        if !active { activate?(false) }
         if editing != nil { endText(commit: true); return }
         window?.makeFirstResponder(self)
         palette?.removeFromSuperview(); palette = nil
@@ -224,6 +287,8 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
             refresh(); return
         }
         guard mode == .region else { return }
+        if canPreview { previewWindow(at: anchor) }
+        selecting = true
         if !selection.isEmpty { resizeHandle = handles.firstIndex { hypot(anchor.x-$0.x,anchor.y-$0.y) <= 9 } }
         moving = resizeHandle == nil && selection.contains(anchor)
         if !moving && resizeHandle == nil { selection = .zero }
@@ -236,7 +301,11 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
             draft?.points.append(CGPoint(x: min(selection.maxX,max(selection.minX,p.x)), y: min(selection.maxY,max(selection.minY,p.y))))
             needsDisplay = true; return
         }
-        guard mode == .region, marks.isEmpty, top.isHidden else { return }
+        guard selecting else { return }
+        if preview != nil {
+            guard hypot(p.x - anchor.x, p.y - anchor.y) >= 4 else { return }
+            preview = nil
+        }
         if moving {
             selection.origin = CGPoint(x: min(bounds.width-original.width,max(0,original.minX+p.x-anchor.x)),
                                        y: min(bounds.height-original.height,max(0,original.minY+p.y-anchor.y)))
@@ -247,13 +316,17 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
         } else {
             selection = CGRect(x:anchor.x,y:anchor.y,width:p.x-anchor.x,height:p.y-anchor.y).standardized.intersection(bounds)
         }
-        updateBadge()
+        positionControls()
     }
     override func mouseUp(with event: NSEvent) {
         guard editing == nil else { return }
         if let draft, draft.points.count > 1 { marks.append(draft) }
         draft = nil
-        if selection.width < 4 || selection.height < 4 { selection = original }
+        if selecting {
+            if let preview { selection = preview; self.preview = nil }
+            else if selection.width < 4 || selection.height < 4 { selection = original }
+            selecting = false
+        }
         refresh()
     }
     func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
@@ -271,18 +344,19 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
     override func draw(_ dirtyRect: NSRect) {
         background.draw(in: bounds, from: .zero, operation: .copy, fraction: 1, respectFlipped: true, hints: nil)
         let mask = NSBezierPath(rect: bounds)
-        if active, !selection.isEmpty { mask.appendRect(selection) }
+        let target = preview ?? selection
+        if active, !target.isEmpty { mask.appendRect(target) }
         mask.windingRule = .evenOdd
         NSColor.black.withAlphaComponent(0.48).setFill(); mask.fill()
-        guard active, !selection.isEmpty else { return }
+        guard active, !target.isEmpty else { return }
         NSGraphicsContext.saveGraphicsState()
-        selection.clip()
+        target.clip()
         marks.forEach { $0.draw() }; draft?.draw()
         NSGraphicsContext.restoreGraphicsState()
         NSColor.black.withAlphaComponent(0.5).setStroke()
-        NSBezierPath(rect: selection.insetBy(dx:-1,dy:-1)).stroke()
-        NSColor.white.setStroke(); NSBezierPath(rect: selection).stroke()
-        if mode == .region && marks.isEmpty {
+        NSBezierPath(rect: target.insetBy(dx:-1,dy:-1)).stroke()
+        NSColor.white.setStroke(); NSBezierPath(rect: target).stroke()
+        if preview == nil && mode == .region && marks.isEmpty {
             NSColor.white.setFill()
             NSColor.black.withAlphaComponent(0.5).setStroke()
             for point in handles {

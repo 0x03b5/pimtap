@@ -88,7 +88,7 @@ enum PackagedStartup {
               bundle.executableURL?.lastPathComponent == "PimTap", hasAppIcons(bundle), hasLocalizations(bundle),
               (bundle.object(forInfoDictionaryKey: "NSAppleEventsUsageDescription") as? String)?.isEmpty == false,
               !fm.fileExists(atPath: source.appendingPathComponent("Contents/Resources/BrowserExtension").path) else {
-            throw SmokeFailure("run ./scripts/package.sh before --packaged-startup")
+            throw SmokeFailure("run ./scripts/package.sh --release before --packaged-startup")
         }
         try fm.createDirectory(at: home, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         if configured {

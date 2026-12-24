@@ -84,6 +84,10 @@ extension Settings {
         form.button(L.text("capture.reset"), icon: "arrow.uturn.backward", x: 200, width: 190) { [weak self] in
             self?.updateCaptureDirectory(nil)
         }.isEnabled = defaults.captureDirectory != nil
+        form.toggle(L.text("capture.autoSnap"), detail: L.text("capture.autoSnapDetail"),
+                    value: defaults.autoSnapEnabled, id: "capture.autoSnap") { [weak self] enabled in
+            self?.store.update { $0.captureAutoSnap = enabled } ?? false
+        }
         form.rule()
         form.title(L.text("capture.usage"))
         form.paragraph(L.text("capture.guide"))

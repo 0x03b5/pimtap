@@ -13,7 +13,9 @@ struct BrowserSetup {
     }
 
     static var bundled: BrowserSetup? {
-        guard let executable = Bundle.main.executableURL, let resources = Bundle.main.resourceURL else { return nil }
+        // The legacy native messaging manifest belongs to the installed app.
+        guard !AppLocations.current.development, let executable = Bundle.main.executableURL,
+              let resources = Bundle.main.resourceURL else { return nil }
         return .init(support: AppLocations.current.support, executable: executable, resources: resources)
     }
 

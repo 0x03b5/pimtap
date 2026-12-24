@@ -10,7 +10,7 @@ PimTap is a macOS menu bar launcher. Press a shortcut to find apps by name, piny
 
 ## Get started
 
-Requires **macOS 14 or later**. Double-click **PimTap.app** or [build from source](#build-from-source).
+Requires **macOS 14 or later**. Drag **PimTap.app** to **Applications** and open it from there, or [build from source](#build-from-source). Running a second copy from a disk image or build folder can cause macOS to reopen a different version after an update or permission change.
 
 1. Choose a shortcut such as **⌥⇧Space** and click **保存并试用** (Save & Try). For menu bar access only, choose **仅用菜单栏**, then click the rabbit and choose **显示启动器** (Show Launcher).
 2. Type `Calculator` or `jsq` to find Calculator and press Return to open it. Press ⌘/ for Quick Start.
@@ -57,7 +57,7 @@ Assign aliases or global shortcuts to frequently used results and manage them in
 
 Choose Screenshot in the menu bar or search for `shot` or `截图` and press Return. In Settings → Features, click Configure next to Screenshot to set a global shortcut such as ⌃⇧S and change or reset the save folder. Settings → Shortcuts also links to this page. Screenshot is enabled by default with no shortcut assigned. Turning it off hides the menu and search commands, releases the shortcut and closes the pinned image. Saved files and settings are preserved. Allow screen recording when prompted and reopen PimTap if needed.
 
-- Drag on one display, choose Window to frame visible window bounds, or choose Screen. Overlapping objects may appear in a window capture. Resize before adding rectangles, ellipses, arrows, pen strokes, text or solid redactions. ⌘Z undoes and Esc backs out one step.
+- Click the highlighted window or drag on one display to select an area. Turn off **Automatically detect windows** in Screenshot settings to start with manual selection. Window and Screen remain available. The toolbar follows the selection and moves above it when space below is limited. Overlapping objects may appear in a window capture. Resize before adding rectangles, ellipses, arrows, pen strokes, text or solid redactions. ⌘Z undoes and Esc backs out one step.
 - Return or ⌘C copies a PNG. ⌘P pins it above other apps. Drag to move, scroll to zoom, double-click to restore scale and use the slider for opacity. Close sensitive pins promptly. Locking, sleeping or switching users clears the session.
 - ⌘S saves to `~/Pictures/截图` and numbers duplicate names. ⇧⌘S chooses a location and name for one export, including after a failed save. Images are processed locally. Copied screenshots are excluded from PimTap clipboard history.
 - Before annotating, choose scrolling capture and scroll down slowly with overlap. Avoid sticky headers, animated or repeated content. If alignment fails, scroll back slightly and check the preview before finishing. Alternatively choose GIF at 10, 15 or 24 fps. Return starts or stops and Space pauses or resumes. GIFs are silent and limited to 15 seconds. Large selections are downscaled.
@@ -93,10 +93,12 @@ Install the Command Line Tools with Swift 6, then run these commands from the pr
 
 ~~~sh
 ./scripts/package.sh
-open build/PimTap.app
+open "build/PimTap Dev.app"
 ~~~
 
-The first packaging run downloads and verifies Sparkle. Packages follow official stable releases by default. To keep a customized build, run `PIMTAP_UPDATE_REPOSITORY=off ./scripts/package.sh` to disable app updates and skip downloading the framework.
+By default, the script builds **PimTap Dev** (`org.pimtap.app.dev`). Its settings, clipboard history, plugins and logs are separate from the installed release. It does not receive stable app updates. Choose different global shortcuts if you run both copies.
+
+Use `./scripts/package.sh --release` to build `build/PimTap.app` with the release identity and stable updates. The first release build downloads and verifies Sparkle. Set `PIMTAP_UPDATE_REPOSITORY=off` to omit the updater. Install the release in Applications before launching it.
 
 Local builds use an ad hoc signature and have not been notarized by Apple. By default, PimTap downloads verified plugins from GitHub on demand. Both Apple silicon and Intel builds include a signed catalog snapshot for their architecture. No separate plugin folder is needed. See [local market testing](Plugins/README.en.md#try-a-local-market).
 

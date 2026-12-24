@@ -64,6 +64,8 @@ struct Preferences: Codable, Sendable {
     var shortcut: Shortcut?
     var captureKey: Shortcut?
     var captureDirectory: URL?
+    var captureAutoSnap: Bool?
+    var autoSnapEnabled: Bool { captureAutoSnap ?? true }
     var mode: Mode = .mixed
     var expanded = false
     // Local display preference. Older configurations omit the key.

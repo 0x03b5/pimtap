@@ -13,12 +13,12 @@ On macOS with Swift 6 command line tools, run these commands from the project ro
 ~~~sh
 ./scripts/plugins.sh
 PIMTAP_MARKET_URL=local ./scripts/package.sh
-open build/PimTap.app
+open "build/PimTap Dev.app"
 ~~~
 
 The first command creates packages for the current architecture, the market public key, and a signed catalog in `build/PluginMarket/`. The second embeds the public key and matching catalog snapshot in the app. Plugin programs stay outside the bundle. Open **Plugin Center → Plugin Market**, install a plugin, and turn it on. Enter its command in the launcher and press Return.
 
-When moving a local build, keep the `PluginMarket/` folder beside `PimTap.app`. For an app one level below `build/` without an adjacent market, PimTap can also use `build/PluginMarket/` if its catalog matches the bundled snapshot exactly. After a refresh, **Installed** shows **Update** when a newer release is available. An update disables the plugin. Review its permissions before turning it back on.
+When moving a local build, keep the `PluginMarket/` folder beside `PimTap Dev.app`. For an app one level below `build/` without an adjacent market, PimTap can also use `build/PluginMarket/` if its catalog matches the bundled snapshot exactly. After a refresh, **Installed** shows **Update** when a newer release is available. An update disables the plugin. Review its permissions before turning it back on.
 
 Once you have a complete market, run `./scripts/plugins.sh JSON` to rebuild just the JSON plugin and sign a new catalog. The publisher verifies and reuses the other packages. Increment a plugin's manifest version before changing a published release. Users can then select **Refresh** in the market to get the update. Rebuild the full market if another package is missing, its manifest has changed, or you have switched keys.
 

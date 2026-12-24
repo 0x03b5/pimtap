@@ -309,7 +309,7 @@
     .sheet .row:last-child {
       justify-content: flex-end;
     }
-    .sheet input {
+    .sheet input:not([type="checkbox"]) {
       width: 100%;
       color: var(--ink);
       background: var(--hover);
@@ -617,6 +617,9 @@
       H,
       mode = "shot",
       kind = "region",
+      autoSnap = true,
+      hovering = false,
+      showWindow = false,
       tool = "move",
       palette = false,
       ink = 0,
@@ -966,11 +969,12 @@
       }
     }
     const defaultBox = () => ({ x: W * 0.16, y: H * 0.205, w: W * 0.68, h: H * 0.56 });
+    const sampleWindow = () => ({ x: W * 0.1, y: H * 0.2, w: W * 0.8, h: H * 0.58 });
     const fixedBox = () =>
       kind === "full"
         ? { x: 0, y: 0, w: W, h: H }
         : kind === "window"
-          ? { x: W * 0.1, y: H * 0.2, w: W * 0.8, h: H * 0.58 }
+          ? sampleWindow()
           : defaultBox();
     function handles({ x, y, w, h }) {
       return [
@@ -983,6 +987,41 @@
         [x, y + h],
         [x, y + h / 2],
       ];
+    }
+    function positionBars({ x, y, w, h }) {
+      const occupied = [];
+      function place(node, points) {
+        if (!node) return;
+        const a = node.offsetWidth, b = node.offsetHeight;
+        let best, score = Infinity;
+        for (const [left, top] of points) {
+          const l = clamp(left, 8, W - a - 8), t = clamp(top, 12, H - b - 10);
+          const collision = occupied.some(([u, v, r, d]) => l < r + 5 && t < d + 5 && l + a + 5 > u && t + b + 5 > v);
+          const overlap = Math.max(0, Math.min(l + a, x + w) - Math.max(l, x)) *
+                          Math.max(0, Math.min(t + b, y + h) - Math.max(t, y));
+          const cost = overlap + (collision ? a * b + 1 : 0);
+          if (cost < score) { best = [l, t, l + a, t + b]; score = cost; }
+        }
+        occupied.push(best);
+        Object.assign(node.style, { left: best[0] + "px", top: best[1] + "px", bottom: "auto", transform: "none" });
+        return best;
+      }
+      const actions = $(".bottom"), modes = $(".top"), colors = $(".palette"), label = $(".tag");
+      if (!actions || mode === "ready") return;
+      const cx = x + (w - actions.offsetWidth) / 2, cy = y + (h - actions.offsetHeight) / 2;
+      const bar = place(actions, [[cx, y + h + 12], [cx, y - actions.offsetHeight - 12],
+        [x + w + 12, cy], [x - actions.offsetWidth - 12, cy]]);
+      if (modes) {
+        const mid = (W - modes.offsetWidth) / 2;
+        place(modes, [[mid, 16], [mid, H], [8, 16], [W, 16], [mid, bar[1] - modes.offsetHeight - 8], [mid, bar[3] + 8]]);
+      }
+      if (colors) {
+        const btn = actions.querySelector('[data-do="color"]');
+        const u = bar[0] + btn.offsetLeft + (btn.offsetWidth - colors.offsetWidth) / 2;
+        const sides = [[u, bar[1] - colors.offsetHeight - 8], [u, bar[3] + 8]];
+        place(colors, bar[1] < y ? sides : sides.reverse());
+      }
+      if (label) place(label, [[x, y - 31], [x, y + h + 7], [x, bar[1] - 32], [x, bar[3] + 8], [8, 12], [W, H]]);
     }
     function shade(b, editable) {
       const { x, y, w, h } = b;
@@ -1129,9 +1168,9 @@
         c.restore();
         return;
       }
-      if (kind === "window" && mode === "shot") {
+      if (showWindow && (mode === "shot" || mode === "ready")) {
         desktop();
-        const { x, y, w, h } = box;
+        const { x, y, w, h } = sampleWindow();
         round(c, x, y, w, h, 10, "#f9faff");
         scenery(c, x, y + 30, w, h - 30);
         ["#ff6359", "#ffbe34", "#29c644"].forEach((v, i) => round(c, x + 12 + i * 16, y + 10, 10, 10, 5, v));
@@ -1141,6 +1180,8 @@
       } else scenery(c, 0, 0, W, H, mode === "gif" ? elapsed / 1000 : 0);
       if (mode === "idle") return;
       if (mode === "ready") {
+        $(".tag").hidden = !hovering;
+        if (hovering) return shade(sampleWindow(), false);
         c.fillStyle = "#071a3d55";
         c.fillRect(0, 0, W, H);
         return;
@@ -1156,6 +1197,7 @@
       c.restore();
       if (clean) return;
       shade(box, kind === "region" && (mode === "shot" || phase === "ready"));
+      if (mode === "shot" || mode === "gif") positionBars(box);
     }
     function resize() {
       let ow = W,
@@ -1295,20 +1337,10 @@
                   " ⌘Z undoes. Esc returns to Move.",
               );
       } else if (mode === "ready") {
-        html =
-          top +
-          bar(
-            "bottom",
-            btn(
-              "region",
-              "shot",
-              true,
-              null,
-              "",
-              t("拖动框选或点此使用示例区域", "Drag to select or click for a sample"),
-            ),
-          );
-        help = t("拖动鼠标框选，或按回车采用示例选区。", "Drag to select or press Return for a sample area.");
+        html = tag + top;
+        help = autoSnap
+          ? t("单击或按回车选中高亮窗口，也可直接拖动框选。", "Click or press Return to select the highlighted window, or drag to select an area.")
+          : t("拖动鼠标框选，或按回车采用示例选区。", "Drag to select or press Return for a sample area.");
       } else if (mode === "idle") {
         html = bar(
           "idle",
@@ -1319,27 +1351,27 @@
           "Press " + hot + " to select an area. Change the shortcut above.",
         );
       } else if (mode === "pin") {
-        html =
-          bar("top", "<strong>" + t("已钉在桌面", "Pinned to desktop") + "</strong>" + sep + closeBtn()) +
-          bar(
-            "bottom",
-            btn("minus") +
-              '<strong id="zoom">' +
-              Math.round(zoom * 100) +
-              "%</strong>" +
-              btn("plus") +
-              sep +
-              '<label class="row">' +
-              t("不透明度", "Opacity") +
-              ' <input id="opacity" type="range" min="25" max="100" value="' +
-              Math.round(opacity * 100) +
-              '"></label>' +
-              br +
-              sep +
-              btn("save") +
-              btn("saveAs") +
-              btn("copy", "copy", true),
-          );
+        html = bar(
+          "bottom",
+          btn("minus") +
+            '<strong id="zoom">' +
+            Math.round(zoom * 100) +
+            "%</strong>" +
+            btn("plus") +
+            sep +
+            '<label class="row">' +
+            t("不透明度", "Opacity") +
+            ' <input id="opacity" type="range" min="25" max="100" value="' +
+            Math.round(opacity * 100) +
+            '"></label>' +
+            br +
+            sep +
+            btn("save") +
+            btn("saveAs") +
+            btn("copy", "copy", true) +
+            sep +
+            closeBtn(),
+        );
         help = t(
           "拖动钉图移动，滚轮缩放，双击恢复大小。Esc 关闭钉图。",
           "Drag to move, scroll to zoom, double-click to reset. Esc closes the pin.",
@@ -1481,6 +1513,8 @@
       kind = selection;
       box = previous || fixedBox();
       mode = next;
+      showWindow = selection === "window" || (mode === "ready" && autoSnap);
+      hovering = false;
       if (mode === "long") buildArticle();
       tell("");
       stage.focus({ preventScroll: true });
@@ -1555,7 +1589,8 @@
           btn("default", "", true, null, "", t("恢复示例", "Use sample")) +
           '</div><p role="status" id="status">' +
           t("示例组合为 ⌃⇧S。⌘⇧4 等系统键保留。", "Try ⌃⇧S. System shortcuts such as ⌘⇧4 are reserved.") +
-          '</p><label>'+t("模拟默认保存目录", "Sample save folder")+'<input id="saveFolder"></label>';
+          '</p><label>'+t("模拟默认保存目录", "Sample save folder")+'<input id="saveFolder"></label>' +
+          '<label class="row"><input type="checkbox" id="autoSnap">' + t("自动识别窗口", "Automatically detect windows") + '</label>';
         buttons =
           btn("cancel", "", true) +
           btn("apply", "", true, null, 'class="primary"', t("保存并试用", "Save and try"));
@@ -1597,7 +1632,10 @@
         buttons +
         "</div></section></div>";
       ui.inert = scene.inert = true;
-      if (type === "key") $("#saveFolder").value = folder;
+      if (type === "key") {
+        $("#saveFolder").value = folder;
+        $("#autoSnap").checked = autoSnap;
+      }
       modal.querySelector("input,button").focus({ preventScroll: true });
     }
     function showKey(key, error = "") {
@@ -1651,6 +1689,7 @@
         if (id === "apply") {
           if (dialog === "key" && candidate) {
             hot = candidate;
+            autoSnap = $("#autoSnap").checked;
             folder = $("#saveFolder").value.trim() || "~/Pictures/截图";
             dismiss();
             enter("ready");
@@ -1796,6 +1835,15 @@
     function hit(x, y) {
       return handles(box).findIndex(([a, b]) => Math.hypot(x - a, y - b) < 11);
     }
+    function confirmWindow() {
+      box = sampleWindow();
+      hovering = false;
+      mode = "shot";
+      render();
+    }
+    scene.onpointerleave = () => {
+      if (!drag && mode === "ready" && hovering) { hovering = false; paint(); }
+    };
     scene.onpointerdown = (e) => {
       if (e.button !== 0 || drag) return;
       const [x, y] = coords(e);
@@ -1826,6 +1874,10 @@
     scene.onpointermove = (e) => {
       const [x, y] = coords(e);
       if (!drag) {
+        if (mode === "ready" && autoSnap) {
+          const hitWindow = inside(x, y, sampleWindow());
+          if (hovering !== hitWindow) { hovering = hitWindow; paint(); }
+        }
         if (mode === "shot" || (mode === "gif" && phase === "ready"))
           scene.style.cursor =
             tool === "move" && kind === "region" && !marks.length
@@ -1855,6 +1907,8 @@
       }
       if (action === "new") {
         if (mode === "ready") {
+          if (Math.hypot(dx, dy) < 4) return;
+          hovering = false;
           mode = "shot";
           render();
         }
@@ -1869,6 +1923,10 @@
     };
     scene.onpointerup = scene.onpointercancel = (e) => {
       if (!drag) return;
+      if (mode === "ready" && autoSnap && e.type === "pointerup" && inside(drag.x, drag.y, sampleWindow())) {
+        drag = null;
+        return confirmWindow();
+      }
       if (e.type === "pointercancel" || box.w < 26 || box.h < 26) box = drag.b;
       else if (draft && draft.points.length > 1) marks.push(draft);
       drag = draft = null;
@@ -1968,6 +2026,8 @@
         return;
       }
       if (mode === "gif" && key === " " && phase !== "ready") return run("pause");
+      if (key === "Enter" && mode === "ready" && hovering && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey)
+        return confirmWindow();
       if (key === "Enter" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey)
         return run(
           {

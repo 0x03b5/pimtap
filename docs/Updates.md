@@ -14,9 +14,11 @@
 
 ## 更新来源与签名
 
-官方打包默认使用 [PimTap 发布仓库](https://github.com/0x03b5/pimtap/releases)和[固定的公钥](../scripts/update-config.sh)。首次打包下载并校验 Sparkle。Apple Silicon 使用 `appcast.xml`，Intel 使用 `appcast-x86_64.xml`。清单地址为 `https://github.com/OWNER/REPOSITORY/releases/latest/download/清单文件名`，ZIP 指向具体正式版标签。改变「关于」中的项目主页不会改变更新来源。
+日常执行 `./scripts/package.sh` 生成 `build/PimTap Dev.app`。开发版使用 `org.pimtap.app.dev`，单独存储在 `~/Library/Application Support/PimTap Dev/`，不迁移旧设置，也不嵌入 Sparkle。
 
-- 运行 `PIMTAP_UPDATE_REPOSITORY=off ./scripts/package.sh` 可打包不含更新组件的版本。单独运行 `swift build` 也不嵌入 Sparkle。
+正式打包使用 `./scripts/package.sh --release`，默认使用 [PimTap 发布仓库](https://github.com/0x03b5/pimtap/releases)和[固定的公钥](../scripts/update-config.sh)。首次打包下载并校验 Sparkle。Apple Silicon 使用 `appcast.xml`，Intel 使用 `appcast-x86_64.xml`。清单地址为 `https://github.com/OWNER/REPOSITORY/releases/latest/download/清单文件名`，ZIP 指向具体正式版标签。改变「关于」中的项目主页不会改变更新来源。
+
+- 运行 `PIMTAP_UPDATE_REPOSITORY=off ./scripts/package.sh --release` 可打包不含更新组件的版本。单独运行 `swift build` 也不嵌入 Sparkle。
 - 独立发行时，设置 `PIMTAP_UPDATE_REPOSITORY` 和 `PIMTAP_UPDATE_PUBLIC_KEY`，使用自己的仓库和独立密钥。首次运行 `./scripts/sparkle.sh` 后，用 `./build/Sparkle/bin/generate_keys --account 账户名` 生成密钥，并在签名脚本中使用对应账户。已有通道必须沿用配对私钥，换公钥会导致旧客户端无法验证更新。
 - 官方签名私钥保存在发布设备的登录钥匙串中，账户为 `org.pimtap.app`。请安全备份，禁止写入代码、命令参数和日志。可在本机签名。若使用标签自动发布，先保护正式版标签和工作流，再通过安全途径将配对私钥配置为 GitHub Actions Secret `PIMTAP_UPDATE_PRIVATE_KEY`。官方仓库无须再配置公钥变量。其他仓库通过仓库变量 `PIMTAP_UPDATE_PUBLIC_KEY` 启用更新，未配置时其 CI 产出离线版。
 
@@ -32,12 +34,12 @@
 
 ## 本机打包与签名
 
-运行 `./scripts/package.sh` 后，可执行 `./scripts/dmg.sh build/PimTap.app build/PimTap.dmg` 生成本机架构的安装镜像。双击打开 DMG，将 PimTap 拖至「应用程序」。脚本会拒绝覆盖已有文件。
+运行 `./scripts/package.sh --release` 后，可执行 `./scripts/dmg.sh build/PimTap.app build/PimTap.dmg` 生成本机架构的安装镜像。双击打开 DMG，将 PimTap 拖至「应用程序」。脚本会拒绝覆盖已有文件。
 
 在本机为当前架构生成签名更新包时，先核对发布提交、构建号和打包来源。以下命令从钥匙串读取已有密钥，不上传任何文件。
 
 ```sh
-./scripts/package.sh
+./scripts/package.sh --release
 version=$(plutil -extract CFBundleShortVersionString raw build/PimTap.app/Contents/Info.plist)
 arch=$(lipo -archs build/PimTap.app/Contents/MacOS/PimTap)
 mkdir -p build/dist

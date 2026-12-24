@@ -24,6 +24,7 @@ final class DialogBadge: Canvas {
 
 final class DialogButton: Button {
     var framed = false
+    var prominenceFollowsFocus = false { didSet { updateStyle() } }
     override var title: String { didSet { setAccessibilityLabel(title) } }
     override var acceptsFirstResponder: Bool { isEnabled }
     override func becomeFirstResponder() -> Bool {
@@ -38,6 +39,7 @@ final class DialogButton: Button {
     }
     override func updateStyle() {
         super.updateStyle()
+        if prominenceFollowsFocus { prominent = currentlySelected }
         if !framed { font = .systemFont(ofSize: 13, weight: currentlySelected ? .bold : .medium) }
     }
 
