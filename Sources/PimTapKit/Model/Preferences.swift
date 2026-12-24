@@ -62,6 +62,8 @@ struct Preferences: Codable, Sendable {
     var schema = 1
     var configured = false
     var shortcut: Shortcut?
+    var captureKey: Shortcut?
+    var captureDirectory: URL?
     var mode: Mode = .mixed
     var expanded = false
     // Local display preference. Older configurations omit the key.

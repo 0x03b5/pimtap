@@ -2313,6 +2313,7 @@ Task { @MainActor in
         else if CommandLine.arguments.contains("--clip-paste") { try await checks.clipPaste() }
         else if CommandLine.arguments.contains("--paths") { try await checks.pathBrowsing() }
         else if CommandLine.arguments.contains("--appearance") { try await checks.appearance() }
+        else if CommandLine.arguments.contains("--capture-checks") { try await checks.captureChecks() }
         else if CommandLine.arguments.contains("--offscreen") { try await checks.offscreen() }
         else if CommandLine.arguments.contains("--packaged-startup") { try await checks.packagedStartup() }
         else { try await checks.run() }

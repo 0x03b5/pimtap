@@ -1,0 +1,1998 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PimTap · 截图与钉图</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      color-scheme: light dark;
+    }
+    body {
+      margin: 0;
+      font: 13px/1.5 var(--font-sans, -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif);
+      color: var(--foreground, CanvasText);
+    }
+    main {
+      max-width: 1050px;
+      margin: auto;
+      container-type: inline-size;
+      --ink: #152132;
+      --dim: #4b5767;
+      --blue: #0867d9;
+      --face: #fafbfd;
+      --glass: #f9fbffed;
+      --hover: #1a354b13;
+      --edge: #32476130;
+      --on: white;
+      --unit: 36px;
+    }
+    main.dark {
+      --ink: #f6f8ff;
+      --dim: #cad3e5;
+      --blue: #69b3ff;
+      --face: #212632;
+      --glass: #1c2330f5;
+      --hover: #c8deff24;
+      --edge: #c1dcff3d;
+      --on: #0a1b2c;
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+      color: inherit;
+      accent-color: var(--blue);
+    }
+    button {
+      cursor: pointer;
+      background: none;
+      border: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
+      border-radius: 10px;
+      min-height: var(--unit);
+      min-width: var(--unit);
+      padding: 0 10px;
+      font-weight: 500;
+    }
+    button:disabled {
+      opacity: 0.36;
+      cursor: default;
+    }
+    button:hover:enabled {
+      background: var(--hover);
+    }
+    button:focus-visible,
+    canvas:focus-visible {
+      outline: 2px solid var(--ring, Highlight);
+      outline-offset: -2px;
+    }
+    button:focus-visible {
+      box-shadow: inset 0 -3px currentColor;
+    }
+    svg {
+      width: 18px;
+      height: 18px;
+      fill: none;
+      stroke: currentColor;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-width: 1.8;
+      flex: none;
+    }
+    button.only {
+      padding: 0;
+    }
+    button[aria-pressed="true"] {
+      background: color-mix(in srgb, var(--blue) 15%, transparent);
+      color: var(--blue);
+      font-weight: 600;
+    }
+    button.primary,
+    button.primary:hover {
+      background: var(--blue);
+      color: var(--on);
+      font-weight: 600;
+    }
+    button.primary:hover {
+      filter: brightness(1.08);
+    }
+    nav,
+    .seg,
+    .row,
+    .bar,
+    footer,
+    .keys {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    nav {
+      flex-wrap: wrap;
+      margin: 0 0 12px;
+      --hover: var(--secondary, #8882);
+      --unit: 32px;
+      gap: 4px;
+    }
+    .seg {
+      background: var(--hover);
+      padding: 3px;
+      border-radius: 12px;
+      margin-right: auto;
+      gap: 1px;
+    }
+    .seg button[aria-pressed="true"] {
+      color: inherit;
+      background: var(--popover, Canvas);
+      box-shadow: 0 1px 4px #0002;
+      border-radius: 9px;
+    }
+    nav button {
+      padding: 0 9px;
+    }
+    nav svg {
+      width: 16px;
+      height: 16px;
+    }
+    .keys {
+      font-weight: 550;
+    }
+    kbd {
+      font:
+        500 12px/1.55 -apple-system,
+        system-ui;
+      border-radius: 5px;
+      padding: 1px 5px;
+      background: #8882;
+      white-space: nowrap;
+      letter-spacing: 1px;
+    }
+    #stage {
+      position: relative;
+      height: clamp(468px, 66cqw, 680px);
+      overflow: hidden;
+      border-radius: var(--radius, 18px);
+      isolation: isolate;
+      color: var(--ink);
+      background: #254563;
+      user-select: none;
+      -webkit-user-select: none;
+      outline: none;
+    }
+    #scene {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: crosshair;
+    }
+    #ui {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    #ui > * {
+      pointer-events: auto;
+    }
+    .glass {
+      background: var(--glass);
+      backdrop-filter: blur(20px) saturate(145%);
+      -webkit-backdrop-filter: blur(20px) saturate(145%);
+      border: 1px solid var(--edge);
+      box-shadow:
+        0 8px 23px #071b3830,
+        0 2px 4px #071b3820;
+      color: var(--ink);
+    }
+    .bar {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 5px;
+      border-radius: 16px;
+      gap: 2px;
+      width: max-content;
+      max-width: calc(100% - 16px);
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .top {
+      top: 16px;
+      --unit: 32px;
+    }
+    .bottom {
+      bottom: 20px;
+    }
+    .sep {
+      height: 20px;
+      width: 1px;
+      background: var(--edge);
+      margin: 0 4px;
+    }
+    .bar strong {
+      padding: 0 9px;
+      font-variant-numeric: tabular-nums;
+    }
+    .bar small {
+      font-size: 12px;
+      color: var(--dim);
+      padding: 0 6px;
+    }
+    .dot {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      box-shadow: 0 0 0 1px #73798380;
+    }
+    .red {
+      background: #df3834;
+      color: white;
+    }
+    .red:hover:enabled {
+      background: #bc2422;
+    }
+    .record {
+      width: 11px;
+      height: 11px;
+      background: currentColor;
+      border-radius: 50%;
+    }
+    .palette {
+      bottom: 80px;
+      --unit: 30px;
+    }
+    .palette button[aria-pressed="true"] .dot {
+      outline: 2px solid currentColor;
+      outline-offset: 2px;
+    }
+    .tag {
+      position: absolute;
+      color: white;
+      background: #0c172cdc;
+      border: 1px solid #ffffff3d;
+      border-radius: 7px;
+      padding: 3px 8px;
+      font: 500 12px/17px var(--font-mono, ui-monospace, monospace);
+      white-space: nowrap;
+      pointer-events: none !important;
+    }
+    #veil {
+      background: var(--face);
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-content: center;
+      text-align: center;
+      gap: 16px;
+      z-index: 3;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    .sheet {
+      width: min(395px, calc(100% - 28px));
+      background: var(--face);
+      border-radius: 19px;
+      box-shadow: 0 12px 44px #09122455;
+      padding: 19px;
+      max-height: calc(100% - 24px);
+      overflow: auto;
+    }
+    .scrim {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background: #05102255;
+      z-index: 2;
+    }
+    .sheet h2 {
+      font-size: 17px;
+      margin: 0 auto 0 0;
+    }
+    .sheet p {
+      color: var(--dim);
+      margin: 9px 0 15px;
+    }
+    .row {
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .row + .row {
+      margin-top: 10px;
+    }
+    .sheet .row:last-child {
+      justify-content: flex-end;
+    }
+    .sheet input {
+      width: 100%;
+      color: var(--ink);
+      background: var(--hover);
+      border: 1px solid var(--edge);
+      border-radius: 8px;
+      padding: 9px;
+    }
+    .sheet .key {
+      flex: 1;
+      background: var(--hover);
+      border: 1px solid var(--edge);
+      letter-spacing: 1px;
+    }
+    .sheet .warn {
+      color: var(--destructive, #cf422a);
+    }
+    .sheet button:not(.primary) {
+      background: var(--hover);
+    }
+    #notice {
+      position: absolute;
+      top: 73px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 7px 12px;
+      border-radius: 10px;
+      background: #13233cef;
+      color: white;
+      text-align: center;
+      width: max-content;
+      max-width: 92%;
+      pointer-events: none;
+    }
+    #notice:empty {
+      display: none;
+    }
+    .idle {
+      bottom: 12%;
+    }
+    .info {
+      margin: 12px 0 5px;
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 4px 10px;
+    }
+    .info b {
+      font-size: 14px;
+    }
+    .info span {
+      flex: 1;
+      min-width: min(265px, 100%);
+    }
+    footer {
+      font-size: 12px;
+      opacity: 0.8;
+      flex-wrap: wrap;
+      gap: 2px 9px;
+    }
+    footer button {
+      min-height: 26px;
+      padding: 0 4px;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    footer span {
+      margin-right: auto;
+    }
+    input[type="range"] {
+      width: 82px;
+    }
+    select {
+      background: var(--face);
+      border-radius: 8px;
+      border: 1px solid var(--edge);
+      padding: 5px;
+    }
+    @container (max-width:710px) {
+      nav {
+        --unit: 30px;
+      }
+      nav button {
+        padding: 0 6px;
+      }
+      .keys span {
+        display: none;
+      }
+      .bar {
+        --unit: 32px;
+        gap: 1px;
+      }
+      .bar button:not(.only) {
+        padding: 0 7px;
+      }
+      .sep {
+        margin: 0 2px;
+      }
+      .bottom {
+        bottom: 14px;
+      }
+      .palette {
+        bottom: 66px;
+      }
+    }
+    @container (max-width:615px) {
+      .seg {
+        width: 100%;
+      }
+      .seg button {
+        flex: 1;
+        padding: 0 4px;
+      }
+      .keys {
+        margin-right: auto;
+      }
+      .keys span {
+        display: inline;
+      }
+      .bar {
+        --unit: 32px;
+      }
+      .break {
+        flex-basis: 100%;
+        height: 0;
+      }
+      .bar:has(.break) {
+        width: 340px;
+        row-gap: 3px;
+      }
+      .palette {
+        bottom: 103px;
+      }
+      .top {
+        top: 12px;
+      }
+      .bar strong {
+        padding: 0 4px;
+      }
+      .top button {
+        font-size: 12px;
+      }
+      .top svg {
+        width: 15px;
+      }
+      .wide {
+        display: none;
+      }
+      .bar input[type="range"] {
+        width: 66px;
+      }
+    }
+    @container (max-width:375px) {
+      .seg button {
+        font-size: 12px;
+        gap: 3px;
+      }
+      .seg svg,
+      .top button:not(.only) svg {
+        display: none;
+      }
+      .bar {
+        --unit: 29px;
+      }
+      .bar button:not(.only) {
+        padding: 0 5px;
+      }
+      .bar {
+        font-size: 12px;
+      }
+      .sep {
+        margin: 0 1px;
+      }
+    }
+    .defaultAction::after {
+      content: "↩";
+      font-size: 14px;
+    }
+    main:has(button:focus-visible, input:focus, select:focus, .scrim, #veil:not([hidden])) .defaultAction::after {
+      visibility: hidden;
+    }
+    @media (prefers-reduced-transparency: reduce) {
+      .glass {
+        background: var(--face);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+      }
+    }
+    @media (prefers-contrast: more) {
+      button:focus-visible,
+      .glass,
+      button[aria-pressed="true"] {
+        outline: 2px solid currentColor;
+        outline-offset: -2px;
+      }
+    }
+  </style>
+  <main>
+    <nav></nav>
+    <section id="stage" tabindex="-1" aria-label="PimTap">
+      <canvas id="scene" tabindex="0"></canvas>
+      <div id="ui"></div>
+      <div id="notice" role="status"></div>
+      <div id="modal"></div>
+      <div id="veil" hidden></div>
+    </section>
+    <div class="info" aria-live="polite"></div>
+    <footer></footer>
+  </main>
+  <script>
+    "use strict";
+    const $ = (s) => document.querySelector(s),
+      main = $("main"),
+      stage = $("#stage"),
+      scene = $("#scene"),
+      ui = $("#ui"),
+      modal = $("#modal"),
+      veil = $("#veil"),
+      c = scene.getContext("2d");
+    const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+    const icons = {
+      shot: "M8 4H5Q3 4 3 6V9M16 4H19Q21 4 21 6V9M3 15V18Q3 20 5 20H8M16 20H19Q21 20 21 18V15M8 12H16M12 8V16",
+      pin: "M14 3L21 10M15 4L8 9L5 9L3 11L13 21L15 19L15 16L20 9M8 16L3 21",
+      long: "M8 3H5V21H8M16 3H19V21H16M12 6V18M9 9L12 6L15 9M9 15L12 18L15 15",
+      gif: "M4 5H14Q16 5 16 7V17Q16 19 14 19H4Q2 19 2 17V7Q2 5 4 5ZM16 10L22 6V18L16 14",
+      key: "M3 5H21Q23 5 23 7V17Q23 19 21 19H3Q1 19 1 17V7Q1 5 3 5ZM5 9H5.1M9 9H9.1M13 9H13.1M17 9H18M5 12H5.1M9 12H9.1M13 12H13.1M17 12H18M8 15H16",
+      theme: "M12 3A9 9 0 1 0 12 21A9 9 0 1 0 12 3ZM12 3V21M14 5V19M16 6V18M18 7V17M20 9V15",
+      window: "M3 5H21V19H3ZM3 9H21M3 7H9",
+      full: "M2 4H22V18H2ZM9 21H15M12 18V21",
+      close: "M6 6L18 18M6 18L18 6",
+      rect: "M3 5H21V19H3Z",
+      circle: "M3 12A9 8 0 1 0 21 12A9 8 0 1 0 3 12Z",
+      arrow: "M4 20L20 4M9 4H20V15",
+      pen: "M4 15L16 3Q17 2 19 4L20 5Q22 7 21 8L9 20L3 21ZM14 5L19 10M4 15L9 20",
+      text: "M5 8V4H19V8M12 4V20M9 20H15",
+      block: "M3 5H21V19H3ZM6 16L13 8M11 16L18 8M6 11L9 8M16 16L18 14",
+      undo: "M4 10H15A5 5 0 0 1 15 20H11M9 5L4 10L9 15",
+      save: "M12 3V15M7 10L12 15L17 10M4 15V20H20V15",
+      saveAs: "M8 8H3V21H16V16M12 3V13M8 9L12 13L16 9M7 12V17H21V7H18",
+      copy: "M9 8H20V21H9ZM15 5V3H4V16H6",
+      move: "M12 2V22M2 12H22M12 2L9 5M12 2L15 5M5 9L2 12L5 15M19 9L22 12L19 15M9 19L12 22L15 19",
+      minus: "M5 12H19",
+      plus: "M5 12H19M12 5V19",
+      play: "M6 4L20 12L6 20Z",
+      pause: "M8 5V19M16 5V19",
+      stop: "M5 5H19V19H5Z",
+      reset: "M3 4V10H9M3 10A9 9 0 1 1 4 17",
+      check: "M4 12L10 18L21 6",
+      back: "M20 12H4M11 5L4 12L11 19",
+    };
+    const icon = (id) =>
+      icons[id] ? '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' + icons[id] + '"/></svg>' : "";
+    let en = false,
+      dark = matchMedia("(prefers-color-scheme: dark)").matches;
+    const t = (zh, english) => (en ? english : zh);
+    const labels = {
+      shot: ["截图", "Capture"],
+      pin: ["钉图", "Pin"],
+      long: ["长截图", "Scroll"],
+      gif: ["录制 GIF", "GIF"],
+      key: ["截图快捷键", "Capture shortcut"],
+      theme: ["切换明暗外观", "Toggle appearance"],
+      region: ["区域", "Area"],
+      window: ["窗口", "Window"],
+      full: ["全屏", "Screen"],
+      close: ["关闭", "Close"],
+      rect: ["矩形", "Rectangle"],
+      circle: ["椭圆", "Ellipse"],
+      pen: ["画笔", "Pen"],
+      text: ["文字", "Text"],
+      arrow: ["箭头", "Arrow"],
+      block: ["实色打码", "Redact"],
+      undo: ["撤销", "Undo"],
+      save: ["保存", "Save"],
+      saveAs: ["另存为…", "Save As…"],
+      copy: ["复制", "Copy"],
+      move: ["移动选区", "Move selection"],
+      color: ["标注颜色", "Ink color"],
+      minus: ["缩小", "Zoom out"],
+      plus: ["放大", "Zoom in"],
+      play: ["播放", "Play"],
+      pause: ["暂停", "Pause"],
+      stop: ["停止", "Stop"],
+      reset: ["重置示例", "Reset demo"],
+      check: ["完成", "Done"],
+      back: ["返回", "Back"],
+      cancel: ["取消", "Cancel"],
+      restart: ["重新录制", "Retake"],
+      retry: ["重新截图", "New capture"],
+      resume: ["继续", "Resume"],
+      lang: ["English", "简体中文"],
+      deny: ["模拟拒绝权限", "Simulate denial"],
+      start: ["开始录制", "Record"],
+      idle: ["模拟桌面", "Sample desktop"],
+      preview: ["预览", "Preview"],
+      ready: ["等待框选", "Select an area"],
+      hide: ["模拟失焦", "Simulate blur"],
+    };
+    const nameOf = (id) => t(...labels[id]);
+    const colors = ["#ff5143", "#ffbe29", "#27cf8f", "#208aff", "#ffffff", "#182335"];
+    const tools = ["move", "rect", "circle", "arrow", "pen", "text", "block"];
+    const modes = ["shot", "pin", "long", "gif"];
+    const sep = '<i class="sep"></i>',
+      br = '<i class="break"></i>';
+    let W,
+      H,
+      mode = "shot",
+      kind = "region",
+      tool = "move",
+      palette = false,
+      ink = 0,
+      box,
+      marks = [],
+      drag,
+      draft,
+      dialog = "",
+      hot = "⌃⇧S",
+      candidate,
+      recordKey = false,
+      focusBack;
+    let pinImage,
+      zoom,
+      opacity,
+      pos,
+      scrollYpx = 0,
+      extent = 0,
+      article,
+      view,
+      finish = false,
+      elapsed = 0,
+      playing = false,
+      phase = "ready",
+      fps = 15,
+      tick = 0,
+      lastTime = 0;
+    const make = (w, h) =>
+      Object.assign(document.createElement("canvas"), { width: Math.round(w), height: Math.round(h) });
+    // A synthetic backdrop, drawn once. No screen or clipboard APIs.
+    function landscape() {
+      const art = make(2160, 1350),
+        g = art.getContext("2d");
+      g.scale(1.5, 1.5);
+      let seed = 53;
+      const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      function wash(y, y2, stops) {
+        const fill = g.createLinearGradient(0, y, 0, y2);
+        stops.forEach((s, i) => fill.addColorStop(i / (stops.length - 1), s));
+        return fill;
+      }
+      function path(points, fill) {
+        g.fillStyle = fill;
+        g.beginPath();
+        for (const [x, y] of points) g.lineTo(x, y);
+        g.closePath();
+        g.fill();
+      }
+      function disk(x, y, r, color) {
+        g.fillStyle = color;
+        g.beginPath();
+        g.arc(x, y, r, 0, 7);
+        g.fill();
+      }
+      g.fillStyle = wash(0, 510, ["#385eab", "#729fda", "#f9bdb0", "#ffd990", "#ffba79"]);
+      g.fillRect(0, 0, 1440, 900);
+      let glow = g.createRadialGradient(855, 351, 26, 855, 351, 385);
+      glow.addColorStop(0, "#fffed9cf");
+      glow.addColorStop(0.46, "#ffbd8760");
+      glow.addColorStop(1, "#ffaa7a00");
+      disk(855, 351, 386, glow);
+      disk(855, 351, 60, "#fff9d8");
+      for (let i = 0; i < 46; i++) {
+        let x = rand() * 1450,
+          y = 120 + rand() * 244,
+          w = rand() * 230;
+        path(
+          [
+            [x - w, y],
+            [x - 15, y - rand() * 9],
+            [x + w * 0.7, y - rand() * 6],
+            [x + w, y],
+            [x, y + 2],
+          ],
+          "#fff5db35",
+        );
+      }
+      function pine(x, b, h, color) {
+        g.fillStyle = color;
+        g.fillRect(x - h * 0.005, b - h * 0.92, h * 0.01, h * 0.92);
+        let pts = [];
+        for (let i = 0; i < 19; i++) {
+          let f = (i + 1) / 20,
+            w = h * f * (0.085 + rand() * 0.13),
+            y = b - h + f * h;
+          pts.push([x - w, y], [x - w * 0.41, y - h * 0.015]);
+          pts.unshift([x + w, y], [x + w * 0.41, y - h * 0.015]);
+        }
+        path(pts, color);
+      }
+      function ridge(points, fill, rough, trees = 0) {
+        let pts = [];
+        for (let j = 1; j < points.length; j++) {
+          let [a, b] = points[j - 1],
+            [x, y] = points[j];
+          for (let k = a; k < x; k += 2) {
+            let f = (k - a) / (x - a),
+              h = b + (y - b) * f + rough * (Math.sin(k * 0.052) + 0.43 * Math.sin(0.17 * k) + rand() * 0.74);
+            pts.push([k, h]);
+            if (trees && rand() > 0.36) pine(k, h + 4, 6 + trees * rand(), fill);
+          }
+        }
+        path([...pts, [points.at(-1)[0], 515], [points[0][0], 515]], fill);
+      }
+      ridge(
+        [
+          [0, 310],
+          [360, 327],
+          [559, 371],
+          [630, 343],
+          [730, 397],
+          [775, 383],
+          [881, 426],
+          [1090, 304],
+          [1300, 332],
+          [1442, 270],
+        ],
+        wash(270, 480, ["#a07c9e", "#fba975"]),
+        4,
+      );
+      ridge(
+        [
+          [0, 300],
+          [198, 219],
+          [273, 284],
+          [335, 240],
+          [385, 280],
+          [455, 198],
+          [494, 251],
+          [527, 263],
+          [605, 343],
+          [657, 350],
+          [730, 407],
+          [910, 470],
+        ],
+        wash(180, 475, ["#4f5b99", "#987fa0", "#f5ad88"]),
+        5,
+      );
+      path(
+        [
+          [378, 302],
+          [455, 198],
+          [477, 231],
+          [494, 251],
+          [527, 263],
+          [605, 343],
+          [537, 294],
+          [500, 271],
+          [505, 287],
+          [465, 237],
+          [472, 257],
+          [448, 226],
+          [439, 246],
+          [423, 244],
+        ],
+        "#ffcfad",
+      );
+      path(
+        [
+          [455, 198],
+          [460, 234],
+          [427, 285],
+          [445, 245],
+          [414, 264],
+        ],
+        "#fff1d7",
+      );
+      path(
+        [
+          [463, 221],
+          [470, 268],
+          [453, 318],
+          [504, 274],
+        ],
+        "#635b943b",
+      );
+      path(
+        [
+          [323, 256],
+          [335, 239],
+          [385, 280],
+          [364, 276],
+          [339, 254],
+        ],
+        "#ffceaf",
+      );
+      ridge(
+        [
+          [590, 482],
+          [774, 434],
+          [856, 449],
+          [977, 365],
+          [1028, 349],
+          [1151, 231],
+          [1245, 318],
+          [1442, 160],
+        ],
+        wash(220, 480, ["#43558c", "#ac8199"]),
+        5,
+      );
+      ridge(
+        [
+          [0, 262],
+          [235, 336],
+          [315, 316],
+          [396, 376],
+          [495, 385],
+          [609, 429],
+          [741, 465],
+          [840, 495],
+        ],
+        wash(300, 485, ["#334f81", "#776e96"]),
+        3,
+        8,
+      );
+      ridge(
+        [
+          [735, 501],
+          [954, 441],
+          [1080, 368],
+          [1187, 360],
+          [1442, 204],
+        ],
+        wash(260, 506, ["#233964", "#4c5880"]),
+        4,
+        16,
+      );
+      ridge(
+        [
+          [0, 234],
+          [93, 304],
+          [165, 354],
+          [274, 381],
+          [399, 448],
+          [510, 473],
+          [596, 503],
+        ],
+        "#233d62",
+        3,
+        22,
+      );
+      ridge(
+        [
+          [872, 515],
+          [1034, 465],
+          [1131, 448],
+          [1243, 387],
+          [1442, 316],
+        ],
+        "#142f50",
+        2,
+        32,
+      );
+      // Broken reflections retain the color of each mountain layer.
+      for (let i = 0; i < 385; i++) {
+        let y = 515 - i * 0.75;
+        g.drawImage(art, 0, y * 1.5, 2160, 2, rand() * i * 0.06 - 10, 515 + i, 1460, 1.2);
+      }
+      g.fillStyle = wash(515, 900, ["#fbcbad70", "#5976a68c", "#14375a"]);
+      g.fillRect(0, 515, 1440, 385);
+      for (let i = 0; i < 3100; i++) {
+        let x = rand() * 1440,
+          y = rand() * 385;
+        g.fillStyle =
+          Math.abs(x - 855) < rand() * (50 + y * 0.37) ? "#ffefb38a" : rand() < 0.5 ? "#ffe2db30" : "#173a682b";
+        g.fillRect(x, y + 515, rand() * (8 + y * 0.18), 0.45 + rand() * 1.6);
+      }
+      for (let i = 0; i < 6; i++) {
+        let x = 579 + i * 29 + rand() * 11,
+          y = 240 + rand() * 53,
+          s = 4 + rand() * 7;
+        g.strokeStyle = "#293c5c";
+        g.lineWidth = 1.8;
+        g.beginPath();
+        g.moveTo(x - s, y - 3);
+        g.quadraticCurveTo(x - 1, y - 2, x, y + 3);
+        g.quadraticCurveTo(x + 1, y - 1, x + s, y - 5);
+        g.stroke();
+      }
+      for (let side of [0, 1]) {
+        g.save();
+        if (side) {
+          g.translate(1440, 0);
+          g.scale(-1, 1);
+        }
+        for (let i = 0; i < 108; i++) {
+          let x = rand() * 370;
+          pine(x, 920 - x * 0.25, (370 - x) * (0.6 + rand() * 1.2), "#0c263d");
+        }
+        path(
+          [
+            [0, 700],
+            [160, 765],
+            [325, 810],
+            [570, 900],
+            [0, 900],
+          ],
+          "#0c263d",
+        );
+        g.restore();
+      }
+      return art;
+    }
+    const art = landscape();
+    // The sailboat moves only during the simulated GIF session.
+    function scenery(g, x, y, w, h, seconds = 0) {
+      g.save();
+      g.beginPath();
+      g.rect(x, y, w, h);
+      g.clip();
+      const s = Math.max(w / 1440, h / 900);
+      g.translate(x + w / 2 - 720 * s, y + h / 2 - 450 * s);
+      g.scale(s, s);
+      g.drawImage(art, 0, 0, 1440, 900);
+      g.translate(653 + seconds * 15, 606);
+      g.fillStyle = "#132845";
+      g.fill(new Path2D("M-44 0L51 -3L32 9H-29Z"));
+      g.fillRect(-2, -106, 2, 108);
+      g.fillStyle = "#fff5de";
+      g.fill(new Path2D("M-6 -100Q-46 -54 -38 -8L-6 -12Z"));
+      g.fillStyle = "#f67342";
+      g.fill(new Path2D("M3 -88L40 -9L3 -13Z"));
+      g.fillStyle = "#fff8d678";
+      for (let i = 0; i < 18; i++) g.fillRect(-33 + i + 7 * Math.sin(i * 8 + seconds), 14 + i * 3, 29 - i, 1.6);
+      g.restore();
+    }
+
+    function round(g, x, y, w, h, r, fill) {
+      g.fillStyle = fill;
+      g.beginPath();
+      g.roundRect(x, y, w, h, r);
+      g.fill();
+    }
+    function desktop() {
+      const grad = c.createLinearGradient(0, 0, W, H);
+      ["#356ac0", "#8bafe7", "#efd4c6", "#af91ca"].forEach((v, i) => grad.addColorStop(i / 3, v));
+      c.fillStyle = grad;
+      c.fillRect(0, 0, W, H);
+      for (let i = 0; i < 5; i++) {
+        c.fillStyle = ["#48439824", "#f9faff50", "#cfd1fd99", "#7595da77", "#385fa966"][i];
+        c.beginPath();
+        c.moveTo(0, H);
+        c.lineTo(0, H * (0.36 + i * 0.09));
+        c.bezierCurveTo(W * 0.52, H * (1.1 + i * 0.02), W * 0.65, H * (0.06 + i * 0.1), W, H * (0.22 + i * 0.1));
+        c.lineTo(W, H);
+        c.fill();
+      }
+    }
+    const defaultBox = () => ({ x: W * 0.16, y: H * 0.205, w: W * 0.68, h: H * 0.56 });
+    const fixedBox = () =>
+      kind === "full"
+        ? { x: 0, y: 0, w: W, h: H }
+        : kind === "window"
+          ? { x: W * 0.1, y: H * 0.2, w: W * 0.8, h: H * 0.58 }
+          : defaultBox();
+    function handles({ x, y, w, h }) {
+      return [
+        [x, y],
+        [x + w / 2, y],
+        [x + w, y],
+        [x + w, y + h / 2],
+        [x + w, y + h],
+        [x + w / 2, y + h],
+        [x, y + h],
+        [x, y + h / 2],
+      ];
+    }
+    function shade(b, editable) {
+      const { x, y, w, h } = b;
+      c.save();
+      c.beginPath();
+      c.rect(0, 0, W, H);
+      c.rect(x, y, w, h);
+      c.fillStyle = "#06112680";
+      c.fill("evenodd");
+      c.strokeStyle = "#fff";
+      c.lineWidth = 1.6;
+      c.strokeRect(x, y, w, h);
+      if (editable)
+        for (const [a, d] of handles(b)) {
+          round(c, a - 4.5, d - 4.5, 9, 9, 2, "white");
+          c.strokeStyle = "#27436d88";
+          c.lineWidth = 1;
+          c.stroke();
+        }
+      c.restore();
+      const tag = $(".tag");
+      if (tag) {
+        tag.textContent = Math.round(w * 2) + " × " + Math.round(h * 2) + " px";
+        tag.style.left = clamp(x, 8, W - tag.offsetWidth - 9) + "px";
+        tag.style.top = (y > 92 ? y - 30 : Math.max(y + 9, 70)) + "px";
+      }
+    }
+    function mark(m) {
+      const { x, y, u, v, type } = m;
+      c.save();
+      c.strokeStyle = c.fillStyle = m.color;
+      c.lineWidth = 3;
+      c.lineJoin = c.lineCap = "round";
+      c.beginPath();
+      switch (type) {
+        case "pen":
+          for (const p of m.points) c.lineTo(...p);
+          break;
+        case "rect":
+          c.rect(x, y, u - x, v - y);
+          break;
+        case "circle":
+          c.ellipse((x + u) / 2, (y + v) / 2, Math.abs(u - x) / 2, Math.abs(v - y) / 2, 0, 0, 7);
+          break;
+        case "arrow":
+          c.moveTo(x, y);
+          c.lineTo(u, v);
+          let a = Math.atan2(v - y, u - x);
+          for (const d of [-0.5, 0.5]) {
+            c.moveTo(u, v);
+            c.lineTo(u - 14 * Math.cos(a + d), v - 14 * Math.sin(a + d));
+          }
+          break;
+        case "block":
+          c.fillStyle = "#111";
+          c.fillRect(x, y, u - x, v - y);
+          break;
+        case "text":
+          c.font = "bold 20px system-ui";
+          c.fillText(m.value, x, y);
+          break;
+      }
+      c.stroke();
+      c.restore();
+    }
+    // A scrollable sample page. Only the area traversed by the user is added to the strip.
+    function buildArticle() {
+      const w = Math.min(W * 0.72, 570);
+      view = { x: (W - w - W * 0.178) / 2, y: H * 0.18, w, h: H * 0.61 };
+      article = make(w * 2, 2450);
+      const g = article.getContext("2d");
+      g.scale(2, 2);
+      g.fillStyle = "#fffdf8";
+      g.fillRect(0, 0, w, 1225);
+      const entries = t(
+        [
+          ["湖畔的傍晚", "沿着松林小径，走到湖边。"],
+          ["山间的微光", "最后一束光，落在雪线上。"],
+          ["帆影与晚风", "风从山谷来，湖面泛起涟漪。"],
+          ["暮色中的归途", "越过山脊，远处亮起了灯。"],
+        ],
+        [
+          ["Evening by the lake", "A quiet walk through the pines."],
+          ["Alpenglow", "Last light on the snow line."],
+          ["Under sail", "A breeze ripples the lake."],
+          ["The way home", "The first lights come on."],
+        ],
+      );
+      entries.forEach(([title, sub], i) => {
+        let y = i * 305;
+        g.fillStyle = "#a04a28";
+        g.font = "600 11px system-ui";
+        g.fillText("0" + (i + 1) + "   /   " + t("湖区漫游", "LAKE JOURNAL"), 18, y + 26);
+        g.fillStyle = "#192d44";
+        g.font = "bold 21px system-ui";
+        g.fillText(title, 18, y + 55);
+        g.font = "13px system-ui";
+        g.fillStyle = "#415970";
+        g.fillText(sub, 18, y + 79, w - 34);
+        if (i === 0) scenery(g, 18, y + 96, w - 36, 200);
+        else g.drawImage(art, [0, 305, 905, 1250][i], [0, 190, 462, 400][i], 830, 540, 18, y + 96, w - 36, 200);
+      });
+    }
+    function drawLong() {
+      desktop();
+      const { x, y, w, h } = view,
+        max = finish ? extent : scrollYpx;
+      const len = h + extent;
+      c.fillStyle = "#08163177";
+      c.fillRect(0, 0, W, H);
+      const sw = Math.min(W * 0.135, (H * 0.64 * w) / len);
+      const sh = (sw * len) / w;
+      const sx = x + w + W * 0.043,
+        sy = y;
+      c.drawImage(article, 0, max * 2, w * 2, h * 2, x, y, w, h);
+      c.strokeStyle = "#fff";
+      c.lineWidth = 2;
+      c.strokeRect(x, y, w, h);
+      c.drawImage(article, 0, 0, w * 2, len * 2, sx, sy, sw, sh);
+      c.strokeStyle = "#53baff";
+      c.strokeRect(sx, sy + (sw * max) / w, sw, (h * sw) / w);
+      const info = $("#size");
+      if (info) info.textContent = Math.round(w * 2) + " × " + Math.round(len * 2) + " px";
+      if ($("#done")) $("#done").disabled = !extent;
+    }
+    function pinned() {
+      const scale = Math.min((W * 0.68) / pinImage.width, (H * 0.57) / pinImage.height) * zoom;
+      const w = pinImage.width * scale,
+        h = pinImage.height * scale;
+      return { x: pos.x - w / 2, y: pos.y - h / 2, w, h };
+    }
+    function paint(clean = false) {
+      c.clearRect(0, 0, W, H);
+      if (mode === "long") return drawLong();
+      if (mode === "pin") {
+        desktop();
+        const { x, y, w, h } = pinned();
+        c.save();
+        c.globalAlpha = opacity;
+        c.shadowColor = "#14244066";
+        c.shadowBlur = 36;
+        c.shadowOffsetY = 16;
+        c.drawImage(pinImage, x, y, w, h);
+        c.restore();
+        return;
+      }
+      if (kind === "window" && mode === "shot") {
+        desktop();
+        const { x, y, w, h } = box;
+        round(c, x, y, w, h, 10, "#f9faff");
+        scenery(c, x, y + 30, w, h - 30);
+        ["#ff6359", "#ffbe34", "#29c644"].forEach((v, i) => round(c, x + 12 + i * 16, y + 10, 10, 10, 5, v));
+        c.fillStyle = "#243449";
+        c.font = "600 12px system-ui";
+        c.fillText(t("湖畔 · 预览", "Lake · Preview"), x + w / 2 - 32, y + 20);
+      } else scenery(c, 0, 0, W, H, mode === "gif" ? elapsed / 1000 : 0);
+      if (mode === "idle") return;
+      if (mode === "ready") {
+        c.fillStyle = "#071a3d55";
+        c.fillRect(0, 0, W, H);
+        return;
+      }
+      c.save();
+      c.beginPath();
+      c.rect(box.x, box.y, box.w, box.h);
+      c.clip();
+      if (mode === "shot") {
+        marks.forEach(mark);
+        if (draft) mark(draft);
+      }
+      c.restore();
+      if (clean) return;
+      shade(box, kind === "region" && (mode === "shot" || phase === "ready"));
+    }
+    function resize() {
+      let ow = W,
+        oh = H;
+      W = stage.clientWidth;
+      H = stage.clientHeight;
+      if (!W || !H) return;
+      scene.width = W * 2;
+      scene.height = H * 2;
+      c.setTransform(2, 0, 0, 2, 0, 0);
+      if (!ow) box = defaultBox();
+      else {
+        const dx = W / ow,
+          dy = H / oh;
+        box = { x: box.x * dx, y: box.y * dy, w: box.w * dx, h: box.h * dy };
+        for (const m of marks) {
+          m.x *= dx;
+          m.y *= dy;
+          m.u *= dx;
+          m.v *= dy;
+          m.points = m.points.map(([x, y]) => [x * dx, y * dy]);
+        }
+        if (pos) {
+          pos.x *= dx;
+          pos.y *= dy;
+        }
+        if (mode === "long") {
+          buildArticle();
+          extent = Math.min(extent, 1225 - view.h);
+          scrollYpx = Math.min(extent, scrollYpx);
+        }
+      }
+      paint();
+    }
+    function btn(id, symbol = id, show = false, pressed = null, attrs = "", custom = "") {
+      let title = labels[id] ? nameOf(id) : custom;
+      if (id === "key") title += " " + hot;
+      if (id === "pin" && mode === "shot") title += " ⌘P";
+      if (id === "copy") title += " ⌘C";
+      if (id === "undo") title += " ⌘Z";
+      return (
+        '<button data-do="' +
+        id +
+        '" title="' +
+        title +
+        '" aria-label="' +
+        title +
+        '" ' +
+        (pressed === null ? "" : 'aria-pressed="' + pressed + '" ') +
+        (show ? "" : 'class="only" ') +
+        attrs +
+        ">" +
+        icon(symbol) +
+        (custom || (show ? nameOf(id) : "")) +
+        "</button>"
+      );
+    }
+    const bar = (location, html) => '<div class="bar glass ' + location + '">' + html + "</div>";
+    const closeBtn = () => btn("close");
+    let folder = "~/Pictures/截图";
+    const actions = () =>
+      btn("pin", "pin", true) +
+      btn("save") +
+      btn("saveAs") +
+      sep +
+      btn("copy", "copy", true, null, 'class="primary defaultAction"');
+    function render() {
+      const focused = document.activeElement,
+        focus = focused?.dataset.do,
+        scope = ui.contains(focused) ? ui : main;
+      main.classList.toggle("dark", dark);
+      stage.style.colorScheme = dark ? "dark" : "light";
+      document.documentElement.lang = t("zh-Hans", "en");
+      document.title = "PimTap · " + t("截图与钉图", "Capture and pin");
+      $("nav").innerHTML =
+        '<div class="seg">' +
+        modes.map((k) => btn(k, k, true, k === mode || (k === "shot" && mode === "ready"))).join("") +
+        "</div>" +
+        btn("key", "key", true, null, 'class="keys"', "<span>" + nameOf("key") + "</span><kbd>" + hot + "</kbd>") +
+        btn("theme", "theme", false, dark) +
+        btn("lang", "", true);
+      let html = "",
+        help = "";
+      const tag = '<div class="tag"></div>';
+      const top = bar(
+        "top",
+        ["region", "window", "full"].map((k) => btn(k, k === "region" ? "shot" : k, true, kind === k)).join("") +
+          sep +
+          closeBtn(),
+      );
+      if (mode === "shot") {
+        html =
+          tag +
+          top +
+          bar(
+            "bottom",
+            tools.map((k) => btn(k, k, false, tool === k)).join("") +
+              btn("color", "", false, palette, "", '<i class="dot" style="background:' + colors[ink] + '"></i>') +
+              btn("undo", "undo", false, null, marks.length ? "" : "disabled") +
+              br +
+              sep +
+              btn("long") +
+              btn("gif") +
+              sep +
+              actions(),
+          );
+        if (palette)
+          html += bar(
+            "palette",
+            colors
+              .map(
+                (v, i) =>
+                  '<button data-do="ink' +
+                  i +
+                  '" aria-pressed="' +
+                  (ink === i) +
+                  '" aria-label="' +
+                  t(
+                    ["红色", "黄色", "绿色", "蓝色", "白色", "黑色"],
+                    ["Red", "Yellow", "Green", "Blue", "White", "Black"],
+                  )[i] +
+                  '"><i class="dot" style="background:' +
+                  v +
+                  '"></i></button>',
+              )
+              .join(""),
+          );
+        help =
+          tool === "move"
+            ? (kind === "region"
+                ? t("拖动选区或边角调整范围。", "Drag the area or its handles to adjust it.")
+                : t("已选中整个目标，可直接标注。", "The entire target is ready to annotate.")) +
+              t("回车复制，⌘P 钉图，Esc 退出。", " Return copies, ⌘P pins, Esc exits.")
+            : t(
+                "在选区内" + (tool === "text" ? "点按添加文字" : "拖动以标注") + "，⌘Z 撤销，Esc 返回移动工具。",
+                (tool === "text" ? "Click to add text." : "Drag inside the selection to draw.") +
+                  " ⌘Z undoes. Esc returns to Move.",
+              );
+      } else if (mode === "ready") {
+        html =
+          top +
+          bar(
+            "bottom",
+            btn(
+              "region",
+              "shot",
+              true,
+              null,
+              "",
+              t("拖动框选或点此使用示例区域", "Drag to select or click for a sample"),
+            ),
+          );
+        help = t("拖动鼠标框选，或按回车采用示例选区。", "Drag to select or press Return for a sample area.");
+      } else if (mode === "idle") {
+        html = bar(
+          "idle",
+          btn("retry", "shot", true, null, 'class="primary"', nameOf("retry") + " <kbd>" + hot + "</kbd>"),
+        );
+        help = t(
+          "按 " + hot + " 直接进入框选，也可点击上方的快捷键改绑。",
+          "Press " + hot + " to select an area. Change the shortcut above.",
+        );
+      } else if (mode === "pin") {
+        html =
+          bar("top", "<strong>" + t("已钉在桌面", "Pinned to desktop") + "</strong>" + sep + closeBtn()) +
+          bar(
+            "bottom",
+            btn("minus") +
+              '<strong id="zoom">' +
+              Math.round(zoom * 100) +
+              "%</strong>" +
+              btn("plus") +
+              sep +
+              '<label class="row">' +
+              t("不透明度", "Opacity") +
+              ' <input id="opacity" type="range" min="25" max="100" value="' +
+              Math.round(opacity * 100) +
+              '"></label>' +
+              br +
+              sep +
+              btn("save") +
+              btn("saveAs") +
+              btn("copy", "copy", true),
+          );
+        help = t(
+          "拖动钉图移动，滚轮缩放，双击恢复大小。Esc 关闭钉图。",
+          "Drag to move, scroll to zoom, double-click to reset. Esc closes the pin.",
+        );
+      } else if (mode === "long") {
+        html =
+          bar(
+            "top",
+            "<strong>" +
+              t("手动滚动", "Manual scroll") +
+              "</strong>" +
+              sep +
+              '<strong id="size"></strong>' +
+              closeBtn(),
+          ) +
+          bar(
+            "bottom",
+            finish
+              ? btn("back") + actions()
+              : btn("reset") +
+                  btn("step", "long", true, null, "", t("向下滚一段", "Scroll down")) +
+                  sep +
+                  btn("check", "check", true, null, 'id="done" class="primary"'),
+          );
+        help = finish
+          ? t(
+              "右侧为已拼接的完整长图，可返回继续滚动。",
+              "The strip shows the stitched result. Go back to keep scrolling.",
+            )
+          : t(
+              "在文稿上滚动、向上拖动或按 ↓。右侧实时拼接，回车完成。",
+              "Scroll, drag up or press ↓ on the page. Return finishes the strip at right.",
+            );
+      } else if (mode === "gif") {
+        const ready = phase === "ready",
+          preview = phase === "preview";
+        html =
+          tag +
+          bar(
+            "top",
+            "<strong>GIF</strong>" +
+              sep +
+              (ready
+                ? '<select aria-label="' +
+                  t("帧率", "Frame rate") +
+                  '" id="fps">' +
+                  [10, 15, 24]
+                    .map(
+                      (n) =>
+                        "<option " + (n === fps ? "selected" : "") + ' value="' + n + '">' + n + " fps</option>",
+                    )
+                    .join("") +
+                  "</select>"
+                : "<strong>" +
+                  (preview ? nameOf("preview") : playing ? t("录制中", "Recording") : t("已暂停", "Paused")) +
+                  "</strong>") +
+              sep +
+              closeBtn(),
+          ) +
+          bar(
+            "bottom",
+            ready
+              ? btn("start", "", true, null, 'class="red"', '<i class="record"></i>' + nameOf("start"))
+              : '<strong id="timer"></strong>' +
+                  btn(playing ? "pause" : "play") +
+                  sep +
+                  (preview
+                    ? btn("restart", "reset", true) +
+                      btn("save", "save", true, null, 'class="primary"', t("保存 GIF", "Save GIF")) + btn("saveAs")
+                    : btn("stop", "stop", true, null, 'class="red"')),
+          );
+        help = ready
+          ? t(
+              "调整录制区域和帧率，回车开始。示例最长 15 秒。",
+              "Adjust the area and frame rate. Return starts a 15-second demo.",
+            )
+          : preview
+            ? t("播放预览，回车模拟保存 GIF。", "Play the preview. Return simulates saving the GIF.")
+            : t("空格暂停或继续，回车停止并预览。", "Space pauses or resumes. Return stops and previews.");
+      }
+      ui.innerHTML = html;
+      $(".info").innerHTML = "<b>" + nameOf(mode) + "</b><span>" + help + "</span>";
+      $("footer").innerHTML =
+        "<span>" +
+        t(
+          "交互原型 · 仅用合成画面，快捷键限页内，复制和保存为模拟。",
+          "Demo only · Synthetic scene, page shortcuts and simulated output.",
+        ) +
+        "</span>" +
+        btn("deny", "", true) +
+        btn("hide", "", true) +
+        btn("reset", "", true);
+      scene.setAttribute("aria-label", help);
+      scene.style.cursor = mode === "pin" ? "grab" : mode === "long" ? "ns-resize" : "crosshair";
+      paint();
+      clock();
+      if (focus) scope.querySelector('[data-do="' + focus + '"]:not(:disabled)')?.focus({ preventScroll: true });
+    }
+
+    let noticeTimer,
+      duration = 0,
+      point;
+    function tell(s) {
+      clearTimeout(noticeTimer);
+      $("#notice").textContent = s;
+      noticeTimer = setTimeout(() => ($("#notice").textContent = ""), 2300);
+    }
+    function enter(next, selection = "region") {
+      let snapshot;
+      const previous = mode === "shot" && next === "gif" ? box : null;
+      if (next === "pin") {
+        if (mode === "long") {
+          snapshot = make(view.w * 2, (view.h + extent) * 2);
+          snapshot.getContext("2d").drawImage(article, 0, 0);
+        } else if (mode === "shot") {
+          const { x, y, w, h } = box;
+          snapshot = make(w * 2, h * 2);
+          paint(true);
+          snapshot.getContext("2d").drawImage(scene, -x * 2, -y * 2);
+        } else {
+          snapshot = make(950, 580);
+          scenery(snapshot.getContext("2d"), 0, 0, 950, 580);
+        }
+        pos = { x: W / 2, y: H * 0.48 };
+        zoom = opacity = 1;
+      }
+      clearInterval(tick);
+      playing = false;
+      elapsed = duration = 0;
+      phase = "ready";
+      finish = false;
+      scrollYpx = extent = 0;
+      article = null;
+      pinImage = snapshot;
+      drag = draft = null;
+      marks = [];
+      palette = false;
+      tool = "move";
+      kind = selection;
+      box = previous || fixedBox();
+      mode = next;
+      if (mode === "long") buildArticle();
+      tell("");
+      stage.focus({ preventScroll: true });
+      render();
+    }
+    function zoomBy(n) {
+      zoom = clamp(Math.round((zoom + n) * 10) / 10, 0.4, 2.5);
+      $("#zoom").textContent = Math.round(zoom * 100) + "%";
+      paint();
+    }
+    function scrollByStep(n) {
+      if (finish) return;
+      scrollYpx = clamp(scrollYpx + n, 0, 1225 - view.h);
+      extent = Math.max(scrollYpx, extent);
+      paint();
+      if (scrollYpx === 1225 - view.h) tell(t("已到文稿底部", "End of page"));
+    }
+    function clock() {
+      if ($("#timer"))
+        $("#timer").textContent =
+          "00:" + String(Math.floor(elapsed / 1000)).padStart(2, "0") + "." + Math.floor((elapsed % 1000) / 100);
+    }
+    function switchPlay(on) {
+      clearInterval(tick);
+      playing = on;
+      lastTime = performance.now();
+      if (on) tick = setInterval(frame, 1000 / fps);
+      render();
+    }
+    function frame() {
+      const now = performance.now();
+      elapsed += now - lastTime;
+      lastTime = now;
+      if (phase === "preview" && elapsed >= duration) elapsed = 0;
+      if (phase === "recording" && elapsed >= 15000) {
+        elapsed = 15000;
+        act("stop");
+        return;
+      }
+      clock();
+      paint();
+    }
+    function dismiss() {
+      point = null;
+      modal.replaceChildren();
+      dialog = "";
+      recordKey = false;
+      ui.inert = false;
+      scene.inert = false;
+      (focusBack?.isConnected ? focusBack : stage).focus({ preventScroll: true });
+    }
+    function popup(type) {
+      if (!dialog) focusBack = document.activeElement;
+      dialog = type;
+      let title,
+        body,
+        buttons = "";
+      recordKey = false;
+      if (playing) switchPlay(false);
+      if (type === "key") {
+        candidate = hot;
+        title = nameOf("key");
+        body =
+          "<p>" +
+          t(
+            "点按组合键后录入新键。保存后可在本页直接框选，不占用系统快捷键。",
+            "Click the shortcut and press a new combination. It applies to this page only.",
+          ) +
+          '</p><div class="row"><button class="key" data-do="recordKey">' +
+          candidate +
+          "</button>" +
+          btn("default", "", true, null, "", t("恢复示例", "Use sample")) +
+          '</div><p role="status" id="status">' +
+          t("示例组合为 ⌃⇧S。⌘⇧4 等系统键保留。", "Try ⌃⇧S. System shortcuts such as ⌘⇧4 are reserved.") +
+          '</p><label>'+t("模拟默认保存目录", "Sample save folder")+'<input id="saveFolder"></label>';
+        buttons =
+          btn("cancel", "", true) +
+          btn("apply", "", true, null, 'class="primary"', t("保存并试用", "Save and try"));
+      }
+      if (type === "saveAs") {
+        title = nameOf("saveAs");
+        body = '<p>'+t('模拟选择本次保存位置。默认目录保持不变。','Choose a simulated destination for this export only.')+'</p><input id="exportPath" aria-label="'+title+'">';
+        buttons = btn("cancel", "", true) + btn("apply", "", true, null, 'class="primary"', nameOf("save"));
+      }
+      if (type === "text") {
+        title = t("添加文字", "Add text");
+        body =
+          "<p>" +
+          t("回车确认文字，Esc 取消。", "Return adds the text. Esc cancels.") +
+          '</p><input maxlength="42" aria-label="' +
+          title +
+          '" id="note">';
+        buttons = btn("cancel", "", true) + btn("apply", "", true, null, 'class="primary"', nameOf("check"));
+      }
+      if (type === "deny") {
+        title = t("没有屏幕录制权限", "Screen recording is unavailable");
+        body =
+          "<p>" +
+          t(
+            "请前往「系统设置 → 隐私与安全性 → 屏幕与系统音频录制」允许 PimTap 录制屏幕。此处仅演示授权后的重试。",
+            "Allow PimTap in System Settings → Privacy & Security → Screen & System Audio Recording. The retry here simulates approval.",
+          ) +
+          "</p>";
+        buttons =
+          btn("cancel", "", true) +
+          btn("retry", "reset", true, null, 'class="primary"', t("模拟授权并重试", "Allow and retry"));
+      }
+      modal.innerHTML =
+        '<div class="scrim"><section class="sheet" role="dialog" aria-modal="true" aria-labelledby="heading"><div class="row"><h2 id="heading">' +
+        title +
+        "</h2></div>" +
+        body +
+        '<div class="row">' +
+        buttons +
+        "</div></section></div>";
+      ui.inert = scene.inert = true;
+      if (type === "key") $("#saveFolder").value = folder;
+      modal.querySelector("input,button").focus({ preventScroll: true });
+    }
+    function showKey(key, error = "") {
+      candidate = key;
+      recordKey = !key;
+      $(".key").textContent = key || t("请按组合键…", "Press a shortcut…");
+      $("#status").classList.toggle("warn", !!error);
+      $("#status").textContent =
+        error ||
+        (key
+          ? t("可用，保存后生效。", "Available. Save to apply.")
+          : t("按住 ⌃、⌥ 或 ⌘ 再按字母或数字。", "Hold ⌃, ⌥ or ⌘ and press a letter or digit."));
+      $("[data-do=apply]").disabled = !key;
+    }
+    function obscure() {
+      if (!veil.hidden) return;
+      if (recordKey) showKey("", t("已暂停，请重新录入。", "Paused. Try again."));
+      recordKey = false;
+      if (playing) switchPlay(false);
+      if (drag) box = drag.b;
+      drag = draft = null;
+      veil.innerHTML =
+        "<strong>" +
+        t("画面已遮盖", "Content hidden") +
+        "</strong>" +
+        btn("resume", "", true, null, 'class="primary"');
+      veil.hidden = false;
+      ui.inert = scene.inert = modal.inert = true;
+      veil.querySelector("button").focus({ preventScroll: true });
+    }
+    function act(id) {
+      if (id === "resume") {
+        veil.hidden = true;
+        modal.inert = false;
+        ui.inert = scene.inert = !!dialog;
+        (modal.querySelector("input,button") || stage).focus({ preventScroll: true });
+        paint();
+        return;
+      }
+      if (dialog) {
+        if (id === "cancel") {
+          dismiss();
+          return;
+        }
+        if (id === "recordKey") showKey("");
+        if (id === "default") showKey("⌃⇧S");
+        if (id === "retry") {
+          dismiss();
+          enter("ready");
+        }
+        if (id === "apply") {
+          if (dialog === "key" && candidate) {
+            hot = candidate;
+            folder = $("#saveFolder").value.trim() || "~/Pictures/截图";
+            dismiss();
+            enter("ready");
+          } else if (dialog === "saveAs") {
+            const output = $("#exportPath").value.trim();
+            if (!output) return;
+            dismiss();
+            if (mode !== "pin") enter("idle");
+            tell(t("模拟保存到 ","Simulated save · ") + output);
+          } else if (dialog === "text") {
+            const value = $("#note").value.trim();
+            if (value) marks.push({ ...point, type: "text", value });
+            point = null;
+            dismiss();
+            render();
+          }
+        }
+        return;
+      }
+      if (modes.includes(id)) {
+        if (id === mode && id === "pin") return;
+        enter(id);
+        return;
+      }
+      if (["window", "full", "region"].includes(id)) {
+        if (kind !== id || mode === "ready") enter("shot", id);
+        return;
+      }
+      if (tools.includes(id)) {
+        tool = id === tool ? "move" : id;
+        palette = false;
+        render();
+        return;
+      }
+      if (id.startsWith("ink")) {
+        ink = Number(id.slice(3));
+        palette = false;
+        if (["block", "move"].includes(tool)) tool = "arrow";
+        render();
+        return;
+      }
+      switch (id) {
+        case "theme":
+          dark = !dark;
+          break;
+        case "lang":
+          en = !en;
+          if (mode === "long") buildArticle();
+          break;
+        case "key":
+        case "deny":
+          if (id === "deny") enter("idle");
+          popup(id);
+          return;
+        case "hide":
+          obscure();
+          return;
+        case "reset":
+          enter(mode === "long" ? "long" : "shot");
+          return;
+        case "close":
+          enter("idle");
+          return;
+        case "retry":
+          enter("ready");
+          return;
+        case "undo":
+          marks.pop();
+          break;
+        case "color":
+          palette = !palette;
+          break;
+        case "minus":
+        case "plus":
+          zoomBy(id === "plus" ? 0.1 : -0.1);
+          return;
+        case "saveAs":
+          popup("saveAs");
+          $("#exportPath").value = folder + (mode === "gif" ? "/PimTap.gif" : "/PimTap.png");
+          return;
+        case "copy":
+        case "save": {
+          const isGif = mode === "gif";
+          if (mode !== "pin") enter("idle");
+          tell(
+            id === "copy"
+              ? t("已模拟复制图片", "Simulated image copy")
+              : t("模拟保存到 ", "Simulated save · ") + folder + (isGif ? "/PimTap.gif" : "/PimTap.png"),
+          );
+          return;
+        }
+        case "step":
+          scrollByStep(view.h * 0.68);
+          return;
+        case "check":
+          if (!extent) return;
+          finish = true;
+          scrollYpx = extent;
+          break;
+        case "back":
+          finish = false;
+          break;
+        case "start":
+          phase = "recording";
+          switchPlay(true);
+          return;
+        case "play":
+        case "pause":
+          switchPlay(!playing);
+          return;
+        case "stop":
+          duration = Math.max(elapsed, 250);
+          phase = "preview";
+          elapsed = 0;
+          switchPlay(false);
+          return;
+        case "restart":
+          elapsed = 0;
+          phase = "ready";
+          switchPlay(false);
+          return;
+      }
+      render();
+    }
+    main.addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (!b || b.disabled || (!veil.hidden && b.dataset.do !== "resume")) return;
+      act(b.dataset.do);
+      if (!dialog && e.detail > 0 && veil.hidden) stage.focus({ preventScroll: true });
+    });
+    main.addEventListener("input", (e) => {
+      if (e.target.id === "opacity") {
+        opacity = e.target.value / 100;
+        paint();
+      }
+      if (e.target.id === "fps") fps = Number(e.target.value);
+    });
+    const coords = (e) => {
+      const r = scene.getBoundingClientRect();
+      return [clamp(e.clientX - r.left, 0, W), clamp(e.clientY - r.top, 0, H)];
+    };
+    const inside = (x, y, b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+    function hit(x, y) {
+      return handles(box).findIndex(([a, b]) => Math.hypot(x - a, y - b) < 11);
+    }
+    scene.onpointerdown = (e) => {
+      if (e.button !== 0 || drag) return;
+      const [x, y] = coords(e);
+      palette = false;
+      stage.focus({ preventScroll: true });
+      let action;
+      if (mode === "pin" && inside(x, y, pinned())) action = "pan";
+      else if (mode === "long" && !finish) action = "scroll";
+      else if (mode === "ready") action = "new";
+      else if (mode === "shot" || (mode === "gif" && phase === "ready")) {
+        if (tool !== "move" && inside(x, y, box)) {
+          draft = { x, y, u: x, v: y, type: tool, points: [[x, y]], color: colors[ink] };
+          if (tool === "text") {
+            point = draft;
+            draft = null;
+            popup("text");
+            return;
+          }
+          action = "draw";
+        } else if (kind === "region" && !marks.length) {
+          action = hit(x, y) >= 0 ? "size" : inside(x, y, box) ? "move" : "new";
+        } else if (marks.length) tell(t("请先撤销标注再调整选区。", "Undo annotations before resizing."));
+      }
+      if (!action) return;
+      drag = { action, x, y, b: { ...box }, i: hit(x, y), start: scrollYpx, p: { ...pos } };
+      scene.setPointerCapture(e.pointerId);
+    };
+    scene.onpointermove = (e) => {
+      const [x, y] = coords(e);
+      if (!drag) {
+        if (mode === "shot" || (mode === "gif" && phase === "ready"))
+          scene.style.cursor =
+            tool === "move" && kind === "region" && !marks.length
+              ? hit(x, y) >= 0
+                ? ["nwse", "ns", "nesw", "ew"][hit(x, y) % 4] + "-resize"
+                : inside(x, y, box)
+                  ? "move"
+                  : "crosshair"
+              : "crosshair";
+        return;
+      }
+      const { action, b, i } = drag,
+        dx = x - drag.x,
+        dy = y - drag.y;
+      if (action === "pan") pos = { x: clamp(drag.p.x + dx, 20, W - 20), y: clamp(drag.p.y + dy, 20, H - 20) };
+      if (action === "scroll") return scrollByStep(drag.start - dy - scrollYpx);
+      if (action === "move") box = { ...b, x: clamp(b.x + dx, 0, W - b.w), y: clamp(b.y + dy, 0, H - b.h) };
+      if (action === "size") {
+        const left = [0, 6, 7].includes(i) ? Math.min(x, b.x + b.w - 36) : b.x,
+          top = i <= 2 ? Math.min(y, b.y + b.h - 36) : b.y;
+        box = {
+          x: left,
+          y: top,
+          w: ([2, 3, 4].includes(i) ? Math.max(x, b.x + 36) : b.x + b.w) - left,
+          h: ([4, 5, 6].includes(i) ? Math.max(y, b.y + 36) : b.y + b.h) - top,
+        };
+      }
+      if (action === "new") {
+        if (mode === "ready") {
+          mode = "shot";
+          render();
+        }
+        box = { x: Math.min(x, drag.x), y: Math.min(y, drag.y), w: Math.abs(dx), h: Math.abs(dy) };
+      }
+      if (action === "draw") {
+        draft.u = clamp(x, b.x, b.x + b.w);
+        draft.v = clamp(y, b.y, b.y + b.h);
+        draft.points.push([draft.u, draft.v]);
+      }
+      paint();
+    };
+    scene.onpointerup = scene.onpointercancel = (e) => {
+      if (!drag) return;
+      if (e.type === "pointercancel" || box.w < 26 || box.h < 26) box = drag.b;
+      else if (draft && draft.points.length > 1) marks.push(draft);
+      drag = draft = null;
+      render();
+    };
+    scene.onwheel = (e) => {
+      if (mode === "pin") {
+        e.preventDefault();
+        zoomBy(e.deltaY > 0 ? -0.1 : 0.1);
+      }
+      if (mode === "long" && !finish) {
+        e.preventDefault();
+        scrollByStep(e.deltaY * (e.deltaMode ? 16 : 1));
+      }
+    };
+    scene.ondblclick = () => {
+      if (mode === "pin") {
+        zoom = 1;
+        zoomBy(0);
+      }
+    };
+
+    function shortcut(e) {
+      return (
+        (e.ctrlKey ? "⌃" : "") +
+        (e.altKey ? "⌥" : "") +
+        (e.shiftKey ? "⇧" : "") +
+        (e.metaKey ? "⌘" : "") +
+        e.code.replace(/^(Key|Digit)/, "")
+      );
+    }
+    document.addEventListener("keydown", (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      const key = e.key,
+        combo = shortcut(e),
+        target = e.target,
+        button = target.closest("button");
+      const run = (id) => {
+        e.preventDefault();
+        if (!e.repeat) act(id);
+      };
+      if (!veil.hidden) {
+        if (key === "Tab") e.preventDefault();
+        if (key === "Enter" || key === " ") run("resume");
+        return;
+      }
+      if (dialog) {
+        if (key === "Escape") return run("cancel");
+        if (key === "Tab") {
+          let nodes = [...modal.querySelectorAll("button:enabled,input")];
+          e.preventDefault();
+          nodes[(nodes.indexOf(target) + (e.shiftKey ? -1 : 1) + nodes.length) % nodes.length].focus();
+          return;
+        }
+        if (recordKey) {
+          e.preventDefault();
+          if (e.repeat || ["Control", "Shift", "Alt", "Meta"].includes(key)) return;
+          const valid = /^(Key[A-Z]|Digit[0-9])$/.test(e.code) && (e.ctrlKey || e.altKey || e.metaKey);
+          const conflict =
+            /^⇧⌘[3456ZQ]$|^⌘[A-Z0-9]$|^⌥[0-9]$/.test(combo) ||
+            ["⌥V", "⌥⇧Space", "⌘Space", "⌃Space"].includes(combo);
+          showKey(
+            valid && !conflict ? combo : "",
+            conflict
+              ? t("示例中该组合已占用，请换一个。", "Already in use in this demo. Try another.")
+              : valid
+                ? ""
+                : t("请使用修饰键加字母或数字。", "Use a modifier with a letter or digit."),
+          );
+          if (candidate) $("[data-do=apply]").focus();
+          return;
+        }
+        if (key === "Enter" && ["note", "exportPath", "saveFolder"].includes(target.id)) return run("apply");
+        return;
+      }
+      if (drag) return;
+      if (combo === hot) return run("retry");
+      if (key === "Escape") {
+        if (palette) return run("color");
+        if (tool !== "move") return run("move");
+        if (mode === "long" && finish) return run("back");
+        if (mode !== "idle") return run("close");
+        return;
+      }
+      if (button || target.matches("input,select")) return;
+      if (combo === "⇧⌘S" && ui.querySelector('[data-do="saveAs"]')) return run("saveAs");
+      if (combo === "⌘S" && mode === "gif" && phase === "preview") return run("save");
+      if (mode === "shot" && combo === "⌘Z") return run("undo");
+      if (mode === "shot" || mode === "pin" || (mode === "long" && finish)) {
+        if (combo === "⌘P" && mode !== "pin") return run("pin");
+        if (combo === "⌘C") return run("copy");
+        if (combo === "⌘S") return run("save");
+      }
+      if (mode === "long" && !finish && ["ArrowDown", "ArrowUp"].includes(key)) {
+        e.preventDefault();
+        scrollByStep(key === "ArrowDown" ? 100 : -100);
+        return;
+      }
+      if (mode === "gif" && key === " " && phase !== "ready") return run("pause");
+      if (key === "Enter" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey)
+        return run(
+          {
+            idle: "retry",
+            ready: "region",
+            shot: "copy",
+            pin: "copy",
+            long: finish ? "copy" : "check",
+            gif: phase === "ready" ? "start" : phase === "preview" ? "save" : "stop",
+          }[mode],
+        );
+      if (key.startsWith("Arrow") && (mode === "pin" || (mode === "shot" && kind === "region" && !marks.length))) {
+        e.preventDefault();
+        const p = mode === "pin" ? pos : box;
+        const amount = e.shiftKey ? 10 : 1;
+        p.x = clamp(p.x + amount * ((key === "ArrowRight") - (key === "ArrowLeft")), 0, W - (p.w || 0));
+        p.y = clamp(p.y + amount * ((key === "ArrowDown") - (key === "ArrowUp")), 0, H - (p.h || 0));
+        paint();
+      }
+    });
+    window.addEventListener("blur", () => {
+      if (mode !== "idle" || dialog) obscure();
+    });
+    resize();
+    render();
+    new ResizeObserver(resize).observe(stage);
+  </script>
+</html>

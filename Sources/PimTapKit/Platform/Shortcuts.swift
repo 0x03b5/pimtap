@@ -5,6 +5,7 @@ struct Shortcut: Codable, Hashable, Sendable {
     let code: UInt32
     let modifiers: UInt32
 
+    static let capture = Shortcut(code: 1, modifiers: UInt32(controlKey | shiftKey))
     static let suggested = Shortcut(code: 49, modifiers: UInt32(optionKey | shiftKey))
     static let clipboard = Shortcut(code: 9, modifiers: UInt32(optionKey))
     static let space = Shortcut(code: 49, modifiers: UInt32(optionKey))
@@ -67,7 +68,7 @@ struct Shortcut: Codable, Hashable, Sendable {
     }
 }
 
-enum HotTarget: Hashable { case launcher, clipboard, item(String) }
+enum HotTarget: Hashable { case launcher, clipboard, capture, item(String) }
 
 @MainActor
 final class HotKeys {

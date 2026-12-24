@@ -27,8 +27,12 @@ commit=$(gh api "repos/$repo/commits/refs/tags/$tag" --jq .sha)
 [[ $commit == "$GITHUB_SHA" ]] || { echo 'Tag moved during the build.' >&2; exit 1; }
 
 url="https://github.com/$repo/releases/download/$tag"
+notes=""
+if [[ -f "../../docs/releases/$tag.md" ]]; then notes=$(cat "../../docs/releases/$tag.md"); fi
 gh release create "$tag" --repo "$repo" --verify-tag "${channel[@]}" \
     --title "PimTap ${tag#v}" --notes-file - "${files[@]}" SHA256SUMS <<NOTES
+$notes
+
 ## 下载与安装 · Download and install
 
 [Apple Silicon (M 系列) · DMG]($url/$base-arm64.dmg) · [Intel · DMG]($url/$base-x86_64.dmg)

@@ -167,7 +167,7 @@ import PowerSupport
         if command != .stop && launcher?.field.isComposing == true { return }
         ActionReceipt.dismiss()
         switch command {
-        case .invalid: break
+        case .invalid, .capture: break
         case .wake(let time, let closed):
             guard !transition else { report("power.checking"); return }
             if let time, !closed, duration == nil { start(time, closed: false); return }

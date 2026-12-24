@@ -71,8 +71,9 @@ final class Settings: NSObject, NSWindowDelegate {
     var recorder: Button?
     var saveButton: Button?
     var defaults: Preferences { store.value }
+    var editingCapture = false
     var editingClips = false
-    var target: HotTarget { editingClips ? .clipboard : object.map { .item($0.id) } ?? .launcher }
+    var target: HotTarget { editingCapture ? .capture : editingClips ? .clipboard : object.map { .item($0.id) } ?? .launcher }
     var effective: Shortcut? { keys.active(target) }
     var isOpen: Bool { panel.isVisible }
     // AppKit attaches the system sheet asynchronously. Its parent must not
@@ -134,12 +135,13 @@ final class Settings: NSObject, NSWindowDelegate {
         message(L.text("settings.recordingStoppedWhenFocusChanged"))
     }
 
-    func show(_ page: SettingsPage, object: Item? = nil, firstRun: Bool = false, clips: Bool = false, browser: Browser? = nil) {
+    func show(_ page: SettingsPage, object: Item? = nil, firstRun: Bool = false, clips: Bool = false, capture: Bool = false, browser: Browser? = nil) {
         guard presentedDialog == nil else { focus(); return }
         selectedBrowser = browser
         browserDirectory.search.stringValue = ""
         browserDirectory.savedOffset = .zero
         showBrowserHelp = false
+        editingCapture = capture
         editingClips = clips && defaults.hasClips
         self.page = page
         self.object = object
@@ -239,6 +241,7 @@ final class Settings: NSObject, NSWindowDelegate {
             return
         }
         guard let next = SettingsPage.tabs[safe: tabs.selectedSegment] else { return }
+        editingCapture = false
         editingClips = false
         selectedBrowser = nil
         browserDirectory.search.stringValue = ""
@@ -437,7 +440,7 @@ final class Settings: NSObject, NSWindowDelegate {
     }
 
     func keyboard() {
-        form.title(editingClips ? defaults.clipTitle : object != nil ? L.text("settings.itemShortcut") : firstRun ? L.text("settings.chooseALauncherShortcut") : L.text("appBindingEditor.globalShortcut"))
+        form.title(editingCapture ? L.text("capture.title") : editingClips ? defaults.clipTitle : object != nil ? L.text("settings.itemShortcut") : firstRun ? L.text("settings.chooseALauncherShortcut") : L.text("appBindingEditor.globalShortcut"))
         if let object {
             form.paragraph(object.title + "\n" + (object.object.local?.url.path ?? object.object.webAddress?.original ?? ""))
         } else {
@@ -454,7 +457,7 @@ final class Settings: NSObject, NSWindowDelegate {
             panel.makeFirstResponder(nil)
             message(L.text("settings.pressAShortcutWithOr"))
         }
-        let choices = editingClips ? [Shortcut.clipboard] : object == nil ? [Shortcut.suggested, .alternate, .space, .commandGrave] : []
+        let choices = editingCapture ? [Shortcut.capture] : editingClips ? [Shortcut.clipboard] : object == nil ? [Shortcut.suggested, .alternate, .space, .commandGrave] : []
         let step = 378 / CGFloat(max(3, choices.count))
         for (i, choice) in choices.enumerated() {
             let label = choice == .commandGrave ? choice.display + L.text("settings.backtick") : choice.display
@@ -466,9 +469,10 @@ final class Settings: NSObject, NSWindowDelegate {
                                  emphasis: true) { [weak self] in self?.saveKey() }
         updateRecorder()
         form.rule()
-        if object != nil || editingClips {
+        if object != nil || editingClips || editingCapture {
             form.button(L.text("settings.allShortcuts"), icon: "chevron.left", width: 156) { [weak self] in self?.show(.keys) }
         } else {
+            captureSettings()
             if defaults.hasClips { clipShortcut() }
             applicationBindings()
             let others = defaults.bindings.filter { $0.target.disk?.kind != .app }
@@ -562,6 +566,7 @@ extension Settings {
         let error = keys.replace(target, with: candidate) {
             store.update { prefs in
                 if let object { prefs.editBinding(for: object) { $0.shortcut = candidate } }
+                else if editingCapture { prefs.captureKey = candidate }
                 else if editingClips { prefs.clips.shortcut = candidate }
                 else { prefs.configured = true; prefs.shortcut = candidate }
             }

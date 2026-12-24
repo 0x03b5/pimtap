@@ -3,6 +3,7 @@ import Darwin
 
 @MainActor
 public final class PimTapDelegate: NSObject, NSApplicationDelegate {
+    private let capture = CaptureController()
     private let utilities = PowerController()
     private var status: NSStatusItem?
     private var menuRabbit: MenuRabbit?
@@ -37,13 +38,17 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         settings = Settings(store: prefs, keys: hotKeys)
         super.init()
         automation.diagnostics = diagnostics
+        capture.directory = { [weak self] in self?.store.value.captureDirectory }
     }
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         makeMenu()
         utilities.launcher = launcher
         utilities.changed = { [weak self] in self?.updateMenu() }
-        launcher.runUtility = { [weak self] in self?.utilities.run($0) }
+        launcher.runUtility = { [weak self] command in
+            if command == .capture { self?.beginCapture() }
+            else { self?.utilities.run(command) }
+        }
         utilities.observe()
         connectSettings()
         settings.updates.onChange = { [weak self] in
@@ -90,6 +95,9 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
                                                                  event: NSAppleEventManager.shared().currentAppleEvent)
         _ = keys.replace(.launcher, with: store.value.shortcut)
         registerClipKey()
+        if let key = store.value.captureKey, !store.value.bindings.contains(where: { $0.shortcut == key }) {
+            _ = keys.replace(.capture, with: key)
+        }
         updateMenu()
         scanApps()
         observeApplications()
@@ -110,7 +118,8 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
     }
 
     public func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if let panel = launcher.openDialog { panel.makeKeyAndOrderFront(nil) }
+        if capture.active { capture.focusDialog() }
+        else if let panel = launcher.openDialog { panel.makeKeyAndOrderFront(nil) }
         else if let clips, clips.panel.isVisible { (clips.dialog ?? clips.panel).makeKeyAndOrderFront(nil) }
         else if settings.isOpen { settings.focus() }
         else { launcher.show() }
@@ -122,6 +131,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         clipMonitor?.stop()
         try? store.plugins.watchInbox(false)
         if let clips, clips.panel.isVisible { clips.close(resume: false) }
+        capture.clear()
         utilities.shutdown()
         keys.stop()
         bookmarks.stop()
@@ -137,6 +147,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func displayChanged() {
+        capture.clear()
         menuRabbit?.reset()
         if launcher.hasSession {
             launcher.panel.position(mouseScreen: store.value.mouseScreen, expanded: session.visible)
@@ -152,6 +163,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
     @objc private func wake() { startRecording() }
 
     @objc private func sleep() {
+        capture.clear()
         clips?.cancelPendingPaste()
         clipMonitor?.stop()
         if let clips, clips.panel.isVisible { clips.close(resume: false) }
@@ -196,6 +208,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
             else if let dialog = launcher.openDialog { dialog.makeKeyAndOrderFront(nil) }
             else if releaseClips() { launcher.show() }
         })
+        menu.addItem(MenuItem(L.text("capture.title"), icon: "camera.viewfinder", hint: keys.active(.capture)?.display ?? "shot") { [weak self] in self?.beginCapture() })
         if store.value.hasClips {
             let clipKey = keys.active(.clipboard)?.display ?? (store.value.clips.shortcut == nil ? "" : L.text("pimTapDelegate.shortcutInactive"))
             let clipState = store.value.clips.recording ? (clipMonitor?.needsPermission == true ? L.text("pimTapDelegate.needsAccess") : L.text("pimTapDelegate.recording")) : ""
@@ -290,6 +303,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func releaseClips() -> Bool {
+        if capture.active { capture.focusDialog(); return false }
         // A different command can arrive after the panel closes but before ⌘V.
         clips?.cancelPendingPaste()
         guard let clips, clips.panel.isVisible else { return true }
@@ -300,6 +314,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func toggleClips(initial: ClipScope = .all) {
+        if capture.active { capture.focusDialog(); return }
         if let plugin = launcher.pluginProcess { plugin.focus(); return }
         guard store.value.hasClips else { return }
         if settings.isOpen { settings.focus(); return }
@@ -360,7 +375,16 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         return session.bookmarks.first { $0.id == saved.id }
     }
 
+    private func beginCapture() {
+        if capture.active { capture.focusDialog(); return }
+        guard !utilities.blockingKeys, !settings.isOpen, launcher.openDialog == nil,
+              !launcher.field.isComposing, launcher.pluginProcess == nil, releaseClips() else { return }
+        if launcher.hasSession { launcher.dismiss(restore: true) }
+        capture.start()
+    }
+
     private func trigger(_ target: HotTarget) {
+        if capture.active { capture.focusDialog(); return }
         guard !utilities.blockingKeys else { return }
         if settings.isOpen {
             settings.handleRegisteredShortcut(keys.active(target))
@@ -371,6 +395,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         if target != .clipboard, !releaseClips() { return }
         switch target {
         case .clipboard: toggleClips()
+        case .capture: beginCapture()
         case .launcher: launcher.toggle()
         case .item(let id):
             guard let binding = store.value.bindings.first(where: { $0.target.id == id }),
@@ -391,7 +416,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
     }
 
     func reconcileKeys() {
-        var wanted = Set<HotTarget>([.launcher, .clipboard])
+        var wanted = Set<HotTarget>([.launcher, .clipboard, .capture])
         for binding in store.value.bindings {
             let target = HotTarget.item(binding.target.id)
             guard let key = binding.shortcut, let item = resolve(binding.target), canDirect(item) else { continue }

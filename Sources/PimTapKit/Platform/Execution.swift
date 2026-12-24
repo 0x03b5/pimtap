@@ -15,7 +15,7 @@ extension PimTapController {
             return
         }
         switch action {
-        case .setWake, .endWake, .cleanKeys, .sleepDisplay:
+        case .capture, .setWake, .endWake, .cleanKeys, .sleepDisplay:
             guard openDialog == nil, case .utility(let command) = item.object,
                   (field.editor?.string ?? field.stringValue) == session.text,
                   PowerCommand.matches(session.query).contains(command) else { return }

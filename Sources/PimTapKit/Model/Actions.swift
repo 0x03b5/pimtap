@@ -1,7 +1,7 @@
 import Foundation
 
 enum Action: String, CaseIterable {
-    case setWake, endWake, cleanKeys, sleepDisplay
+    case capture, setWake, endWake, cleanKeys, sleepDisplay
     case open = "打开", activate = "切换到", enter = "进入范围", level = "浏览本层", projects = "最近项目"
     case reveal = "访达中显示", copyPath = "复制路径", copyFile = "复制文件", copyURL = "复制网址"
     case alias = "设置别名", inspect = "快速查看", openWith = "打开方式…", switchTab = "切回原页"
@@ -14,6 +14,7 @@ enum Action: String, CaseIterable {
 
     var displayName: String {
         switch self {
+        case .capture: L.text("capture.title")
         case .setWake: L.text("power.wakeAction")
         case .endWake: L.text("power.stop")
         case .cleanKeys: L.text("power.keyboardAction")
@@ -49,6 +50,7 @@ enum Action: String, CaseIterable {
 
     var symbol: String {
         switch self {
+        case .capture: "camera.viewfinder"
         case .setWake: "cup.and.saucer"
         case .endWake: "stop.circle"
         case .cleanKeys: "keyboard"

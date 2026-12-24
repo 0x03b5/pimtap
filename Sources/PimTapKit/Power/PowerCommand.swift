@@ -19,7 +19,7 @@ enum WakeDuration: Int, CaseIterable, Sendable {
 }
 
 enum PowerCommand: Hashable, Sendable {
-    case wake(WakeDuration?, lid: Bool), stop, display, keyboard, invalid
+    case capture, wake(WakeDuration?, lid: Bool), stop, display, keyboard, invalid
 
     static func matches(_ query: Query) -> [Self] {
         guard query.scope == .root || query.scope == .category(.all) else { return [] }
@@ -30,6 +30,7 @@ enum PowerCommand: Hashable, Sendable {
 
     private static func parse(_ input: String) -> [Self] {
         switch input {
+        case "shot", "screenshot", "截图", "jietu", "截屏", "jieping": return [.capture]
         case "clean", "清洁", "qingjie": return [.display, .keyboard]
         case "screen", "screen cleaning", "clean screen", "息屏", "屏幕清洁", "清洁屏幕", "pingmuqingjie", "xiping": return [.display]
         case "kb", "keyboard cleaning", "clean keyboard", "键盘清洁", "清洁键盘", "jianpanqingjie": return [.keyboard]
@@ -50,6 +51,7 @@ enum PowerCommand: Hashable, Sendable {
     var id: String {
         switch self {
         case let .wake(duration, lid): (lid ? "lid/" : "wake/") + (duration.map { String($0.rawValue) } ?? "picker")
+        case .capture: "shot"
         case .display: "screen"
         case .keyboard: "kb"
         case .stop: "wake/off"
@@ -58,6 +60,7 @@ enum PowerCommand: Hashable, Sendable {
     }
     var symbol: String {
         switch self {
+        case .capture: "camera.viewfinder"
         case .display: "display"
         case .keyboard: "keyboard"
         case .stop: "stop.circle"
@@ -69,6 +72,7 @@ enum PowerCommand: Hashable, Sendable {
         case let .wake(duration, lid):
             if let duration { return L.text(lid ? "power.lidDuration" : "power.wakeDuration", duration.label) }
             return L.text(lid ? "power.lid" : "power.wake")
+        case .capture: return L.text("capture.title")
         case .display: return L.text("power.screen")
         case .keyboard: return L.text("power.keyboard")
         case .stop: return L.text("power.stop")
@@ -79,6 +83,7 @@ enum PowerCommand: Hashable, Sendable {
         switch self {
         case .wake(_, true): L.text("power.lidHint")
         case .wake: L.text("power.wakeHint")
+        case .capture: L.text("capture.hint")
         case .display: L.text("power.screenHint")
         case .keyboard: L.text("power.keyboardHint")
         case .stop: L.text("power.stopHint")
@@ -87,6 +92,7 @@ enum PowerCommand: Hashable, Sendable {
     }
     var action: Action? {
         switch self {
+        case .capture: .capture
         case .invalid: nil
         case .wake: .setWake
         case .stop: .endWake

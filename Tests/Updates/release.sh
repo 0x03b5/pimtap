@@ -41,6 +41,8 @@ grep -F "/$GITHUB_REF_NAME/$base-arm64.dmg" notes
 grep -Fx "$base-x86_64.dmg" args
 if grep -E 'appcast|update.zip|dSYM' args; then exit 1; fi
 prepare "$version"
+mkdir -p docs/releases
+echo 'PimTap release notes fixture' > "docs/releases/$GITHUB_REF_NAME.md"
 reject GITHUB_EVENT_NAME=workflow_dispatch
 reject GITHUB_REF_TYPE=branch
 reject REMOTE_SHA=moved
@@ -49,6 +51,7 @@ reject GITHUB_REPOSITORY=0x03b5/pimtap
 ./scripts/release.sh
 grep -Fx -- --latest args
 grep -Fx -- --verify-tag args
+grep -Fx 'PimTap release notes fixture' notes
 export PIMTAP_UPDATE_PUBLIC_KEY=fixture
 echo fixture > "build/dist/$base-arm64-update.zip"
 echo fixture > build/dist/appcast.xml
