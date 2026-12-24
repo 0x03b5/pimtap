@@ -1,6 +1,6 @@
 import AppKit
 import Carbon
-import Security
+import FinderSupport
 
 enum TerminalApp: String, CaseIterable, Codable, Sendable {
     case system = "系统终端", ghostty = "Ghostty"
@@ -26,23 +26,16 @@ enum TerminalApp: String, CaseIterable, Codable, Sendable {
         }
     }
 
-    var bundleID: String { self == .system ? "com.apple.Terminal" : "com.mitchellh.ghostty" }
+    var bundleID: String { self == .system ? ApplicationIdentity.terminal : ApplicationIdentity.ghostty }
 
     @MainActor var installedURL: URL? {
-        if self == .system { return URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app") }
+        if self == .system { return ApplicationIdentity.systemTerminal }
         return NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
     }
 
     // A bundle ID alone can resolve to an unrelated copy registered with Launch Services.
     func trusted(_ url: URL) -> Bool {
-        let signer = self == .system ? "anchor apple" : "anchor apple generic and certificate leaf[subject.OU] = \"24VZTF6M5V\""
-        let rule = "identifier \"\(bundleID)\" and \(signer)"
-        var code: SecStaticCode?
-        var requirement: SecRequirement?
-        let flags = SecCSFlags()
-        guard SecStaticCodeCreateWithPath(url as CFURL, flags, &code) == errSecSuccess, let code,
-              SecRequirementCreateWithString(rule as CFString, flags, &requirement) == errSecSuccess, let requirement else { return false }
-        return SecStaticCodeCheckValidity(code, flags, requirement) == errSecSuccess
+        ApplicationIdentity.trusted(url, bundleID: bundleID)
     }
 
     @MainActor func run(_ command: String) async throws {

@@ -117,6 +117,7 @@ if [[ -n "$repo" ]]; then
 fi
 /usr/bin/install -m 755 "$bin/PimTap" "$contents/MacOS/PimTap"
 /usr/bin/plutil -lint "$contents/Info.plist"
+source scripts/package-finder.sh
 source scripts/package-power.sh
 /usr/bin/codesign --verify --strict --deep "$app"
 symbols=$(./scripts/archive-symbols.sh "$app" "$bin/PimTap.dSYM")

@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Sign only a stable release. Read the signing key from the local Keychain or
+# Sign the release for its packaged channel. Read the key from the Keychain or
 # from the signing step's secret via stdin, never a command-line argument.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -17,12 +17,15 @@ arch=$(lipo -archs "$stage/PimTap")
 feedName=$(update_feed_name "$arch")
 version=$(plutil -extract CFBundleShortVersionString raw "$plist")
 feed=$(plutil -extract SUFeedURL raw "$plist")
-if [[ ! "$tag" =~ '^v[0-9]+\.[0-9]+\.[0-9]+$' || "$tag" != "v$version" ||
+suffix=$(plutil -extract PimTapPrerelease raw "$plist" 2>/dev/null) || suffix=''
+expected=$(plutil -extract PimTapPrerelease raw Resources/Info.plist 2>/dev/null) || expected=''
+./scripts/release-tag.sh "$tag" "$version" "$suffix"
+if [[ "$suffix" != "$expected" || "$version" != "$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)" ||
       "$feed" != "https://github.com/$repo/releases/latest/download/$feedName" ||
       "$(plutil -extract SUPublicEDKey raw "$plist")" != "$key" ||
       "$(plutil -extract CFBundleIdentifier raw "$plist")" != org.pimtap.app ||
       "$(plutil -extract CFBundleVersion raw "$plist")" != "$(plutil -extract CFBundleVersion raw Resources/Info.plist)" ||
-      "${archive:t}" != "PimTap-$version-$arch-update.zip" ]]; then
+      "${archive:t}" != "PimTap-${tag#v}-$arch-update.zip" ]]; then
     echo '请核对版本标签、更新来源和应用 ZIP。' >&2
     exit 1
 fi
@@ -47,11 +50,33 @@ notes="docs/releases/$tag.md"
 if [[ -s "$notes" ]]; then cp "$notes" "$stage/${file:r}.md"; fi
 url="https://github.com/$repo/releases/download/$tag/"
 xml="$stage/$feedName"
-sign generate_appcast -o "$xml" --embed-release-notes --maximum-deltas 0 --download-url-prefix "$url" --link "https://github.com/$repo/releases/tag/$tag" "$stage"
+channel=()
+if [[ -n "$suffix" ]]; then channel=(--channel beta); fi
+sign generate_appcast -o "$xml" "${channel[@]}" --embed-release-notes --maximum-deltas 0 --download-url-prefix "$url" --link "https://github.com/$repo/releases/tag/$tag" "$stage"
+if [[ -n "$suffix" ]]; then
+    # CFBundleShortVersionString stays numeric for macOS. Label Sparkle's
+    # offer explicitly, then sign the final XML before it leaves staging.
+    python3 - "$xml" "$version" "${tag#v}" <<'PYTHON'
+from pathlib import Path
+import sys
+path, version, label = sys.argv[1:]
+p = Path(path)
+body = p.read_text()
+for field in ("title", "sparkle:shortVersionString"):
+    before = f"<{field}>{version}</{field}>"
+    if body.count(before) != 1:
+        raise SystemExit(f"Unexpected Sparkle field {field}")
+    body = body.replace(before, f"<{field}>{label}</{field}>")
+p.write_text(body)
+PYTHON
+    sign sign_update "$xml"
+fi
 sign sign_update --verify "$xml"
 field() { xmllint --xpath "string($1)" "$xml"; }
 [[ "$(field '/rss/channel/*[local-name()="bundleIdentifier"]')" == org.pimtap.app ]]
 [[ "$(field '/rss/channel/item/*[local-name()="version"]')" == "$(plutil -extract CFBundleVersion raw "$plist")" ]]
+[[ "$(field '/rss/channel/item/*[local-name()="shortVersionString"]')" == "${tag#v}" ]]
+[[ "$(field '/rss/channel/item/*[local-name()="channel"]')" == "${suffix:+beta}" ]]
 [[ "$(field '/rss/channel/item/enclosure/@url')" == "$url$file" ]]
 if [[ -s "$notes" ]]; then [[ -n "$(field '/rss/channel/item/description')" ]]; fi
 signature=$(field '/rss/channel/item/enclosure/@*[local-name()="edSignature"]')

@@ -1,14 +1,11 @@
+import FinderSupport
 import Foundation
 import SQLite3
 
 /// VS Code and Cursor expose a shared recent list in each product's global store.
 /// Read exactly this key, never workspace storage, profiles, UI state or backups.
 enum CodeHistory {
-    static let directories = [
-        "com.microsoft.vscode": "Code",
-        "com.microsoft.vscodeinsiders": "Code - Insiders",
-        "com.todesktop.230313mzl4w4u92": "Cursor",
-    ]
+    static let directories = ApplicationIdentity.code
 
     static func editor(_ app: DiskObject) -> ProjectEditor? {
         guard let id = app.bundleID?.lowercased(), let directory = directories[id] else { return nil }

@@ -75,6 +75,33 @@ enum PackagedStartup {
         return true
     }
 
+    static func hasFinderExtension(_ host: Bundle) -> Bool {
+        guard let id = host.bundleIdentifier, let plugins = host.builtInPlugInsURL,
+              let plugin = Bundle(url: plugins.appendingPathComponent("PimTapFinder.appex")),
+              plugin.bundleIdentifier == id + ".finder",
+              let entry = plugin.infoDictionary?["NSExtension"] as? [String: String],
+              entry["NSExtensionPointIdentifier"] == "com.apple.FinderSync",
+              entry["NSExtensionPrincipalClass"] == "PimTapFinderSync",
+              let worker = Bundle(url: plugin.bundleURL.appendingPathComponent("Contents/XPCServices/PimTapFinderActions.xpc")),
+              worker.bundleIdentifier == id + ".finder.actions", worker.infoDictionary?["NSExtension"] == nil,
+              let service = worker.infoDictionary?["XPCService"] as? [String: String],
+              service["ServiceType"] == "Application" else { return false }
+        for bundle in [plugin, worker] {
+            guard let binary = bundle.executableURL, FileManager.default.isExecutableFile(atPath: binary.path),
+                  bundle.infoDictionary?["PimTapFinderLanguageDomain"] as? String == id + ".finder-language",
+                  hasLocalizations(bundle) else { return false }
+            for field in ["CFBundleVersion", "CFBundleShortVersionString", "LSMinimumSystemVersion"] {
+                guard let value = host.infoDictionary?[field] as? String,
+                      bundle.infoDictionary?[field] as? String == value else { return false }
+            }
+            for ext in ["docx", "xlsx", "pptx"] {
+                guard let url = bundle.url(forResource: "Blank", withExtension: ext, subdirectory: "Templates"),
+                      let data = try? Data(contentsOf: url), data.starts(with: [0x50, 0x4b, 3, 4]) else { return false }
+            }
+        }
+        return true
+    }
+
     static func check(_ source: URL, in scratch: URL, configured: Bool, background: Bool = false,
                       upgradeFrom: String? = nil) async throws -> Bool {
         let fm = FileManager.default
@@ -85,7 +112,7 @@ enum PackagedStartup {
         let prefs = PreferenceStore(directory: support.appendingPathComponent(upgradeFrom ?? "PimTap", isDirectory: true))
         guard let bundle = Bundle(url: source), bundle.bundleIdentifier == "org.pimtap.app",
               bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String == "PimTap",
-              bundle.executableURL?.lastPathComponent == "PimTap", hasAppIcons(bundle), hasLocalizations(bundle),
+              bundle.executableURL?.lastPathComponent == "PimTap", hasAppIcons(bundle), hasLocalizations(bundle), hasFinderExtension(bundle),
               (bundle.object(forInfoDictionaryKey: "NSAppleEventsUsageDescription") as? String)?.isEmpty == false,
               !fm.fileExists(atPath: source.appendingPathComponent("Contents/Resources/BrowserExtension").path) else {
             throw SmokeFailure("run ./scripts/package.sh --release before --packaged-startup")
@@ -94,7 +121,14 @@ enum PackagedStartup {
         if configured {
             guard prefs.update({ $0.configured = true; $0.searchHome = false; $0.expanded = true }) else { return false }
         }
-        try fm.copyItem(at: source, to: app)
+        // Do not register a second copy of the user's Finder extension with a
+        // throwaway parent identifier when Launch Services sees the test app.
+        let original = source.appendingPathComponent("Contents", isDirectory: true)
+        let contents = app.appendingPathComponent("Contents", isDirectory: true)
+        try fm.createDirectory(at: contents, withIntermediateDirectories: true)
+        for entry in try fm.contentsOfDirectory(at: original, includingPropertiesForKeys: nil) where entry.lastPathComponent != "PlugIns" {
+            try fm.copyItem(at: entry, to: contents.appendingPathComponent(entry.lastPathComponent))
+        }
         let plist = app.appendingPathComponent("Contents/Info.plist")
         guard var info = try PropertyListSerialization.propertyList(from: Data(contentsOf: plist), format: nil) as? [String: Any],
               info["LSUIElement"] as? Bool == true else { return false }

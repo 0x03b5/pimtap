@@ -1,0 +1,5 @@
+"NSDesktopFolderUsageDescription" = "Create files or open selected items on your Desktop when you choose an action in Finder.";
+"NSDocumentsFolderUsageDescription" = "Create files or open selected items in Documents when you choose an action in Finder.";
+"NSDownloadsFolderUsageDescription" = "Create files or open selected items in Downloads when you choose an action in Finder.";
+"NSRemovableVolumesUsageDescription" = "Create files or open selected items on removable volumes when you choose an action in Finder.";
+"NSNetworkVolumesUsageDescription" = "Create files or open selected items on shared volumes when you choose an action in Finder.";

@@ -903,7 +903,7 @@ final class NativeChecks {
                 let daily = form.subviews.compactMap { $0 as? PreferenceSwitch }.first {
                     $0.accessibilityLabel() == L.text("settings.checkDailyForUpdates")
                 }
-                let manual = buttons.first { $0.title == L.text("pimTapDelegate.checkForUpdates") }
+                let manual = buttons.first { $0.title == settings.updates.checkTitle }
                 try check(labels.contains(L.text("settings.softwareUpdate")) == (page == .about) &&
                           (daily != nil) == available && (manual != nil) == available,
                           "Software Update belongs only to About and respects build availability")
@@ -2083,6 +2083,7 @@ final class NativeChecks {
         }
         try check(store.update { $0.configured = true; $0.searchHome = false; $0.fileRoots = [scratch] }, "fixture-only settings")
         try check(PackagedStartup.checkSwitch(in: scratch), "login switch uses an isolated service")
+        try await finderChecks()
         try await exerciseSettingsLayout()
         try exerciseAppBindings(in: scratch)
         try exercisePanelMask()
@@ -2313,6 +2314,9 @@ Task { @MainActor in
         else if CommandLine.arguments.contains("--clip-paste") { try await checks.clipPaste() }
         else if CommandLine.arguments.contains("--paths") { try await checks.pathBrowsing() }
         else if CommandLine.arguments.contains("--appearance") { try await checks.appearance() }
+        else if CommandLine.arguments.contains("--finder-checks") { try await checks.finderChecks() }
+        else if CommandLine.arguments.contains("--update-checks") { try await checks.updateChecks() }
+        else if CommandLine.arguments.contains("--finder-service") { try await checks.finderService() }
         else if CommandLine.arguments.contains("--install-reminder") { try await checks.installReminder() }
         else if CommandLine.arguments.contains("--capture-checks") { try await checks.captureChecks() }
         else if CommandLine.arguments.contains("--offscreen") { try await checks.offscreen() }

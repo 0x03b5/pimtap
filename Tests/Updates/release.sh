@@ -2,10 +2,17 @@
 # Exercise the same release entry point without credentials or a network call.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+python3 -B Tests/Updates/feeds.py
 work=$(mktemp -d "${TMPDIR:-/tmp}/PimTap-release.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work"/{scripts,Resources,build/dist}
 cp scripts/release*.sh "$work/scripts/"
+cat > "$work/scripts/publish-beta-feed.py" <<'STUB'
+import os, sys
+assert sys.argv[1:3] == [os.environ['GITHUB_REPOSITORY'], os.environ['GITHUB_REF_NAME']]
+with open('../../channels', 'a') as log:
+    print(sys.argv[3], file=log)
+STUB
 cp Resources/Info.plist "$work/Resources/"
 cd "$work"
 cat > gh <<'STUB'
@@ -33,13 +40,25 @@ prepare() {
     for suffix in arm64.dmg x86_64.dmg source.zip; do echo fixture > "build/dist/$base-$suffix"; done
     (cd build/dist && shasum -a 256 "$base"-{arm64.dmg,x86_64.dmg,source.zip} > SHA256SUMS)
 }
+plutil -replace PimTapPrerelease -string beta.1 Resources/Info.plist
 prepare "$version-beta.1"
+reject PIMTAP_UPDATE_PUBLIC_KEY=fixture
+reject GITHUB_REPOSITORY=0x03b5/pimtap
+for file in "$base-arm64-update.zip" "$base-x86_64-update.zip" appcast.xml appcast-x86_64.xml; do
+    echo fixture > "build/dist/$file"
+    (cd build/dist && shasum -a 256 "$file" >> SHA256SUMS)
+done
 PIMTAP_UPDATE_PUBLIC_KEY=fixture ./scripts/release.sh
 grep -Fx -- --prerelease args
 grep -Fx -- --latest=false args
 grep -F "/$GITHUB_REF_NAME/$base-arm64.dmg" notes
 grep -Fx "$base-x86_64.dmg" args
-if grep -E 'appcast|update.zip|dSYM' args; then exit 1; fi
+grep -Fx appcast.xml args
+grep -Fx "$base-x86_64-update.zip" args
+diff -u <(printf '%s\n' --check --publish) channels
+if grep -E '^--latest$|dSYM' args; then exit 1; fi
+plutil -remove PimTapPrerelease Resources/Info.plist
+reject PIMTAP_UPDATE_PUBLIC_KEY=fixture
 prepare "$version"
 mkdir -p docs/releases
 echo 'PimTap release notes fixture' > "docs/releases/$GITHUB_REF_NAME.md"
@@ -62,6 +81,7 @@ echo fixture > build/dist/appcast-x86_64.xml
 (cd build/dist && shasum -a 256 "$base-x86_64-update.zip" appcast-x86_64.xml >> SHA256SUMS)
 ./scripts/release.sh
 GITHUB_REPOSITORY=0x03b5/pimtap PIMTAP_UPDATE_PUBLIC_KEY='' ./scripts/release.sh
+diff -u <(printf '%s\n' --check --publish --check --publish --check --publish) channels
 grep -Fx appcast.xml args
 grep -Fx "$base-arm64-update.zip" args
 grep -Fx appcast-x86_64.xml args

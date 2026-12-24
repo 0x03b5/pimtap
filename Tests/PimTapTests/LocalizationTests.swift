@@ -61,7 +61,7 @@ private func table(_ path: String) throws -> [String: String] {
             #expect(placeholders(value) == placeholders(english[String(key.dropLast(4))] ?? ""))
         }
     }
-    for folder in ["Sources/PimTapKit", "Plugins"] {
+    for folder in ["Sources/PimTapKit", "Sources/FinderSupport", "Sources/PimTapFinder", "Sources/PimTapFinderActions", "Plugins"] {
         let files = try #require(FileManager.default.enumerator(atPath: project.appendingPathComponent(folder).path))
         for case let file as String in files where file.hasSuffix(".swift") {
             let source = try String(contentsOf: project.appendingPathComponent(folder + "/" + file), encoding: .utf8)
@@ -72,13 +72,14 @@ private func table(_ path: String) throws -> [String: String] {
     }
 }
 
-@Test func privacyPromptsAreCompleteAndChineseByDefault() throws {
-    let info = try Data(contentsOf: project.appendingPathComponent("Resources/Info.plist"))
+@Test(arguments: ["Resources", "Resources/Finder"])
+func privacyPromptsAreCompleteAndChineseByDefault(_ folder: String) throws {
+    let info = try Data(contentsOf: project.appendingPathComponent(folder + "/Info.plist"))
     let plist = try #require(PropertyListSerialization.propertyList(from: info, format: nil) as? [String: Any])
     #expect(plist["CFBundleDevelopmentRegion"] as? String == "zh-Hans")
     let keys = Set(plist.keys.filter { $0.hasSuffix("UsageDescription") })
-    let english = try table("Resources/en.lproj/InfoPlist.strings")
-    let chinese = try table("Resources/zh-Hans.lproj/InfoPlist.strings")
+    let english = try table(folder + "/en.lproj/InfoPlist.strings")
+    let chinese = try table(folder + "/zh-Hans.lproj/InfoPlist.strings")
     #expect(Set(english.keys) == keys && Set(chinese.keys) == keys)
     for key in keys {
         #expect(chinese[key] == plist[key] as? String)

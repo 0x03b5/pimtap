@@ -1,0 +1,5 @@
+"NSDesktopFolderUsageDescription" = "在你从访达选择的桌面位置新建文件或打开所选项目。";
+"NSDocumentsFolderUsageDescription" = "在你从访达选择的文稿位置新建文件或打开所选项目。";
+"NSDownloadsFolderUsageDescription" = "在你从访达选择的下载位置新建文件或打开所选项目。";
+"NSRemovableVolumesUsageDescription" = "在你从访达选择的外接卷上新建文件或打开所选项目。";
+"NSNetworkVolumesUsageDescription" = "在你从访达选择的共享位置新建文件或打开所选项目。";

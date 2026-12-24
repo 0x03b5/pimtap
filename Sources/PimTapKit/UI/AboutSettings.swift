@@ -10,7 +10,7 @@ extension Settings {
         icon.setAccessibilityElement(false)
         form.add(icon, width: 84, height: 84, advance: 14)
         form.add(Style.label(AppLocations.current.name, size: 24, weight: .semibold), x: 96, height: 32, advance: 34)
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        let version = AppUpdates.displayVersion(Bundle.main.infoDictionary ?? [:])
         let detail = version.map { L.text("about.version", $0) } ?? L.text("about.developmentBuild")
         form.add(Style.label(detail, color: Style.muted), x: 96, height: 20, advance: 52)
         form.paragraph(L.text("about.description"), size: 14, color: .labelColor)
@@ -29,12 +29,51 @@ extension Settings {
         if let reason = updates.unavailable {
             form.paragraph(reason)
         } else {
+            updateChannel()
             form.toggle(L.text("settings.checkDailyForUpdates"), detail: L.text("settings.checksGithubReleasesDownloadsAnd"), value: updates.automatic) { [weak self] value in
                 self?.updates.setAutomatic(value) ?? false
             }
-            checkUpdateButton = form.button(updates.checkTitle, icon: "arrow.down.circle", width: 192) { [weak self] in self?.updates.check() }
+            checkUpdateButton = form.button(updates.checkTitle, icon: "arrow.down.circle", width: 256) { [weak self] in self?.updates.check() }
         }
         showAboutStatus()
+    }
+
+    func refreshUpdateButton() {
+        checkUpdateButton?.title = updates.checkTitle
+        checkUpdateButton?.toolTip = updates.checkTitle
+        checkUpdateButton?.setAccessibilityLabel(updates.checkTitle)
+    }
+
+    private func updateChannel() {
+        let title = L.text("appUpdates.channel")
+        let channels = UpdateChannel.allCases
+        let choices = SettingsChoices(channels.map(\.title), layout: .segments, name: title)
+        choices.identifier = .init("updates.channel")
+        choices.selectedSegment = channels.firstIndex(of: updates.channel) ?? 0
+        for (button, channel) in zip(choices.options, channels) {
+            button.setAccessibilityHelp(channel.detail)
+            button.toolTip = channel.detail
+        }
+        let hint = Style.paragraph(updates.channel.detail, size: 12, color: Style.muted)
+        choices.change = { [weak self] index in
+            guard let self else { return false }
+            let channel = channels[index]
+            guard updates.setChannel(channel) else {
+                message(L.text("appUpdates.busy"), error: true)
+                return false
+            }
+            hint.stringValue = channel.detail
+            refreshUpdateButton()
+            showAboutStatus()
+            return true
+        }
+        form.label(title, width: 220)
+        form.add(choices, x: 244, height: 32, advance: 37)
+        let height = channels.map { channel in
+            let label = Style.paragraph(channel.detail, size: 12, color: Style.muted)
+            return ceil(label.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: form.width, height: 1000)).height ?? 18) + 3
+        }.max() ?? 21
+        form.add(hint, height: height, advance: height + 7)
     }
 
     private func showAboutStatus() {

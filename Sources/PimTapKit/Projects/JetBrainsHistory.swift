@@ -1,3 +1,4 @@
+import FinderSupport
 import Foundation
 
 /// Read only the two supported lists and scalar metadata. In particular, ignore
@@ -77,16 +78,7 @@ private final class RecentProjectsParser: NSObject, XMLParserDelegate {
 
 enum JetBrainsHistory {
     static let toolbox = "com.jetbrains.toolbox"
-    private static let products = [
-        "com.jetbrains.intellij": "IntelliJIdea", "com.jetbrains.intellij.ce": "IdeaIC",
-        "com.jetbrains.pycharm": "PyCharm", "com.jetbrains.pycharm.ce": "PyCharmCE",
-        "com.jetbrains.webstorm": "WebStorm", "com.jetbrains.phpstorm": "PhpStorm",
-        "com.jetbrains.goland": "GoLand", "com.jetbrains.clion": "CLion",
-        "com.jetbrains.rider": "Rider", "com.jetbrains.rubymine": "RubyMine",
-        "com.jetbrains.datagrip": "DataGrip", "com.jetbrains.dataspell": "DataSpell",
-        "com.jetbrains.rustrover": "RustRover", "com.jetbrains.aqua": "Aqua",
-        "com.jetbrains.appcode": "AppCode", "com.jetbrains.writerside": "Writerside",
-    ]
+    private static let products = ApplicationIdentity.jetBrains
 
     static func supports(_ id: String) -> Bool { id == toolbox || products[id] != nil }
 

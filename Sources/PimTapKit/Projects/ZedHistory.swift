@@ -1,10 +1,11 @@
+import FinderSupport
 import Foundation
 import SQLite3
 
 /// Zed stores local and remote workspaces together. Read the selected channel's
 /// current database only. Never consult backups, other profiles or project files.
 enum ZedHistory {
-    static let channels = ["dev.zed.zed": "stable", "dev.zed.zed-preview": "preview", "dev.zed.zed-nightly": "nightly"]
+    static let channels = ApplicationIdentity.zed
 
     static func editor(_ app: DiskObject) -> ProjectEditor? {
         guard let id = app.bundleID?.lowercased(), let channel = channels[id] else { return nil }

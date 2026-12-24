@@ -1,19 +1,34 @@
 #!/bin/bash
-# Run only in the tag push job, after both native builds have passed.
+# Publish the tagged CI artifacts, including locally signed feeds when the
+# signing key is kept in the release Mac's Keychain.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-[[ $GITHUB_EVENT_NAME == push && $GITHUB_REF_TYPE == tag ]] || exit 1
-tag=$GITHUB_REF_NAME
-repo=$GITHUB_REPOSITORY
+if [[ $# == 2 && $1 == --local ]]; then
+    tag=$2
+    repo=0x03b5/pimtap
+    [[ "$(git remote get-url --push github)" == "git@github.com:$repo.git" ]]
+    revision=$(git rev-parse --verify "refs/tags/$tag^{commit}")
+    [[ "$revision" == "$(git rev-parse --verify refs/heads/github-main)" ]]
+elif [[ $# == 0 && $GITHUB_EVENT_NAME == push && $GITHUB_REF_TYPE == tag ]]; then
+    tag=$GITHUB_REF_NAME
+    repo=$GITHUB_REPOSITORY
+    revision=$GITHUB_SHA
+else
+    exit 1
+fi
 version=$(python3 -c 'import plistlib; print(plistlib.load(open("Resources/Info.plist", "rb"))["CFBundleShortVersionString"])')
-./scripts/release-tag.sh "$tag" "$version"
+suffix=$(python3 -c 'import plistlib; print(plistlib.load(open("Resources/Info.plist", "rb")).get("PimTapPrerelease", ""))')
+./scripts/release-tag.sh "$tag" "$version" "$suffix"
 base="PimTap-${tag#v}"
 cd build/dist
 files=("$base-arm64.dmg" "$base-x86_64.dmg" "$base-source.zip")
 channel=(--latest)
+signed=false
 if [[ $tag == *-* ]]; then
     channel=(--prerelease --latest=false)
-elif [[ "$repo" == 0x03b5/pimtap || -n "${PIMTAP_UPDATE_PUBLIC_KEY:-}" ]]; then
+fi
+if [[ "$repo" == 0x03b5/pimtap || -n "${PIMTAP_UPDATE_PUBLIC_KEY:-}" ]]; then
+    signed=true
     files+=("$base-arm64-update.zip" appcast.xml "$base-x86_64-update.zip" appcast-x86_64.xml)
 fi
 
@@ -23,8 +38,20 @@ for file in "${files[@]}"; do
     [[ -s $file && -f $file && ! -L $file ]] || { echo "Invalid asset: $file" >&2; exit 1; }
 done
 shasum -a 256 "${files[@]}" | sort | diff -u <(sort SHA256SUMS) -
+if [[ $# == 2 ]]; then
+    [[ "$(unzip -z "$base-source.zip" | tail -n 1)" == "$revision" ]] || { echo 'Source archive does not match the tag.' >&2; exit 1; }
+    for arch in arm64 x86_64; do
+        feed=appcast.xml
+        if [[ $arch == x86_64 ]]; then feed=appcast-x86_64.xml; fi
+        ../Sparkle/bin/sign_update --account org.pimtap.app --verify "$feed"
+        signature=$(xmllint --xpath 'string(/rss/channel/item/enclosure/@*[local-name()="edSignature"])' "$feed")
+        [[ -n "$signature" ]]
+        ../Sparkle/bin/sign_update --account org.pimtap.app --verify "$base-$arch-update.zip" "$signature"
+    done
+fi
 commit=$(gh api "repos/$repo/commits/refs/tags/$tag" --jq .sha)
-[[ $commit == "$GITHUB_SHA" ]] || { echo 'Tag moved during the build.' >&2; exit 1; }
+[[ $commit == "$revision" ]] || { echo 'Tag moved during the build.' >&2; exit 1; }
+if $signed; then python3 ../../scripts/publish-beta-feed.py "$repo" "$tag" --check; fi
 
 url="https://github.com/$repo/releases/download/$tag"
 notes=""
@@ -43,3 +70,4 @@ Open the DMG for your Mac, drag **PimTap.app** to **Applications**, then launch 
 
 macOS 14+ · CI: macOS 15/26 (Intel), macOS 27 (Apple Silicon) · [对应源码 / Source]($url/$base-source.zip) · GPL-3.0-only
 NOTES
+if $signed; then python3 ../../scripts/publish-beta-feed.py "$repo" "$tag" --publish; fi

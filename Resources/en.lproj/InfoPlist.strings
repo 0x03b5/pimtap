@@ -1,5 +1,6 @@
 "NSAppleEventsUsageDescription" = "Based on your settings, PimTap searches bookmark and regular tab titles and URLs, switches to tabs you select, or sends confirmed commands to your chosen terminal.";
-"NSDesktopFolderUsageDescription" = "PimTap needs access to search, browse and preview local files on your Desktop.";
-"NSDocumentsFolderUsageDescription" = "PimTap needs access to search, browse and preview local files in Documents.";
-"NSDownloadsFolderUsageDescription" = "PimTap needs access to search, browse and preview local files in Downloads.";
-"NSRemovableVolumesUsageDescription" = "PimTap finds files on local volumes you explicitly select.";
+"NSDesktopFolderUsageDescription" = "PimTap searches, browses and previews local files on your Desktop. Finder actions can create files or open items you select there.";
+"NSDocumentsFolderUsageDescription" = "PimTap searches, browses and previews local files in Documents. Finder actions can create files or open items you select there.";
+"NSDownloadsFolderUsageDescription" = "PimTap searches, browses and previews local files in Downloads. Finder actions can create files or open items you select there.";
+"NSRemovableVolumesUsageDescription" = "PimTap finds files on local volumes you select. Finder actions can create files or open items you select there.";
+"NSNetworkVolumesUsageDescription" = "Create files or open selected items on shared volumes when you choose an action in Finder.";

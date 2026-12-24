@@ -6,7 +6,7 @@
 
 PimTap is a macOS menu bar launcher. Press a shortcut to find apps by name, pinyin, or initials, search local files, or return to a recent project or browser tab. Everyday searches work offline without an account or plugins.
 
-[Get started](#get-started) · [Search examples](#search-examples) · [Shortcuts](#shortcuts) · [Plugins](#features-and-plugin-center) · [Privacy](#data-and-permissions)
+[Get started](#get-started) · [Search examples](#search-examples) · [Shortcuts](#shortcuts) · [Finder Actions](#finder-actions) · [Plugins](#features-and-plugin-center) · [Privacy](#data-and-permissions)
 
 ## Get started
 
@@ -16,7 +16,9 @@ Requires **macOS 14 or later**. Drag **PimTap.app** to **Applications** and open
 2. Type `Calculator` or `jsq` to find Calculator and press Return to open it. Press ⌘/ for Quick Start.
 3. Press **⌘,** to open **设置 → 通用** (Settings → General). You can enable Launch at Login here. PimTap starts in Simplified Chinese. Choose **English** under **界面语言** (Language), then quit and reopen PimTap. Plugins follow the app language.
 
-**Update PimTap** from **Settings → About → Software Update → Check for Updates…**. Confirm to download, install, and restart in the app. Daily checks are off by default. Only stable releases are offered. Checks contact GitHub and its download service. If your copy says online updates are unavailable, install an update-enabled build manually once. See [update instructions](docs/Updates.md#用户操作) (Chinese).
+**Update PimTap** in **Settings → About → Software Update**. Choose **Stable** for stable releases only, or **Beta** for early builds and newer stable releases. Click **Check for Updates…** or **Check for Beta Updates…**, then confirm to download, install, and restart. Switching back to Stable won’t downgrade your copy. Daily checks are off by default. Checks contact GitHub and its download service.
+
+If your version has no channel selector, install an update-enabled build from [Releases](https://github.com/0x03b5/pimtap/releases) once. Choose a **Pre-release** to try the beta. See [update instructions](docs/Updates.md#用户操作) (Chinese).
 
 ## Search examples
 
@@ -63,6 +65,16 @@ Choose Screenshot in the menu bar or search for `shot` or `截图` and press Ret
 - ⌘S saves to `~/Pictures/截图` and numbers duplicate names. ⇧⌘S chooses a location and name for one export, including after a failed save. Images are processed locally. Copied screenshots are excluded from PimTap clipboard history.
 - Before annotating, choose scrolling capture and scroll down slowly with overlap. Avoid sticky headers, animated or repeated content. If alignment fails, scroll back slightly and check the preview before finishing. Alternatively choose GIF at 10, 15 or 24 fps. Return starts or stops and Space pauses or resumes. GIFs are silent and limited to 15 seconds. Large selections are downscaled.
 
+## Finder Actions
+
+In **Settings → Features → Finder Actions**, click **Manage Extensions…** and enable **PimTap** in System Settings. In a narrow window, the Features tab is labeled **Tools**. For the development build, enable **PimTap Dev**. Return to Settings to check the status. In Finder, right-click a file, a folder, or the window background and open the corresponding PimTap menu.
+
+- **Copy Absolute Path** preserves spaces, quotes, and non-Latin characters. With multiple items selected, this is the only action. It copies one path per line in Finder’s order. PimTap excludes these copies from its clipboard history.
+- **New File** creates a text, Markdown, Word, Excel, PowerPoint, or shell file (`.txt`, `.md`, `.docx`, `.xlsx`, `.pptx`, `.sh`). Right-click the background to create it in the current folder, a folder to create it inside, or a file to create it alongside. Name conflicts get a number. Press Return in Finder to rename the new file. Blank Office templates are bundled. Scripts start without execute permission.
+- **Open In** lists installed, verified apps that can handle the selection. Supported apps include VS Code, Cursor, Zed, Sublime Text, Xcode, JetBrains IDEs, Terminal, Ghostty, and iTerm2. Editors open folders or suitable text and source files. Terminals receive a folder or the selected file’s parent directory and never run the selected file. On first use or after installing an app, reopen the menu to see refreshed results.
+
+The extension and its bundled service work locally. macOS may request access to protected locations. If a save panel appears, confirm the filename in the original folder or cancel to stop. Creation is unavailable on read-only volumes, on links, and inside packages. Disable the extension in the same system panel at any time. File search remains available. The development and release builds have separate switches. If the menu disappears after a rebuild, check the switch again. [Scope and verification](docs/FinderAssistant.md)
+
 ## Features and Plugin Center
 
 Toggle Calculator, Terminal, Clipboard, Snippets, and Screenshot separately under **Settings → Features**. In **Plugin Center → Marketplace**, review permissions and install a plugin. Enable it under **Installed**, then type its command and press Return. You can also import signed `.pimtapplugin` files.
@@ -97,9 +109,9 @@ Install the Command Line Tools with Swift 6, then run these commands from the pr
 open "build/PimTap Dev.app"
 ~~~
 
-By default, the script builds **PimTap Dev** (`org.pimtap.app.dev`). Its settings, clipboard history, plugins and logs are separate from the installed release. It does not receive stable app updates. Choose different global shortcuts if you run both copies.
+By default, the script builds **PimTap Dev** (`org.pimtap.app.dev`). Its settings, clipboard history, plugins and logs are separate from the installed release. It does not check for app updates. Choose different global shortcuts if you run both copies.
 
-Use `./scripts/package.sh --release` to build `build/PimTap.app` with the release identity and stable updates. The first release build downloads and verifies Sparkle. Set `PIMTAP_UPDATE_REPOSITORY=off` to omit the updater. Install the release in Applications before launching it.
+Use `./scripts/package.sh --release` to build `build/PimTap.app` with the release identity and both update channels. The first release build downloads and verifies Sparkle. Set `PIMTAP_UPDATE_REPOSITORY=off` to omit the updater. Install the release in Applications before launching it.
 
 Local builds use an ad hoc signature and have not been notarized by Apple. By default, PimTap downloads verified plugins from GitHub on demand. Both Apple silicon and Intel builds include a signed catalog snapshot for their architecture. No separate plugin folder is needed. See [local market testing](Plugins/README.en.md#try-a-local-market).
 

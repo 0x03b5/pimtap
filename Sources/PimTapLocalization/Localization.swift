@@ -34,7 +34,25 @@ public enum L {
         }
     }
 
-    public static let language: String = {
+    // Finder keeps its process alive when the containing application restarts.
+    // The extension may read just this dedicated domain, never the host's defaults.
+    private static let finderDomain = Bundle.main.object(forInfoDictionaryKey: "PimTapFinderLanguageDomain") as? String
+    public static var language: String {
+        guard let finderDomain else { return launchLanguage }
+        let value = CFPreferencesCopyValue("language" as CFString, finderDomain as CFString,
+                                           kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? String
+        return value == "en" ? "en" : "zh-Hans"
+    }
+
+    public static func publishFinderLanguage() {
+        guard let id = Bundle.main.bundleIdentifier, ["org.pimtap.app", "org.pimtap.app.dev"].contains(id) else { return }
+        let domain = (id + ".finder-language") as CFString
+        CFPreferencesSetValue("language" as CFString, launchLanguage as CFString, domain,
+                              kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+        CFPreferencesSynchronize(domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+    }
+
+    private static let launchLanguage: String = {
         #if PIMTAP_PLUGIN
         if let host = ProcessInfo.processInfo.environment["PIMTAP_LANGUAGE"] { return resolve([host]) }
         #endif
@@ -56,7 +74,7 @@ public enum L {
     // App packaging installs the tables at the resource root alongside InfoPlist.strings.
     // SwiftPM tools and tests use their generated resource bundle instead.
     private static let resources: Bundle = {
-        if Bundle.main.bundleURL.pathExtension == "app" { return .main }
+        if ["app", "appex", "xpc"].contains(Bundle.main.bundleURL.pathExtension) { return .main }
         return .module
     }()
     private static func load(_ language: String) -> [String: String] {

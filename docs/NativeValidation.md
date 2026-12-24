@@ -2,6 +2,40 @@
 
 2026-12-22 · [启动与配置](../README.md) · [原型试验](Validation.md) · [产品验收条件](PRD.md)
 
+## 更新通道
+
+2026-12-24 · 0.7.0-beta.1（构建 28）· Apple Silicon · macOS 27.3 · SDK 27.3 · 2×。按[通道交互](Interaction.md#更新通道)复核使用独立应用标识的原生设置窗口，载入实际 Sparkle 控制器。以下截图使用测试副本，检查按钮未发起联网请求。
+
+| 语言 | 浅色 738 × 650 pt | 深色 544 × 490 pt |
+| --- | --- | --- |
+| 简体中文 | [测试版](screenshots/updates/zh-Hans-light-beta.png) | [稳定版](screenshots/updates/zh-Hans-narrow-dark-stable.png) |
+| English | [Beta](screenshots/updates/en-light-beta.png) | [Stable](screenshots/updates/en-narrow-dark-stable.png) |
+
+**视觉复核**　选项沿用设置页分段控件。检查通道标题、键盘焦点线、双语说明、开关和检查按钮。切换通道后说明和按钮原位更新。窄窗需滚动表单，选项与检查按钮可以同时看到，标题和底部反馈固定。
+
+**功能复核**　中英文分别验证左右键、鼠标切换、焦点和辅助功能名称。测试安装包验证两个通道的默认值、保存的选择、实际清单地址与允许的版本类型。签名测试用一次性密钥核验清单和下载包，移除测试通道标记或改动包体后均拒绝。尚未覆盖 VoiceOver 朗读、系统中文组字、大字及辅助显示选项、macOS 14 和覆盖安装后的系统授权。
+
+## 访达右键助手
+
+2026-12-24 · 0.6.4（构建 27）本地开发包 · Apple Silicon · macOS 27.3 · SDK 27.3 · 2×。按[交互约定](Interaction.md#访达右键助手)和[右键行为](FinderAssistant.md#右键行为)分别复核界面与操作。
+
+| 语言 | 设置实窗，浅色 738 × 650 pt | 设置实窗，深色 544 × 490 pt | 系统菜单样例 |
+| --- | --- | --- | --- |
+| 简体中文 | [未启用](screenshots/finder/zh-Hans-settings-light.png) | [已启用](screenshots/finder/zh-Hans-settings-narrow-dark.png) | [单文件](screenshots/finder/zh-Hans-actions.png) · [新建](screenshots/finder/zh-Hans-files.png) · [应用](screenshots/finder/zh-Hans-apps.png) |
+| English | [Off](screenshots/finder/en-settings-light.png) | [On](screenshots/finder/en-settings-narrow-dark.png) | [File](screenshots/finder/en-actions.png) · [New File](screenshots/finder/en-files.png) · [Open In](screenshots/finder/en-apps.png) |
+
+**视觉复核**　设置使用编译后的原生窗口，测试提供开关状态和管理回调。图标、标题、状态、管理按钮沿用功能页行距，两种语言均可读，窄窗保留操作入口。英文侧栏显示 Features，窄窗标签为 Tools。菜单取自同一份 NSMenu 构建代码，使用合成 Markdown 文件和本机已安装的应用，分别挂到测试程序自己的菜单栏拍摄。简中用浅色，英文用深色。复核后将编辑器短名改为完整的 Visual Studio Code。系统决定菜单图标、材质和分组标题的显示方式。图片保留系统截取的透明边缘。访达实际承载菜单时的视觉验收尚未完成。
+
+**功能复核**　Debug 和 Release 各发现 205 项 Swift 测试。Debug 通过 201 项，跳过三项性能与一项联网市场测试。Release 打开性能测试后通过 204 项，只有联网市场测试未运行。两种语言各通过 349 项 AppKit 离屏检查。独立剪贴板验证多选逐行复制和历史排除。测试包含同名文件、目录和失效链接、12 路并发创建、目录替换、授权落点、过期及重复请求。设置页验证聚焦后回车只触发管理动作，模拟系统设置返回时保留焦点和滚动位置。
+
+**系统与文件**　开发版、正式版经隔离打包与更新回归，检查标识、语言资源、模板和嵌套签名。系统可查到开发版扩展的注册记录。签名沙盒测试程序通过开发包随附的 XPC 服务在临时目录创建六种文件，拒绝冒用编辑器标识的目录。用一次性偏好域验证英文与未匹配语言回退到简体中文。Office 模板逐项检查 XML、部件引用和空白内容，使用 python-docx、openpyxl 和 python-pptx 编辑、另存再读回，系统 textutil 也能识别 Word 格式。
+
+**应用投递**　签名沙盒测试程序首次构建菜单时即可选择系统终端，后台查询完成后再次构建时显示六个应用。本机发现并通过完整签名验证的应用有 Visual Studio Code、Zed、Sublime Text、IntelliJ IDEA、系统终端和 Ghostty。测试接收程序收到包含中文、空格和特殊字符的指定目录与文件。首次复核发现系统会将 /var 规范化为 /private/var，修正应用路径比较后重测通过。测试未把样例交给用户正在使用的 IDE 或终端。
+
+**待实机复核**　未代用户启用扩展。仍需验证访达实际加载、右键回调与新建后选中、系统授权和拒绝、真实编辑器收到的对象与终端工作目录，以及 Microsoft Office 本体打开与保存。未覆盖 VoiceOver 实际朗读、系统完整键盘导航、中文输入法候选、放大字体与辅助显示选项、云盘和外接或网络卷、macOS 14 与 26 及升级后的启用状态。临时签名构建未做 Developer ID 公证验证。
+
+## 之前的验收记录
+
 本轮在两台 Apple Silicon Mac 上执行。本机为 macOS 27.3、Swift 6.4.4，第二台为 macOS 27.0.1、Swift 6.4.2。两台均使用 Chrome 159 和本地临时签名。部署目标为 macOS 14，尚未在最低版本和 Intel Mac 上实测。
 
 ## 跨版本验收

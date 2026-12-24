@@ -8,7 +8,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
     private var status: NSStatusItem?
     private var installReminder: Dialog?
     private var menuRabbit: MenuRabbit?
-    private let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+    private let version = AppUpdates.displayVersion(Bundle.main.infoDictionary ?? [:])
     private let store: PreferenceStore
     private let keys: HotKeys
     let launcher: PimTapController
@@ -90,6 +90,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func start(presentSetup: Bool) {
+        L.publishFinderLanguage()
         utilities.launcher = launcher
         utilities.changed = { [weak self] in self?.updateMenu() }
         launcher.runUtility = { [weak self] command in
@@ -100,8 +101,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         connectSettings()
         settings.updates.onChange = { [weak self] in
             guard let self else { return }
-            settings.checkUpdateButton?.title = settings.updates.checkTitle
-            settings.checkUpdateButton?.toolTip = settings.updates.checkTitle
+            settings.refreshUpdateButton()
             updateMenu()
         }
         // Sparkle uses ordinary windows. Keep the floating preferences panel behind them.

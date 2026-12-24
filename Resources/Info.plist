@@ -9,17 +9,19 @@
     <key>CFBundleExecutable</key><string>PimTap</string>
     <key>CFBundleIconFile</key><string>PimTap</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.6.4</string>
-    <key>CFBundleVersion</key><string>27</string>
+    <key>CFBundleShortVersionString</key><string>0.7.0</string>
+    <key>CFBundleVersion</key><string>28</string>
+    <key>PimTapPrerelease</key><string>beta.1</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>
     <key>LSMultipleInstancesProhibited</key><true/>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
     <key>NSAppleEventsUsageDescription</key><string>按你的设置搜索浏览器书签和普通窗口标签的标题与网址，在你选择后切回原标签，或将你确认执行的命令发送到所选终端。</string>
-    <key>NSDesktopFolderUsageDescription</key><string>用于搜索、浏览和预览桌面中的本地文件。</string>
-    <key>NSDocumentsFolderUsageDescription</key><string>用于搜索、浏览和预览文稿中的本地文件。</string>
-    <key>NSDownloadsFolderUsageDescription</key><string>用于搜索、浏览和预览下载中的本地文件。</string>
-    <key>NSRemovableVolumesUsageDescription</key><string>用于查找你明确选择的本地卷上的文件。</string>
+    <key>NSDesktopFolderUsageDescription</key><string>用于搜索、浏览和预览桌面中的本地文件，以及按你在访达中的选择新建文件或打开项目。</string>
+    <key>NSDocumentsFolderUsageDescription</key><string>用于搜索、浏览和预览文稿中的本地文件，以及按你在访达中的选择新建文件或打开项目。</string>
+    <key>NSDownloadsFolderUsageDescription</key><string>用于搜索、浏览和预览下载中的本地文件，以及按你在访达中的选择新建文件或打开项目。</string>
+    <key>NSRemovableVolumesUsageDescription</key><string>用于查找你明确选择的本地卷上的文件，以及按你在访达中的选择新建文件或打开项目。</string>
+    <key>NSNetworkVolumesUsageDescription</key><string>在你从访达选择的共享位置新建文件或打开所选项目。</string>
 </dict>
 </plist>

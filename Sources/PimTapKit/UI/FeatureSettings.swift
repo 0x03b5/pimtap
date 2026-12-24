@@ -1,4 +1,34 @@
 import AppKit
+import FinderSupport
+import FinderSync
+
+/// Finder owns the switch. Reading it again on return avoids an independent
+/// local setting getting out of sync with System Settings or a restored backup.
+struct FinderExtension {
+    enum State {
+        case unavailable, off, on
+        var detail: String {
+            switch self {
+            case .unavailable: L.text("finder.notIncluded")
+            case .off: L.text("finder.disabled")
+            case .on: L.text("finder.enabled")
+            }
+        }
+    }
+    var state: @MainActor () -> State
+    var manage: @MainActor () -> Void
+
+    @MainActor static let system = FinderExtension(state: {
+        guard let plugins = Bundle.main.builtInPlugInsURL, let host = Bundle.main.bundleIdentifier,
+              let plugin = Bundle(url: plugins.appendingPathComponent("PimTapFinder.appex")),
+              plugin.bundleIdentifier == host + ".finder", let executable = plugin.executableURL,
+              let service = Bundle(url: plugin.bundleURL.appendingPathComponent(FinderLink.servicePath)),
+              service.bundleIdentifier == host + ".finder.actions", let worker = service.executableURL,
+              FileManager.default.isExecutableFile(atPath: executable.path),
+              FileManager.default.isExecutableFile(atPath: worker.path) else { return .unavailable }
+        return FIFinderSyncController.isExtensionEnabled ? .on : .off
+    }, manage: { FIFinderSyncController.showExtensionManagementInterface() })
+}
 
 extension Settings {
     func features() {
@@ -19,6 +49,7 @@ extension Settings {
                 action: L.text("capture.configure")) { [weak self] in
             self?.show(.capture)
         }
+        finderFeature()
         if defaults.enabled(.calculator) {
             form.toggle(L.text("preferenceImport.calculateInTheSearchField"), detail: L.text("featureSettings.typeAnExpressionToCalculate"), value: defaults.directCalculation == true) { [weak self] value in
                 self?.store.update { $0.directCalculation = value } ?? false
@@ -61,7 +92,32 @@ extension Settings {
         }
     }
 
-    private func row(_ title: String, _ symbol: String, _ detail: String, height: CGFloat) {
+    private func finderFeature() {
+        let y = form.y
+        finderStatus = row(L.text("finder.title"), "contextualmenu.and.cursorarrow", "", height: 63)
+        let button = SettingsAction(L.text("finder.manage"), handler: { [weak self] in self?.finderExtension.manage() })
+        button.identifier = .init("finder.manage")
+        button.soft = true
+        button.plainColor = .labelColor
+        button.toolTip = L.text("finder.managementHelp")
+        button.setAccessibilityLabel(L.text("finder.managementHelp"))
+        form.addSubview(button)
+        button.place(form.width - 158, y + 16, 158, 31)
+        finderManagement = button
+        refreshFinderStatus()
+    }
+
+    func refreshFinderStatus() {
+        guard let finderStatus, let finderManagement else { return }
+        let state = finderExtension.state()
+        finderStatus.stringValue = state.detail
+        finderStatus.toolTip = state.detail
+        finderManagement.isEnabled = state != .unavailable
+        finderManagement.setAccessibilityHelp(state.detail)
+    }
+
+    @discardableResult
+    private func row(_ title: String, _ symbol: String, _ detail: String, height: CGFloat) -> NSTextField {
         let icon = NSImageView()
         icon.image = Style.icon(symbol, size: 21)
         icon.contentTintColor = Style.blue
@@ -74,6 +130,7 @@ extension Settings {
         name.place(47, form.y + 10, 270, 22)
         description.place(47, form.y + 32, 270, 20)
         form.y += height
+        return description
     }
 
     func toggle(_ title: String, id: String, enabled: Bool, y: CGFloat, change: @escaping (Bool) -> Bool) {

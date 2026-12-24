@@ -12,6 +12,9 @@ final class Settings: NSObject, NSWindowDelegate {
     let keys: HotKeys
     let loginItem: LoginItem
     var languagePreference = L.Preference()
+    var finderExtension = FinderExtension.system
+    weak var finderStatus: NSTextField?
+    weak var finderManagement: SettingsAction?
     let updates = AppUpdates()
     weak var checkUpdateButton: Button?
     let loginSwitch = PreferenceSwitch()
@@ -347,6 +350,7 @@ final class Settings: NSObject, NSWindowDelegate {
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
+        if page == .features { refreshFinderStatus() }
         if refreshAfterDiskAccess {
             refreshAfterDiskAccess = false
             didChangeSource?()

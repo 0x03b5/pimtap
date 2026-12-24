@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+@testable import FinderSupport
 @testable import PimTapKit
 
 /// A disposable application verifies the actual LaunchServices document handoff.
@@ -8,6 +9,7 @@ import AppKit
 final class ProjectReceiver: NSObject, NSApplicationDelegate {
     private static let prefix = "org.pimtap.ProjectReceiver."
     private static let directory = "合成项目 空格 & #1"
+    private static let document = "demo ' $(test) %20.md"
     private static let flag = "project-received"
     private var focusWindow: NSWindow?
 
@@ -70,10 +72,14 @@ final class ProjectReceiver: NSObject, NSApplicationDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
         let parent = Bundle.main.bundleURL.deletingLastPathComponent()
         guard parent.lastPathComponent.hasPrefix("PimTapSmoke-"),
-              parent.isInside(FileManager.default.temporaryDirectory), urls.count == 1,
-              urls[0].localPath == parent.appendingPathComponent(Self.directory, isDirectory: true).localPath else { exit(3) }
+              parent.isInside(FileManager.default.temporaryDirectory), urls.count == 1 else { exit(3) }
+        let folder = parent.appendingPathComponent(Self.directory, isDirectory: true)
+        let file = folder.appendingPathComponent(Self.document)
+        let isFile = urls[0].localPath == file.localPath
+        guard isFile || urls[0].localPath == folder.localPath else { exit(3) }
         do {
-            try Data([1]).write(to: parent.appendingPathComponent(Self.flag), options: .withoutOverwriting)
+            let name = isFile ? Self.flag + "-file" : Self.flag
+            try Data([1]).write(to: parent.appendingPathComponent(name), options: .withoutOverwriting)
             exit(0)
         } catch { exit(4) }
     }
@@ -107,9 +113,34 @@ final class ProjectReceiver: NSObject, NSApplicationDelegate {
         try manager.createDirectory(at: folder, withIntermediateDirectories: true)
         let (app, id) = try make(in: root, regular: false)
         try await PimTapController.openInIDE(folder, app)
+        return try await received(flag, in: root, from: id)
+    }
+
+    // Exercise the last URL handoff with an isolated receiver. Production
+    // discovery and the service never accept test application identities.
+    static func checkFinder() async throws -> Bool {
+        let manager = FileManager.default
+        let root = manager.temporaryDirectory.appendingPathComponent("PimTapSmoke-" + UUID().uuidString, isDirectory: true)
+        let folder = root.appendingPathComponent(directory, isDirectory: true)
+        try manager.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        defer { try? manager.removeItem(at: root) }
+        let file = folder.appendingPathComponent(document)
+        try Data().write(to: file, options: .withoutOverwriting)
+        let (app, id) = try make(in: root, regular: false)
+        for (target, name) in [(folder, flag), (file, flag + "-file")] {
+            let result = await FinderWorker.deliver(target, to: app)
+            let matched = try await received(name, in: root, from: id)
+            guard result == .opened, matched else {
+                throw SmokeFailure("Finder handoff \(name) returned \(result), receiver confirmed \(matched)")
+            }
+        }
+        return true
+    }
+
+    private static func received(_ flag: String, in root: URL, from id: String) async throws -> Bool {
         let until = ContinuousClock.now.advanced(by: .seconds(6))
         while ContinuousClock.now < until {
-            if manager.fileExists(atPath: root.appendingPathComponent(flag).path),
+            if FileManager.default.fileExists(atPath: root.appendingPathComponent(flag).path),
                NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty { return true }
             try await Task.sleep(for: .milliseconds(40))
         }

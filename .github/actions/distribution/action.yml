@@ -18,15 +18,19 @@ runs:
       run: |
         app=build/PimTap.app
         test "$(lipo -archs "$app/Contents/MacOS/PimTap")" = "$ARCH"
+        finder="$app/Contents/PlugIns/PimTapFinder.appex/Contents"
+        test "$(lipo -archs "$finder/MacOS/PimTapFinder")" = "$ARCH"
+        test "$(lipo -archs "$finder/XPCServices/PimTapFinderActions.xpc/Contents/MacOS/PimTapFinderActions")" = "$ARCH"
         version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
         base="PimTap-$version-${GITHUB_SHA:0:12}"
         if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-          ./scripts/release-tag.sh "$GITHUB_REF_NAME" "$version"
+          suffix=$(plutil -extract PimTapPrerelease raw "$app/Contents/Info.plist" 2>/dev/null) || suffix=''
+          ./scripts/release-tag.sh "$GITHUB_REF_NAME" "$version" "$suffix"
           base="PimTap-${GITHUB_REF_NAME#v}"
         fi
         mkdir build/dist
         ./scripts/dmg.sh "$app" "build/dist/$base-$ARCH.dmg"
-        if [[ "$PIMTAP_UPDATE_REPOSITORY" != off && ( "$GITHUB_EVENT_NAME" == workflow_dispatch || "$GITHUB_REF_NAME" != *-* ) ]]; then
+        if [[ "$PIMTAP_UPDATE_REPOSITORY" != off ]]; then
           ditto -c -k --keepParent "$app" "build/dist/$base-$ARCH-update.zip"
         fi
         echo "base=$base" >> "$GITHUB_OUTPUT"

@@ -190,9 +190,9 @@ jobs:
         run: |
           for arch in arm64 x86_64; do test -s "build/dist/$BASE-$arch.dmg"; done
           git archive --format=zip --prefix="$BASE/" -o "build/dist/$BASE-source.zip" HEAD
-      - name: Sign both stable update feeds
+      - name: Sign both update feeds for the tagged channel
         id: sign
-        if: github.event_name == 'push' && github.ref_type == 'tag' && !contains(github.ref_name, '-') && env.PIMTAP_UPDATE_REPOSITORY != 'off'
+        if: github.event_name == 'push' && github.ref_type == 'tag' && env.PIMTAP_UPDATE_REPOSITORY != 'off'
         env:
           PIMTAP_UPDATE_PRIVATE_KEY: ${{ secrets.PIMTAP_UPDATE_PRIVATE_KEY }}
         run: |
