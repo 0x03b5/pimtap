@@ -36,6 +36,6 @@ final class PimTapFinderSync: FIFinderSync, @unchecked Sendable {
 
     @MainActor @objc private func chosen(_ sender: NSMenuItem) {
         let controller = FIFinderSyncController.default()
-        menus.perform(tag: sender.tag, target: controller.targetedURL(), selected: controller.selectedItemURLs())
+        menus.perform(tag: sender.tag, target: controller.targetedURL, selected: controller.selectedItemURLs)
     }
 }

@@ -122,6 +122,47 @@ extension NativeChecks {
         let repeated = try menus.take(tag, target: root, selected: [note])
         try check(choice?.0.directory?.url == root && choice?.1 == .new(.md) && repeated == nil,
                   "Finder callback acts on its captured folder only once")
+
+        let child = root.appendingPathComponent("Child", isDirectory: true)
+        try fm.createDirectory(at: child, withIntermediateDirectories: false)
+        let ghostty = FinderApplication(bundleID: ApplicationIdentity.ghostty, role: .terminal, name: "Ghostty", app: terminal)
+        func openTag(_ selected: [URL], folder: URL? = nil) throws -> Int {
+            let group = try menu(selected, folder: folder, tools: [ghostty])
+            guard let action = group.items.last?.submenu?.items.first(where: { $0.title == ghostty.title }) else {
+                throw SmokeFailure("No terminal in the Finder Open In menu")
+            }
+            return action.tag
+        }
+        let backgroundTag = try openTag([child], folder: root)
+        var queries = 0
+        func missingFolder() -> URL? { queries += 1; return nil }
+        func staleItems() -> [URL] { queries += 1; return [child] }
+        let background = try menus.take(backgroundTag, target: missingFolder(), selected: staleItems())
+        try check(background?.1 == .open(ghostty) && background?.0.source == .container &&
+                  background.flatMap { ghostty.target(in: $0.0) } == root && queries == 0,
+                  "Background Open In uses the clicked folder when Finder drops its target and retains a stale selection")
+        let another = try openTag([], folder: root)
+        let originalFolder = try menus.take(another, target: child, selected: nil)
+        try check(originalFolder.flatMap { ghostty.target(in: $0.0) } == root,
+                  "Background Open In never follows a different Finder target after the click")
+        let selectedTag = try openTag([child])
+        let selected = try menus.take(selectedTag, target: root, selected: [child])
+        try check(selected?.1 == .open(ghostty) && selected?.0.source == .items &&
+                  selected.flatMap { ghostty.target(in: $0.0) } == child,
+                  "An explicit folder selection opens that child, not the container")
+        let changedTag = try openTag([child])
+        do {
+            _ = try menus.take(changedTag, target: root, selected: nil)
+            throw SmokeFailure("Lost explicit selection fell back to its container")
+        } catch FinderFailure.changed {}
+        let replaced = try openTag([], folder: child)
+        try fm.moveItem(at: child, to: root.appendingPathComponent("Moved"))
+        try fm.createDirectory(at: child, withIntermediateDirectories: false)
+        do {
+            _ = try menus.take(replaced, target: nil, selected: nil)
+            throw SmokeFailure("A replacement folder was opened from an old background menu")
+        } catch FinderFailure.changed {}
+
         let single = try menu([note])
         try check(single.items.map(\.title) == [L.text("finder.copyPath"), L.text("finder.newBeside")],
                   "Single-file wording identifies the parent and omits an empty app group")

@@ -91,18 +91,24 @@ package final class FinderMenu {
     }
 
     /// A previous menu or a repeated callback can never act on a newer selection.
-    func take(_ tag: Int, target: URL?, selected: [URL]?) throws -> (FinderSelection, Operation)? {
+    func take(_ tag: Int, target: @autoclosure () -> URL?, selected: @autoclosure () -> [URL]?) throws -> (FinderSelection, Operation)? {
         guard let saved = selection, let action = actions[tag] else { return nil }
         selection = nil
         actions.removeAll()
-        let urls = saved.source == .container ? target.map { [$0] } : selected
-        guard FinderSelection(source: saved.source, urls: urls ?? []) == saved else { throw FinderFailure.changed }
+        // Finder can clear its target before dispatching a background submenu
+        // action. Open the original folder only if it still has the same identity.
+        if saved.source == .container, case .open = action {
+            guard saved.unchanged else { throw FinderFailure.changed }
+        } else {
+            let urls = saved.source == .container ? target().map { [$0] } : selected()
+            guard FinderSelection(source: saved.source, urls: urls ?? []) == saved else { throw FinderFailure.changed }
+        }
         return (saved, action)
     }
 
-    package func perform(tag: Int, target: URL?, selected: [URL]?) {
+    package func perform(tag: Int, target: () -> URL?, selected: () -> [URL]?) {
         do {
-            guard let (snapshot, action) = try take(tag, target: target, selected: selected) else { return }
+            guard let (snapshot, action) = try take(tag, target: target(), selected: selected()) else { return }
             switch action {
             case .copy:
                 guard let paths = snapshot.paths, Self.copy(paths, to: .general) else { throw FinderFailure.clipboard }
