@@ -1,0 +1,36 @@
+<?xml version="1.0" standalone="yes"?><!-- sparkle-sign-warning:
+IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>PimTap</title>
+        <sparkle:bundleIdentifier>org.pimtap.app</sparkle:bundleIdentifier>
+        <item>
+            <title>0.7.0-beta.1</title>
+            <pubDate>Thu, 24 Dec 2026 19:16:57 +0800</pubDate>
+            <link>https://github.com/0x03b5/pimtap/releases/tag/v0.7.0-beta.1</link>
+            <sparkle:channel>beta</sparkle:channel>
+            <sparkle:version>28</sparkle:version>
+            <sparkle:shortVersionString>0.7.0-beta.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"><![CDATA[## PimTap 0.7.0-beta.1 · 测试版
+
+- **选择更新通道。** 在「设置 → 关于 → 软件更新」选择「测试版」，点「检查测试版更新…」。确认后可在应用内下载、安装并重启。测试版也会收到更新的稳定版。切回「稳定版」后只检查正式发布，不会自动降级。
+- **访达右键助手。** 在「设置 → 功能 → 访达右键助手」点「管理访达扩展…」，按系统提示启用 PimTap。在访达右键菜单中可以复制绝对路径，新建文本、Markdown、Word、Excel、PowerPoint 文件或 Shell 脚本，也可以用已安装的编辑器和终端打开目标。多选时每行复制一条路径。
+
+0.6.x 尚无通道选择。首次试用请先退出 PimTap，用下方 DMG 安装一次。测试版可能不稳定，与稳定版共用本机数据，建议先备份设置。每天自动检查默认关闭，安装更新前仍需确认。
+
+## What’s new in this beta
+
+- **Choose an update channel.** In Settings → About → Software Update, choose Beta, then click Check for Beta Updates… to review, download and install updates. Beta also includes newer stable releases. Switch to Stable for stable releases only. This won’t downgrade your copy.
+- **Finder Actions.** Go to Settings → Features → Finder Actions, click Manage Extensions… and enable PimTap in System Settings. Right-click in Finder to copy absolute paths, create text, Markdown, Word, Excel, PowerPoint or shell script files, or open a selection in an installed editor or terminal. Multiple selections copy one path per line.
+
+If you use 0.6.x, quit PimTap and install this beta once from the DMG below to get the channel selector. Betas can be unstable and share local data with the stable app. Back up your settings first. Daily checks are off by default. Installing an update requires confirmation.
+]]></description>
+            <enclosure url="https://github.com/0x03b5/pimtap/releases/download/v0.7.0-beta.1/PimTap-0.7.0-beta.1-arm64-update.zip" length="5116150" type="application/octet-stream" sparkle:edSignature="Srci8OEkAlfTBI3MdKsXk+QINLGM01vAbdthaVFvKqJQP3Wy7E1hHzwOWw+kh6Yxbu8t/385uwr5/JTFBAhQCg=="></enclosure>
+        </item>
+    </channel>
+</rss><!-- sparkle-signatures:
+edSignature: 6Bj8A+r/joeWhKD2Z/Eo4LNjHimNY3vIob0w8PdOk/q22JM4IVw4HsKHoIp8tFqjtUmKt0BOzWAI9jVv9xn7BA==
+length: 3321
+-->
