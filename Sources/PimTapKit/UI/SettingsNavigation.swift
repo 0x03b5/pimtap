@@ -34,6 +34,7 @@ extension SettingsPage {
         case .backup: "icloud"
         case .about: "info.circle"
         case .terminal: "terminal"
+        case .capture: "camera.viewfinder"
         }
     }
 

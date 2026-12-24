@@ -1231,6 +1231,13 @@
 "power.keyFailed" = "键盘仍可输入，请暂停清洁。请退出安全输入并检查辅助功能权限后重试。";
 "power.registrationFailed" = "合盖服务注册失败。请将正式签名的应用移到「应用程序」后重试。";
 "capture.title" = "截图";
+"capture.featureDetail" = "shot  ·  标注、钉图、手动长截图和 GIF";
+"capture.configure" = "截图设置…";
+"capture.saveFolder" = "保存目录";
+"capture.usage" = "使用说明";
+"capture.guide" = "从菜单栏选择「截图」或搜索 shot，首次使用时允许屏幕录制。\n框选后按回车复制、⌘P 钉图、⌘S 保存。";
+"capture.unassigned" = "尚未启用全局快捷键";
+"capture.shortcutInactive" = "截图快捷键 {1} 未生效，请重新设置。";
 "capture.binding" = "截图    {1}";
 "capture.choose" = "选择保存目录…";
 "capture.reset" = "恢复默认目录";

@@ -15,6 +15,10 @@ extension Settings {
         feature(.snippets, L.text("clipController.snippets"), "text.quote", L.text("featureSettings.snippetSaveAndFindGrouped"), action: L.text("featureSettings.snippets")) { [weak self] in
             self?.openClips?(.snippets)
         }
+        feature(.capture, L.text("capture.title"), "camera.viewfinder", L.text("capture.featureDetail"),
+                action: L.text("capture.configure")) { [weak self] in
+            self?.show(.capture)
+        }
         if defaults.enabled(.calculator) {
             form.toggle(L.text("preferenceImport.calculateInTheSearchField"), detail: L.text("featureSettings.typeAnExpressionToCalculate"), value: defaults.directCalculation == true) { [weak self] value in
                 self?.store.update { $0.directCalculation = value } ?? false
@@ -50,6 +54,9 @@ extension Settings {
             guard let self, store.update({ $0.setEnabled(value, for: feature) }) else { return false }
             didChangeFeature?(feature)
             render(keepScroll: true)
+            if feature == .capture, value, let shortcut = defaults.captureKey, keys.active(.capture) == nil {
+                message(L.text("capture.shortcutInactive", shortcut.display), error: true)
+            }
             return true
         }
     }

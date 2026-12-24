@@ -18,7 +18,7 @@ extension PimTapController {
         case .capture, .setWake, .endWake, .cleanKeys, .sleepDisplay:
             guard openDialog == nil, case .utility(let command) = item.object,
                   (field.editor?.string ?? field.stringValue) == session.text,
-                  PowerCommand.matches(session.query).contains(command) else { return }
+                  PowerCommand.matches(session.query, captureEnabled: preferences.enabled(.capture)).contains(command) else { return }
             runUtility?(command)
         case .runCommand, .editCommand, .copyCommand:
             guard preferences.enabled(.terminal), case .command(let command) = item.object, session.inTerminal else { return }

@@ -432,7 +432,7 @@ final class SearchSession {
         calculating = scope == .category(.calculator) || direct != nil
         if scope != .category(.calculator) { fillOrigin = nil }
         changingDemand = true
-        let utilities = !inTerminal && prefs.aliases[q.normalized] == nil ? PowerCommand.matches(q) : []
+        let utilities = !inTerminal && prefs.aliases[q.normalized] == nil ? PowerCommand.matches(q, captureEnabled: prefs.enabled(.capture)) : []
         let needsWeb = utilities.isEmpty && !inTerminal && !calculating && !scope.inProjects && !localQuitSearch && !isQuick && !q.isPath && !q.folderOnly && !q.fullText && q.suffix == nil
         tabScope = needsWeb ? scope : nil
         if tabScope == nil { tabPartial = false }

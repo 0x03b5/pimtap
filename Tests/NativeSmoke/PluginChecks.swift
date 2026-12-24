@@ -139,6 +139,12 @@ extension NativeChecks {
                       "rebuilt form retains the same feature or plugin switch")
         }
         try check(settings.tabs.options[settings.tabs.selectedSegment].title == L.text("pimTapController.features"), "function management owns its settings tab")
+        try toggle(L.text("capture.title"))
+        try check(!settings.defaults.enabled(.capture) && !form.subviews.contains { ($0 as? Button)?.title == L.text("capture.configure") },
+                  "Disabling screenshots hides its settings action")
+        try toggle(L.text("capture.title"))
+        try check(settings.defaults.enabled(.capture) && form.subviews.contains { ($0 as? Button)?.title == L.text("capture.configure") },
+                  "Re-enabling screenshots restores its settings action")
         try toggle(L.text("clipLibrary.clipboard"))
         try check(!settings.defaults.enabled(.clipboard) && settings.defaults.hasClips, "snippet panel survives disabling history")
         try toggle(L.text("clipController.snippets"))

@@ -21,11 +21,12 @@ enum WakeDuration: Int, CaseIterable, Sendable {
 enum PowerCommand: Hashable, Sendable {
     case capture, wake(WakeDuration?, lid: Bool), stop, display, keyboard, invalid
 
-    static func matches(_ query: Query) -> [Self] {
+    static func matches(_ query: Query, captureEnabled: Bool = true) -> [Self] {
         guard query.scope == .root || query.scope == .category(.all) else { return [] }
         // Reject control characters before normalization can turn them into spaces.
         guard query.raw.utf8.count <= 128, query.raw.rangeOfCharacter(from: .controlCharacters) == nil else { return [] }
-        return parse(query.normalized)
+        let commands = parse(query.normalized)
+        return captureEnabled ? commands : commands.filter { $0 != .capture }
     }
 
     private static func parse(_ input: String) -> [Self] {

@@ -1,7 +1,7 @@
 import Foundation
 
 enum Builtin: String, CaseIterable, Sendable {
-    case calculator, terminal, clipboard, snippets
+    case calculator, terminal, clipboard, snippets, capture
 }
 
 extension Preferences {

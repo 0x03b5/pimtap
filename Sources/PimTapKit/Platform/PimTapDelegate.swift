@@ -79,7 +79,14 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
             if feature == .clipboard { controller.configure() }
         }
         settings.didChangeFeature = { [weak self] feature in
-            guard let self, feature == .clipboard || feature == .snippets else { return }
+            guard let self else { return }
+            if feature == .capture {
+                if !store.value.enabled(.capture) { capture.clear() }
+                keys.applyCaptureShortcut(store.value)
+                updateMenu()
+                return
+            }
+            guard feature == .clipboard || feature == .snippets else { return }
             clipMonitor?.stop()
             clips = nil
             clipMonitor = nil
@@ -95,9 +102,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
                                                                  event: NSAppleEventManager.shared().currentAppleEvent)
         _ = keys.replace(.launcher, with: store.value.shortcut)
         registerClipKey()
-        if let key = store.value.captureKey, !store.value.bindings.contains(where: { $0.shortcut == key }) {
-            _ = keys.replace(.capture, with: key)
-        }
+        keys.applyCaptureShortcut(store.value)
         updateMenu()
         scanApps()
         observeApplications()
@@ -194,6 +199,11 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         status?.button?.setAccessibilityLabel("PimTap")
     }
 
+    static func addCaptureItem(to menu: NSMenu, preferences: Preferences, hint: String, action: @escaping () -> Void) {
+        guard preferences.enabled(.capture) else { return }
+        menu.addItem(MenuItem(L.text("capture.title"), icon: "camera.viewfinder", hint: hint, action: action))
+    }
+
     func updateMenu() {
         let missingShortcut = store.value.shortcut != nil && keys.active(.launcher) == nil
         let key = keys.active(.launcher)?.display ?? (missingShortcut ? L.text("pimTapDelegate.launcherShortcutUnavailable") : L.text("pimTapDelegate.menuBarOnly"))
@@ -208,7 +218,9 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
             else if let dialog = launcher.openDialog { dialog.makeKeyAndOrderFront(nil) }
             else if releaseClips() { launcher.show() }
         })
-        menu.addItem(MenuItem(L.text("capture.title"), icon: "camera.viewfinder", hint: keys.active(.capture)?.display ?? "shot") { [weak self] in self?.beginCapture() })
+        Self.addCaptureItem(to: menu, preferences: store.value, hint: keys.active(.capture)?.display ?? "shot") { [weak self] in
+            self?.beginCapture()
+        }
         if store.value.hasClips {
             let clipKey = keys.active(.clipboard)?.display ?? (store.value.clips.shortcut == nil ? "" : L.text("pimTapDelegate.shortcutInactive"))
             let clipState = store.value.clips.recording ? (clipMonitor?.needsPermission == true ? L.text("pimTapDelegate.needsAccess") : L.text("pimTapDelegate.recording")) : ""
@@ -376,6 +388,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func beginCapture() {
+        guard store.value.enabled(.capture) else { return }
         if capture.active { capture.focusDialog(); return }
         guard !utilities.blockingKeys, !settings.isOpen, launcher.openDialog == nil,
               !launcher.field.isComposing, launcher.pluginProcess == nil, releaseClips() else { return }

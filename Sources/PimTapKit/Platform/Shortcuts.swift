@@ -125,6 +125,16 @@ final class HotKeys {
     }
     var targets: Set<HotTarget> { Set(entries.keys) }
 
+    // Keep the stored choice when disabled. A binding created in the meantime wins.
+    func applyCaptureShortcut(_ preferences: Preferences) {
+        guard preferences.enabled(.capture), let key = preferences.captureKey,
+              !preferences.bindings.contains(where: { $0.shortcut == key }) else {
+            _ = replace(.capture, with: nil)
+            return
+        }
+        _ = replace(.capture, with: key)
+    }
+
     // A new registration and the settings write must both succeed before the old key is released.
     func replace(_ target: HotTarget, with key: Shortcut?, commit: () -> Bool = { true }) -> String? {
         replace([(target, key)], commit: commit)

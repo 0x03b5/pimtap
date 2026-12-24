@@ -71,7 +71,9 @@ final class Settings: NSObject, NSWindowDelegate {
     var recorder: Button?
     var saveButton: Button?
     var defaults: Preferences { store.value }
-    var editingCapture = false
+    private var captureOrigin: SettingsPage = .features
+    private var parentPage: SettingsPage { editingCapture ? captureOrigin : page.tab }
+    var editingCapture: Bool { page == .capture }
     var editingClips = false
     var target: HotTarget { editingCapture ? .capture : editingClips ? .clipboard : object.map { .item($0.id) } ?? .launcher }
     var effective: Shortcut? { keys.active(target) }
@@ -109,7 +111,7 @@ final class Settings: NSObject, NSWindowDelegate {
         closeButton.handler = { [weak self] in self?.close() }
         back.handler = { [weak self] in
             guard let self else { return }
-            if page == .browsers { returnToBrowsers() } else { show(.features) }
+            if page == .browsers { returnToBrowsers() } else { show(parentPage) }
         }
         back.soft = true
         surface.install(tabs, back, heading, closeButton, topRule, scroll, bottomRule, note, done)
@@ -130,18 +132,19 @@ final class Settings: NSObject, NSWindowDelegate {
     }
 
     func windowDidResignKey(_ notification: Notification) {
-        guard page == .keys, recording || hasCandidate else { return }
+        guard page == .keys || editingCapture, recording || hasCandidate else { return }
         resetCandidate()
         message(L.text("settings.recordingStoppedWhenFocusChanged"))
     }
 
-    func show(_ page: SettingsPage, object: Item? = nil, firstRun: Bool = false, clips: Bool = false, capture: Bool = false, browser: Browser? = nil) {
+    func show(_ requestedPage: SettingsPage, object: Item? = nil, firstRun: Bool = false, clips: Bool = false, browser: Browser? = nil) {
         guard presentedDialog == nil else { focus(); return }
         selectedBrowser = browser
         browserDirectory.search.stringValue = ""
         browserDirectory.savedOffset = .zero
         showBrowserHelp = false
-        editingCapture = capture
+        let page: SettingsPage = requestedPage == .capture && !defaults.enabled(.capture) ? .features : requestedPage
+        captureOrigin = page == .capture && self.page == .keys && panel.isVisible ? .keys : .features
         editingClips = clips && defaults.hasClips
         self.page = page
         self.object = object
@@ -171,8 +174,9 @@ final class Settings: NSObject, NSWindowDelegate {
         if sidebar { tabs.place(10, 10, x - 32, bounds.height - 20) }
         else { tabs.place(24, 49, form.width, 36) }
         let detail = page == .browsers ? selectedBrowser : nil
-        back.isHidden = page != .terminal && detail == nil
-        back.toolTip = detail == nil ? L.text("settings.backToFeatures") : L.text("browserDirectory.back")
+        back.isHidden = page == page.tab && detail == nil
+        let backLabel = parentPage == .keys ? "settings.allShortcuts" : "settings.backToFeatures"
+        back.toolTip = detail == nil ? L.text(backLabel) : L.text("browserDirectory.back")
         back.setAccessibilityLabel(back.toolTip)
         back.place(x, 13, 32, 32)
         heading.stringValue = detail?.rawValue ?? (sidebar ? page.heading : L.text("settings.pimtapSettingsLabel", page.heading))
@@ -201,7 +205,7 @@ final class Settings: NSObject, NSWindowDelegate {
         let browserFocus = keepScroll && page == .browsers ? focusedBrowserControl : nil
         layoutPage()
         done.title = firstRun ? L.text("settings.setUpLater") : L.text("settings.done")
-        done.currentlySelected = !firstRun && page != .files && page != .keys
+        done.currentlySelected = !firstRun && page != .files && page != .keys && !editingCapture
         done.soft = !done.currentlySelected
         done.plainColor = .labelColor
         done.setAccessibilityLabel(done.title)
@@ -213,7 +217,7 @@ final class Settings: NSObject, NSWindowDelegate {
         message(store.readOnly ? L.text("settings.settingsUnreadableOriginalFileProtected") : status, error: store.readOnly)
         switch page {
         case .general: general()
-        case .keys: keyboard()
+        case .keys, .capture: keyboard()
         case .files: files()
         case .browsers: browsers(browserApps)
         case .features: features()
@@ -241,7 +245,6 @@ final class Settings: NSObject, NSWindowDelegate {
             return
         }
         guard let next = SettingsPage.tabs[safe: tabs.selectedSegment] else { return }
-        editingCapture = false
         editingClips = false
         selectedBrowser = nil
         browserDirectory.search.stringValue = ""
@@ -299,7 +302,7 @@ final class Settings: NSObject, NSWindowDelegate {
         if code == 53 && flags.isEmpty {
             if recording { resetCandidate(); message(L.text("settings.recordingCanceled")) }
             else if page == .browsers && selectedBrowser != nil { returnToBrowsers() }
-            else if page == .terminal { show(.features) }
+            else if page != page.tab { show(parentPage) }
             else { close() }
             return true
         }
@@ -315,7 +318,7 @@ final class Settings: NSObject, NSWindowDelegate {
                 return true
             }
             if let button = panel.firstResponder as? NSButton { button.performClick(nil); return true }
-            if page == .keys && hasCandidate { saveKey(); return true }
+            if (page == .keys || editingCapture) && hasCandidate { saveKey(); return true }
         }
         if flags.isEmpty && tabs.sidebar && [125, 126].contains(code),
            (panel.firstResponder as? NSView)?.superview === tabs {
@@ -440,15 +443,24 @@ final class Settings: NSObject, NSWindowDelegate {
     }
 
     func keyboard() {
-        form.title(editingCapture ? L.text("capture.title") : editingClips ? defaults.clipTitle : object != nil ? L.text("settings.itemShortcut") : firstRun ? L.text("settings.chooseALauncherShortcut") : L.text("appBindingEditor.globalShortcut"))
+        form.title(editingClips ? defaults.clipTitle : object != nil ? L.text("settings.itemShortcut") : firstRun ? L.text("settings.chooseALauncherShortcut") : L.text("appBindingEditor.globalShortcut"))
         if let object {
             form.paragraph(object.title + "\n" + (object.object.local?.url.path ?? object.object.webAddress?.original ?? ""))
         } else {
             form.paragraph(L.text("settings.pickAPresetOrRecord"))
         }
-        let current = effective?.display ?? (object == nil ? L.text("pimTapDelegate.menuBarOnly") : L.text("featureSettings.unassigned"))
-        form.label(L.text("settings.active", current), width: 292)
-        recorder = form.button(L.text("appBindingEditor.recordShortcut"), icon: "keyboard", x: 301, width: 195, advance: 44) { [weak self] in
+        if editingCapture, effective == nil {
+            if let shortcut = defaults.captureKey {
+                form.label(L.text("capture.shortcutInactive", shortcut.display), width: 292)
+            } else {
+                form.label(L.text("capture.unassigned"), width: 292)
+            }
+        } else {
+            let current = effective?.display ?? (object == nil ? L.text("pimTapDelegate.menuBarOnly") : L.text("featureSettings.unassigned"))
+            form.label(L.text("settings.active", current), width: 292)
+        }
+        let compactCapture = editingCapture && !tabs.sidebar
+        recorder = form.button(L.text("appBindingEditor.recordShortcut"), icon: "keyboard", x: 301, width: 195, advance: compactCapture ? 37 : 44) { [weak self] in
             guard let self else { return }
             recording = true
             hasCandidate = false
@@ -463,16 +475,20 @@ final class Settings: NSObject, NSWindowDelegate {
             let label = choice == .commandGrave ? choice.display + L.text("settings.backtick") : choice.display
             form.button(label, x: CGFloat(i) * step, width: step - 8, advance: 0) { [weak self] in self?.select(choice) }
         }
-        form.button(object == nil ? L.text("pimTapDelegate.menuBarOnly") : L.text("settings.clearShortcut"), x: object == nil ? 378 : 0, width: 118, advance: 49) { [weak self] in self?.select(nil) }
+        form.button(clearShortcutTitle, x: editingCapture ? 350 : object == nil ? 378 : 0,
+                    width: editingCapture ? 146 : 118, advance: compactCapture ? 37 : 49) { [weak self] in self?.select(nil) }
+            .isEnabled = !editingCapture || defaults.captureKey != nil
         form.button(L.text("settings.recordAgain"), icon: "pencil", advance: 0) { [weak self] in self?.recorder?.performClick(nil) }
         saveButton = form.button(firstRun ? L.text("settings.saveTry") : L.text("settings.saveShortcut"), icon: "checkmark.circle", x: 350, width: 146,
                                  emphasis: true) { [weak self] in self?.saveKey() }
         updateRecorder()
         form.rule()
-        if object != nil || editingClips || editingCapture {
+        if editingCapture {
+            captureSettings()
+        } else if object != nil || editingClips {
             form.button(L.text("settings.allShortcuts"), icon: "chevron.left", width: 156) { [weak self] in self?.show(.keys) }
         } else {
-            captureSettings()
+            if defaults.enabled(.capture) { captureShortcut() }
             if defaults.hasClips { clipShortcut() }
             applicationBindings()
             let others = defaults.bindings.filter { $0.target.disk?.kind != .app }
@@ -520,8 +536,12 @@ final class Settings: NSObject, NSWindowDelegate {
 }
 
 extension Settings {
+    private var clearShortcutTitle: String {
+        object == nil && !editingCapture ? L.text("pimTapDelegate.menuBarOnly") : L.text("settings.clearShortcut")
+    }
+
     func updateRecorder() {
-        recorder?.title = recording ? L.text("appBindingEditor.pressShortcut") : hasCandidate ? (candidate?.display ?? (object == nil ? L.text("pimTapDelegate.menuBarOnly") : L.text("settings.clearShortcut"))) : L.text("appBindingEditor.recordShortcut")
+        recorder?.title = recording ? L.text("appBindingEditor.pressShortcut") : hasCandidate ? (candidate?.display ?? clearShortcutTitle) : L.text("appBindingEditor.recordShortcut")
         recorder?.setAccessibilityLabel(recorder?.title)
         recorder?.soft = true
         recorder?.currentlySelected = hasCandidate || recording
@@ -549,7 +569,7 @@ extension Settings {
     }
 
     func saveKey() {
-        guard hasCandidate, !recording, !editingClips || defaults.hasClips else { return }
+        guard hasCandidate, !recording, !editingClips || defaults.hasClips, !editingCapture || defaults.enabled(.capture) else { return }
         if let object, candidate != nil {
             guard let current = resolve?(SavedTarget(object)), current.object == object.object,
                   current.object.local?.refreshed() != nil || current.kind == .bookmark else {

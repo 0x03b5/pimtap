@@ -90,6 +90,20 @@ extension NativeChecks {
             try check(manager.replace(.capture, with: nil) == nil, "Release screenshot shortcut")
             try carbonEvent(true, id: 1)
             try check(deliveries == 1, "Discard stale screenshot shortcut events")
+            var preferences = Preferences()
+            preferences.captureKey = .capture
+            manager.applyCaptureShortcut(preferences)
+            try check(manager.active(.capture) == .capture, "Restore a saved screenshot shortcut")
+            preferences.setEnabled(false, for: .capture)
+            manager.applyCaptureShortcut(preferences)
+            try check(manager.active(.capture) == nil && preferences.captureKey == .capture, "Release shortcut and keep the choice")
+            try check(manager.replace(.launcher, with: .capture) == nil, "A different command can reuse a released shortcut")
+            preferences.setEnabled(true, for: .capture)
+            manager.applyCaptureShortcut(preferences)
+            try check(manager.active(.capture) == nil && manager.active(.launcher) == .capture, "Re-enabling never takes over a used key")
+            _ = manager.replace(.launcher, with: nil)
+            manager.applyCaptureShortcut(preferences)
+            try check(manager.active(.capture) == .capture, "Restore the shortcut when it is free")
         }
         print("PASS · native capture review")
     }

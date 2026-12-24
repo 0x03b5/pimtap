@@ -55,7 +55,7 @@ Assign aliases or global shortcuts to frequently used results and manage them in
 
 ## Screenshots and pins
 
-Choose Screenshot in the menu bar or search for `shot` or `截图` and press Return. Under Settings → Shortcuts, assign an optional global shortcut such as ⌃⇧S and change or reset the save folder. No shortcut is reserved initially. Allow screen recording when prompted and reopen PimTap if needed.
+Choose Screenshot in the menu bar or search for `shot` or `截图` and press Return. In Settings → Features, click Configure next to Screenshot to set a global shortcut such as ⌃⇧S and change or reset the save folder. Settings → Shortcuts also links to this page. Screenshot is enabled by default with no shortcut assigned. Turning it off hides the menu and search commands, releases the shortcut and closes the pinned image. Saved files and settings are preserved. Allow screen recording when prompted and reopen PimTap if needed.
 
 - Drag on one display, choose Window to frame visible window bounds, or choose Screen. Overlapping objects may appear in a window capture. Resize before adding rectangles, ellipses, arrows, pen strokes, text or solid redactions. ⌘Z undoes and Esc backs out one step.
 - Return or ⌘C copies a PNG. ⌘P pins it above other apps. Drag to move, scroll to zoom, double-click to restore scale and use the slider for opacity. Close sensitive pins promptly. Locking, sleeping or switching users clears the session.
@@ -64,7 +64,7 @@ Choose Screenshot in the menu bar or search for `shot` or `截图` and press Ret
 
 ## Features and Plugin Center
 
-Toggle Calculator, Terminal, Clipboard, and Snippets separately under **Settings → Features**. In **Plugin Center → Marketplace**, review permissions and install a plugin. Enable it under **Installed**, then type its command and press Return. You can also import signed `.pimtapplugin` files.
+Toggle Calculator, Terminal, Clipboard, Snippets, and Screenshot separately under **Settings → Features**. In **Plugin Center → Marketplace**, review permissions and install a plugin. Enable it under **Installed**, then type its command and press Return. You can also import signed `.pimtapplugin` files.
 
 | Command | Plugin | Data use |
 | --- | --- | --- |

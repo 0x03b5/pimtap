@@ -3,7 +3,7 @@ import AppKit
 enum SettingsPage: String, CaseIterable {
     case general = "通用", keys = "快捷键", files = "文件", browsers = "书签与标签页", features = "功能", plugins = "插件", privacy = "排序与隐私", backup = "备份与诊断"
     case about = "关于"
-    case terminal = "终端"
+    case terminal = "终端", capture = "capture"
 
     var displayName: String {
         switch self {
@@ -17,11 +17,12 @@ enum SettingsPage: String, CaseIterable {
         case .backup: L.text("pimTapController.backupAndDiagnostics")
         case .about: L.text("about.title")
         case .terminal: L.text("featureSettings.terminal")
+        case .capture: L.text("capture.title")
         }
     }
 
-    static let tabs = allCases.filter { $0 != .terminal }
-    var tab: SettingsPage { self == .terminal ? .features : self }
+    static let tabs = allCases.filter { $0.tab == $0 }
+    var tab: SettingsPage { self == .terminal || self == .capture ? .features : self }
 }
 
 @MainActor

@@ -37,6 +37,60 @@ private func sample(_ start: Int = 0, flat: Bool = false) throws -> CGImage {
     #expect(CaptureFiles.filename(gif: true).hasSuffix(".gif"))
 }
 
+@Test @MainActor func captureFeatureGatesSearchAndKeepsLocalSettings() throws {
+    let fixture = try Fixture()
+    defer { fixture.remove() }
+    let store = PreferenceStore(directory: fixture.root)
+    let session = SearchSession(store: store)
+    let words = ["shot", "screenshot", "截图", "截屏", "jietu", "jieping"]
+    try #require(store.update {
+        $0.searchHome = false
+        $0.captureKey = .capture
+        $0.captureDirectory = fixture.root
+    })
+    for enabled in [true, false, true] {
+        try #require(store.update { $0.setEnabled(enabled, for: .capture) })
+        let saved = try Preferences.read(from: store.file)
+        #expect(saved.enabled(.capture) == enabled)
+        #expect(saved.captureKey == .capture && saved.captureDirectory == fixture.root)
+        for word in words {
+            session.type(word)
+            #expect((session.results.selected?.id == "power/shot") == enabled)
+        }
+        session.type("clean")
+        #expect(session.results.rows.count == 2)
+    }
+}
+
+@Test @MainActor func captureMenuAndShortcutEditorFollowTheFeatureSwitch() throws {
+    _ = NSApplication.shared
+    let fixture = try Fixture()
+    defer { fixture.remove() }
+    let store = PreferenceStore(directory: fixture.root)
+    let keys = HotKeys()
+    defer { keys.stop() }
+    let settings = Settings(store: store, keys: keys)
+    for enabled in [true, false, true] {
+        try #require(store.update { $0.setEnabled(enabled, for: .capture) })
+        let menu = NSMenu()
+        PimTapDelegate.addCaptureItem(to: menu, preferences: store.value, hint: "shot") {}
+        #expect((menu.item(withTitle: L.text("capture.title")) != nil) == enabled)
+        settings.page = .keys
+        settings.render()
+        let labels = settings.form.subviews.compactMap { ($0 as? NSTextField)?.stringValue }
+        let binding = L.text("capture.binding", L.text("featureSettings.unassigned"))
+        #expect(labels.contains(binding) == enabled)
+        #expect(!settings.form.subviews.contains { ($0 as? Button)?.title == L.text("capture.choose") })
+        if !enabled {
+            settings.page = .capture
+            settings.select(.capture)
+            settings.saveKey()
+            #expect(keys.active(.capture) == nil && store.value.captureKey == nil)
+            settings.resetCandidate()
+        }
+    }
+}
+
 @Test func captureManualStitchRequiresOverlap() throws {
     var strip = CaptureStrip()
     #expect(try strip.append(sample()) == .appended)

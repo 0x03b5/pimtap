@@ -1231,6 +1231,13 @@
 "power.keyFailed" = "Keyboard input is active. Stop cleaning. Exit secure text entry and check Accessibility access before trying again.";
 "power.registrationFailed" = "Could not register the lid service. Move the signed app to Applications and try again.";
 "capture.title" = "Screenshot";
+"capture.featureDetail" = "shot  ·  Annotate, pin, scroll or record GIFs";
+"capture.configure" = "Configure…";
+"capture.saveFolder" = "Save folder";
+"capture.usage" = "Using screenshots";
+"capture.guide" = "Select Screenshot in the menu bar or search for shot. Allow screen recording on first use.\nSelect an area, then press Return to copy, ⌘P to pin or ⌘S to save.";
+"capture.unassigned" = "No active global shortcut";
+"capture.shortcutInactive" = "{1} is inactive. Choose another shortcut.";
 "capture.binding" = "Screenshot    {1}";
 "capture.choose" = "Choose folder…";
 "capture.reset" = "Use default folder";
