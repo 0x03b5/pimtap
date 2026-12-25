@@ -196,7 +196,7 @@ jobs:
         env:
           PIMTAP_UPDATE_PRIVATE_KEY: ${{ secrets.PIMTAP_UPDATE_PRIVATE_KEY }}
         run: |
-          if [[ -z "$PIMTAP_UPDATE_PRIVATE_KEY" ]]; then
+          if [[ "$GITHUB_REPOSITORY" == 0x03b5/pimtap || -z "$PIMTAP_UPDATE_PRIVATE_KEY" ]]; then
             echo 'local_signing=true' >> "$GITHUB_OUTPUT"
             echo 'Both update archives require local signing. Automatic publication is disabled.' >> "$GITHUB_STEP_SUMMARY"
             exit 0
@@ -219,7 +219,7 @@ jobs:
 
   publish:
     needs: macos
-    if: github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v') && needs.macos.outputs.local_signing != 'true'
+    if: github.repository != '0x03b5/pimtap' && github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v') && needs.macos.outputs.local_signing != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

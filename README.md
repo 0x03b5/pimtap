@@ -114,7 +114,7 @@ open "build/PimTap Dev.app"
 
 使用 `./scripts/package.sh --release` 生成可分发的 `build/PimTap.app`，支持稳定版和测试版两个更新通道。首次打包会下载并校验 Sparkle。若要省略更新组件，可设置 `PIMTAP_UPDATE_REPOSITORY=off`。请先把应用装到「应用程序」再启动。
 
-本机构建使用临时签名，未经 Apple 公证。PimTap 默认从 GitHub 按需下载认证插件，Apple Silicon 和 Intel 版各自内含对应的签名目录快照。使用时只需应用本身，无需另外放置插件文件夹。开发者可[试用本机市场](Plugins/README.md#本机试用)。
+从 0.7.0-beta.5 起，官方测试版使用固定自签名证书。首次切换时，macOS 可能要求重新授予录屏等权限。无需安装证书。自行构建默认使用临时签名。两者均未经 Apple 公证。PimTap 默认从 GitHub 按需下载认证插件，Apple Silicon 和 Intel 版各自内含对应的签名目录快照。使用时只需应用本身，无需另外放置插件文件夹。开发者可[试用本机市场](Plugins/README.md#本机试用)。
 
 ### 测试与文档
 

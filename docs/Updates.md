@@ -13,7 +13,7 @@
 
 0.6.x 只接收正式版。要试用新通道，请先从[发布页](https://github.com/0x03b5/pimtap/releases)选择标为 Pre-release 的安装包，退出旧应用，将 DMG 中的 PimTap 拖入「应用程序」再启动。完成这一次安装后，可以直接在线更新。离线构建和 PimTap Dev 不提供通道选择。
 
-更新签名用于验证发布者，与 macOS 的 Developer ID 签名和公证分开。当前打包脚本使用本机临时签名，外部分发仍需验证系统放行、应用所在目录的写入权限以及升级后系统授权的保留情况。
+更新签名用于验证发布者，与 macOS 的 Developer ID 签名和公证分开。从 0.7.0-beta.5 开始，官方发行流程在发布机上使用固定自签名证书。主程序、访达扩展与 XPC 服务各自的代码身份同时绑定应用标识和证书。首次从临时签名升级可能需要重新授权。无需安装或信任证书，系统仍可能提醒用户确认权限。
 
 ## 更新来源与签名
 
@@ -27,13 +27,13 @@
 
 - 运行 `PIMTAP_UPDATE_REPOSITORY=off ./scripts/package.sh --release` 可打包不含更新组件的版本。单独运行 `swift build` 也不嵌入 Sparkle。
 - 独立发行时，设置 `PIMTAP_UPDATE_REPOSITORY` 和 `PIMTAP_UPDATE_PUBLIC_KEY`，使用自己的仓库和独立密钥。首次运行 `./scripts/sparkle.sh` 后，用 `./build/Sparkle/bin/generate_keys --account 账户名` 生成密钥，并在签名脚本中使用对应账户。已有通道必须沿用配对私钥，换公钥会导致旧客户端无法验证更新。
-- 官方签名私钥保存在发布设备的登录钥匙串中，账户为 `org.pimtap.app`。请安全备份，禁止写入代码、命令参数和日志。可在本机签名。若使用标签自动发布，先保护正式版标签和工作流，再通过安全途径将配对私钥配置为 GitHub Actions Secret `PIMTAP_UPDATE_PRIVATE_KEY`。官方仓库无须再配置公钥变量。其他仓库通过仓库变量 `PIMTAP_UPDATE_PUBLIC_KEY` 启用更新，未配置时其 CI 产出离线版。
+- 官方签名私钥保存在发布设备的登录钥匙串中，账户为 `org.pimtap.app`。请安全备份，禁止写入代码、命令参数和日志。官方代码签名证书与更新密钥分别保管。独立仓库若使用标签自动发布，先保护正式版标签和工作流，再通过安全途径将配对私钥配置为 GitHub Actions Secret `PIMTAP_UPDATE_PRIVATE_KEY`。官方仓库无须再配置公钥变量。其他仓库通过仓库变量 `PIMTAP_UPDATE_PUBLIC_KEY` 启用更新，未配置时其 CI 产出离线版。
 
-## 通过标签自动发布
+## 通过标签构建与发布
 
 1. 修改 [应用属性](../Resources/Info.plist) 中的 `CFBundleShortVersionString` 和 `CFBundleVersion`。展示版本采用三段数字，**每次发布都要增加构建号**。更新器按构建号判断新旧，同一构建号不会再次提示升级。测试版把 `PimTapPrerelease` 设为 `beta.1`、`beta.2` 等，正式版移除此键。
 2. 确认待发布提交已在 GitHub 公开，且包含[发布工作流](../.github/workflows/ci.yml)。在该公开提交上创建标签并推送到 GitHub。正式版使用 `v` 加展示版本，例如 `v0.5.0`，测试版可使用 `v0.5.0-beta.1`。标签必须与应用版本一致。仅推送分支、提交拉取请求或手动运行工作流都不会公开发布。
-3. 等待兼容性和完整测试通过。macOS 26 构建 Intel 版，macOS 27 构建 Apple Silicon 版。两个 DMG 均会挂载并检查签名和「应用程序」链接。发布任务复核标签指向和 SHA-256 后自动创建 Release，正式版标记为 Latest，测试版标记为 Pre-release。已发布的版本不会被覆盖。
+3. 等待兼容性和完整测试通过。macOS 26 构建 Intel 版，macOS 27 构建 Apple Silicon 版。两个 DMG 均会挂载并检查签名和「应用程序」链接。官方仓库始终停在构建阶段，发布机完成代码签名并复核标签指向和 SHA-256 后创建 Release，正式版标记为 Latest，测试版标记为 Pre-release。已发布的版本不会被覆盖。
 4. 两个通道都核对 ZIP 中的架构、版本、构建号、公钥和清单地址。未在 Actions 配置签名私钥时，工作流保留两种架构的产物供本机签名，跳过自动发布。每次发布都包含两个 DMG、源码 ZIP、两个更新 ZIP、两份签名清单及 `SHA256SUMS`。下载全部附件后可执行 `shasum -a 256 -c SHA256SUMS` 核对。
 5. [发布脚本](../scripts/release.sh)先校验清单和构建号，创建 Release 后再按 GitHub 返回的下载地址及 SHA-256 核对在线更新附件。[清单发布脚本](../scripts/publish-beta-feed.py)用单次提交更新 `updates-beta`，拒绝回退或以不同内容替换同一构建号。首次发布创建独立根提交，需要仓库内容写入权限。若 Release 已发布但清单同步中断，在同一份 `build/dist` 中执行 `python3 ../../scripts/publish-beta-feed.py OWNER/REPOSITORY 标签 --publish` 重试，勿重新签名或覆盖附件。
 6. 用上一版的测试副本分别检查两种通道，确认版本正确、取消后旧版可用、同意后安装并重启、再检查显示已是最新版。已升级的客户端需要更高构建号的修复版。
@@ -44,7 +44,7 @@
 
 运行 `./scripts/package.sh --release` 后，可执行 `./scripts/dmg.sh build/PimTap.app build/PimTap.dmg` 生成本机架构的安装镜像。双击打开 DMG，将 PimTap 拖至「应用程序」。脚本会拒绝覆盖已有文件。
 
-在本机为当前架构生成签名更新包时，先核对发布提交、构建号和打包来源。以下命令从钥匙串读取已有密钥，不上传任何文件。
+独立仓库在本机为当前架构生成签名更新包时，先配置自己的仓库和更新公钥，核对发布提交、构建号和打包来源。以下命令从钥匙串读取已有密钥，不上传任何文件。
 
 ```sh
 ./scripts/package.sh --release
@@ -58,11 +58,14 @@ ditto -c -k --keepParent build/PimTap.app "$zip"
 ./scripts/update-feed.sh "v$version" "$zip"
 ```
 
-本机发布官方版本时，取同一公开标签的 CI 产物放入 `build/dist`，先核对原始 `SHA256SUMS`、源码、两个架构的签名和应用标识。保持两个 ZIP 的内容不变，在该标签对应的公开源码目录运行下列命令。最后一行会公开发布，要求本机的 `github-main`、标签和远程提交一致。
+官方发布时，将同一公开标签的原始构建产物放入 `build/unsigned`，先核对 CI 归档摘要、原始 `SHA256SUMS`、源码、两个架构的签名、更新公钥和应用标识。使用已解锁的发布钥匙串，可用 `PIMTAP_RELEASE_KEYCHAIN` 指定其路径。密钥与加密备份均在仓库外保管，禁止上传到 CI。证书指纹固定在签名脚本中，缺少匹配身份时停止发布。更换证书会改变代码身份。
+
+在标签对应的公开源码目录运行以下命令。签名脚本从内到外签署自有组件，保留访达扩展权限及更新框架原始签名，在新的 `build/dist` 目录生成两个 DMG 和两份 ZIP。随后对最终 ZIP 和清单签名。最后一行会校验两种安装方式的代码身份及内容一致性并公开发布，要求本机的 `github-main`、标签和远程提交一致。
 
 ```sh
-tag=v0.7.0-beta.1
+tag=v0.7.0-beta.5
 ./scripts/sparkle.sh
+./scripts/release-sign.sh prepare "$tag"
 for arch in arm64 x86_64; do
     ./scripts/update-feed.sh "$tag" "build/dist/PimTap-${tag#v}-$arch-update.zip"
 done

@@ -114,7 +114,7 @@ By default, the script builds **PimTap Dev** (`org.pimtap.app.dev`). Its setting
 
 Use `./scripts/package.sh --release` to build `build/PimTap.app` with the release identity and both update channels. The first release build downloads and verifies Sparkle. Set `PIMTAP_UPDATE_REPOSITORY=off` to omit the updater. Install the release in Applications before launching it.
 
-Local builds use an ad hoc signature and have not been notarized by Apple. By default, PimTap downloads verified plugins from GitHub on demand. Both Apple silicon and Intel builds include a signed catalog snapshot for their architecture. No separate plugin folder is needed. See [local market testing](Plugins/README.en.md#try-a-local-market).
+Starting with 0.7.0-beta.5, official betas use a fixed self-signed certificate. macOS may ask you to grant screen recording or other permissions again when you first switch. No certificate installation is required. Local builds default to ad hoc signing. Neither build is notarized by Apple. By default, PimTap downloads verified plugins from GitHub on demand. Both Apple silicon and Intel builds include a signed catalog snapshot for their architecture. No separate plugin folder is needed. See [local market testing](Plugins/README.en.md#try-a-local-market).
 
 ### Tests and documentation
 

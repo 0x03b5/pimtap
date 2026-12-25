@@ -80,8 +80,9 @@ echo fixture > "build/dist/$base-x86_64-update.zip"
 echo fixture > build/dist/appcast-x86_64.xml
 (cd build/dist && shasum -a 256 "$base-x86_64-update.zip" appcast-x86_64.xml >> SHA256SUMS)
 ./scripts/release.sh
-GITHUB_REPOSITORY=0x03b5/pimtap PIMTAP_UPDATE_PUBLIC_KEY='' ./scripts/release.sh
-diff -u <(printf '%s\n' --check --publish --check --publish --check --publish) channels
+# Even complete artifacts cannot auto-publish the official app with ad hoc signatures.
+reject GITHUB_REPOSITORY=0x03b5/pimtap PIMTAP_UPDATE_PUBLIC_KEY=''
+diff -u <(printf '%s\n' --check --publish --check --publish) channels
 grep -Fx appcast.xml args
 grep -Fx "$base-arm64-update.zip" args
 grep -Fx appcast-x86_64.xml args
