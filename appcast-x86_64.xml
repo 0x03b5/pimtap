@@ -5,29 +5,29 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>PimTap</title>
         <sparkle:bundleIdentifier>org.pimtap.app</sparkle:bundleIdentifier>
         <item>
-            <title>0.7.0-beta.2</title>
-            <pubDate>Thu, 24 Dec 2026 22:25:33 +0800</pubDate>
-            <link>https://github.com/0x03b5/pimtap/releases/tag/v0.7.0-beta.2</link>
+            <title>0.7.0-beta.3</title>
+            <pubDate>Fri, 25 Dec 2026 10:32:37 +0800</pubDate>
+            <link>https://github.com/0x03b5/pimtap/releases/tag/v0.7.0-beta.3</link>
             <sparkle:channel>beta</sparkle:channel>
-            <sparkle:version>29</sparkle:version>
-            <sparkle:shortVersionString>0.7.0-beta.2</sparkle:shortVersionString>
+            <sparkle:version>30</sparkle:version>
+            <sparkle:shortVersionString>0.7.0-beta.3</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[## PimTap 0.7.0-beta.2 · 测试版
+            <description sparkle:format="markdown"><![CDATA[## PimTap 0.7.0-beta.3 · 测试版
 
-修复了在访达窗口空白处右键选择「PimTap → 进入应用 → Ghostty」时偶尔没有反应的问题。现在终端会进入右键时所在的目录。选中子目录时进入该子目录，选中文件时进入文件所在目录。
+修复了访达扩展处理右键菜单操作时可能退出的问题。此前在窗口空白处选择「PimTap → 进入应用 → Ghostty」时，终端可能没有打开，再次右键时 PimTap 菜单也会消失。现在可以连续从空白处打开当前目录，选中子目录时则进入该子目录。
 
-已安装 beta.1 的用户可在「设置 → 关于 → 软件更新」选择「测试版」，点「检查测试版更新…」在线安装。使用 0.6.x 时，请先退出 PimTap，使用下方 DMG 安装。测试版与稳定版共用本机数据，建议先备份设置。
+已安装 beta.1 或 beta.2 的用户可在「设置 → 关于 → 软件更新」选择「测试版」，点「检查测试版更新…」在线安装。使用 0.6.x 时，请先退出 PimTap，再使用下方 DMG 安装。测试版与稳定版共用本机数据，建议先备份设置。
 
-## What’s new in beta 2
+## What’s new in beta 3
 
-Fixed an issue where choosing PimTap → Open In → Ghostty from the background of a Finder window could do nothing. The terminal now opens in the folder you right-clicked in. If you select a subfolder, it opens there. If you select a file, it opens in the file’s parent folder.
+Fixed a crash in the Finder extension that could prevent Ghostty from opening and make the PimTap menu disappear on the next right-click. You can now choose PimTap → Open In → Ghostty repeatedly from the background of a Finder window to open the current folder. Select a subfolder to open it instead.
 
-On beta 1, go to Settings → About → Software Update, select Beta, then click Check for Beta Updates… to install this update. If you use 0.6.x, quit PimTap and install from the DMG below. Betas and stable releases share local data. Back up your settings before updating.
+On beta 1 or beta 2, go to Settings → About → Software Update, select Beta, then click Check for Beta Updates… to install this update. If you use 0.6.x, quit PimTap and install from the DMG below. Betas and stable releases share local data. Back up your settings before updating.
 ]]></description>
-            <enclosure url="https://github.com/0x03b5/pimtap/releases/download/v0.7.0-beta.2/PimTap-0.7.0-beta.2-x86_64-update.zip" length="5401227" type="application/octet-stream" sparkle:edSignature="iAGmV/iJj46b98Rneb47jlsU0Ge3F9YI21IG1ZApGkTUtRyicD2xP3jMGbdqXj6750WEYglrkBXMDIZGca5jCQ=="></enclosure>
+            <enclosure url="https://github.com/0x03b5/pimtap/releases/download/v0.7.0-beta.3/PimTap-0.7.0-beta.3-x86_64-update.zip" length="5403299" type="application/octet-stream" sparkle:edSignature="sSH5kDsph0zzNeNw8KBXY+T3EtlGUl9GJ507OCIUxjK+s4lng4yFfOWna3wLoDVte/z1IGDe+PBX1pVIvLsMAw=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: SeL2XCIqMQx2fVN5ulP/wN+Etw8N0SrPP5og68OUS/HQ+JRcSfR5I+F3uaWaM//oqNIYT+z2peAt1aQacJzlCQ==
-length: 2519
+edSignature: EvPNxpCZG+TraZm2LPrIVEqN7kvogbSDB7ZuQc9J6Lzqs4vZTJFV6NGz1iamqTHueflm4dyohoc5vSm5oZeTDA==
+length: 2631
 -->
