@@ -24,6 +24,13 @@ final class PimTapFinderSync: FIFinderSync, @unchecked Sendable {
         let value: NSMenu?
     }
 
+    // Finder owns the sender and can keep using it after the callback. Hold a
+    // normal reference for the synchronous hop and read it only on main.
+    private struct MenuSender: @unchecked Sendable {
+        let item: NSMenuItem
+        @MainActor var tag: Int { item.tag }
+    }
+
     override convenience init() {
         self.init(controller: { FIFinderSyncController.default() })
         FIFinderSyncController.default().directoryURLs = [URL(fileURLWithPath: "/", isDirectory: true)]
@@ -56,10 +63,11 @@ final class PimTapFinderSync: FIFinderSync, @unchecked Sendable {
 
     // An @MainActor Objective-C entry point would trap before the first line
     // of Swift executes when Finder delivers the action off the main thread.
-    @objc nonisolated private func chosen(_ sender: sending NSMenuItem) {
+    @objc nonisolated private func chosen(_ sender: NSMenuItem) {
+        let input = MenuSender(item: sender)
         Self.onMain {
             let controller = self.controller()
-            self.menus.perform(tag: sender.tag, target: controller.targetedURL, selected: controller.selectedItemURLs)
+            self.menus.perform(tag: input.tag, target: controller.targetedURL, selected: controller.selectedItemURLs)
         }
     }
 }
