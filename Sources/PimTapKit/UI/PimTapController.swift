@@ -56,6 +56,7 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         return .general
     }
     var showRanking: (() -> Void)?
+    var takingScreenshot: () -> Bool = { false }
     var pinned = false
     var suspended = false
     var executing = false
@@ -200,9 +201,9 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         field.editor?.setSelectedRange(NSRange(location: 0, length: 0))
     }
 
-    func prepareForScreenshot() -> NSWindow? {
+    func prepareForScreenshot(keepVisible: Bool = false) -> NSWindow? {
         guard hasSession, !suspended else { return nil }
-        if pinned { return panel.isVisible ? panel : nil }
+        if pinned || keepVisible { return panel.isVisible ? panel : nil }
         dismiss(restore: true)
         return nil
     }
@@ -262,7 +263,7 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     }
 
     func dismissOnBlur() {
-        guard hasSession, panel.isVisible, !suspended, !executing, openDialog == nil, !pinned, !field.isComposing else { return }
+        guard hasSession, panel.isVisible, !suspended, !executing, openDialog == nil, !pinned, !takingScreenshot(), !field.isComposing else { return }
         dismiss(restore: false)
     }
 

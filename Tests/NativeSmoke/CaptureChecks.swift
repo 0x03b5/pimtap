@@ -86,6 +86,11 @@ extension NativeChecks {
         launcher.resume()
         try check(launcher.hasSession && launcher.session.text == "128 * 3", "Closing settings restores the search")
         launcher.pinned = false
+        try check(launcher.prepareForScreenshot(keepVisible: true) === launcher.panel, "Screenshot shortcut keeps an unpinned search")
+        launcher.takingScreenshot = { true }
+        try await verify(launcher.panel, "unpinned-search")
+        launcher.takingScreenshot = { false }
+        try check(launcher.hasSession && launcher.session.text == "128 * 3", "Unpinned search survives screenshot focus")
         try check(launcher.prepareForScreenshot() == nil && !launcher.hasSession && !launcher.panel.isVisible, "Ordinary launcher still hides")
     }
 
@@ -96,6 +101,10 @@ extension NativeChecks {
               let image = NSImage(contentsOfFile: path)?.cgImage(forProposedRect:nil,context:nil,hints:nil)
         else { throw SmokeFailure("Missing synthetic fixture") }
         let folder = URL(fileURLWithPath: path).deletingLastPathComponent()
+        if CommandLine.arguments.contains("--capture-menu") {
+            try await captureMenuChecks(folder)
+            return
+        }
         if CommandLine.arguments.contains("--capture-host") {
             try await captureHostChecks(folder)
             return
@@ -201,6 +210,9 @@ extension NativeChecks {
         defer { narrow.orderOut(nil) }
         compact.selection = CGRect(x: 12, y: 340, width: 360, height: 260)
         compact.refresh(); compact.choose(.color)
+        let actions = compact.subviews.compactMap { $0 as? CaptureBar }.first { $0.buttons[.airDrop] != nil }
+        try check(actions?.frame.height == 86 && actions?.buttons[.scroll]?.frame.minY == actions?.buttons[.gif]?.frame.minY,
+                  "Narrow capture toolbar keeps scrolling and GIF together on two rows")
         try await snapshot(narrow, "narrow")
         narrow.orderOut(nil)
         panel.makeKeyAndOrderFront(nil)
@@ -214,6 +226,18 @@ extension NativeChecks {
         pin.show(); defer { pin.close() }
         try await snapshot(pin.panel,"pin")
         pin.panel.orderOut(nil)
+        for gif in [false, true] {
+            let bar = CaptureBar(limit: 390)
+            CapturePlayer.resultActions(in: bar, gif: gif)
+            bar.action(.close)
+            let output = CapturePanel(title: "Fixture", size: bar.frame.size, floating: true)
+            output.contentView = bar
+            output.center(); output.makeKeyAndOrderFront(nil)
+            defer { output.orderOut(nil) }
+            try check(bar.buttons[.airDrop]?.accessibilityLabel() == CaptureAction.airDrop.label &&
+                      bar.buttons[gif ? .save : .copy]?.prominent == true, "AirDrop keeps the original Return action")
+            try await snapshot(output, gif ? "gif-result" : "long-result")
+        }
         let dialog = CaptureController.permissionDialog()
         var accepted: Bool?
         dialog.completion = { accepted = $0 }

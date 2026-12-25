@@ -548,6 +548,7 @@
       undo: "M4 10H15A5 5 0 0 1 15 20H11M9 5L4 10L9 15",
       save: "M12 3V15M7 10L12 15L17 10M4 15V20H20V15",
       saveAs: "M8 8H3V21H16V16M12 3V13M8 9L12 13L16 9M7 12V17H21V7H18",
+      airDrop: "M6 18A9 9 0 1 1 18 18M8 15A6 6 0 1 1 16 15M10 13A3 3 0 1 1 14 13M12 15L8 21H16Z",
       copy: "M9 8H20V21H9ZM15 5V3H4V16H6",
       move: "M12 2V22M2 12H22M12 2L9 5M12 2L15 5M5 9L2 12L5 15M19 9L22 12L19 15M9 19L12 22L15 19",
       minus: "M5 12H19",
@@ -584,6 +585,7 @@
       undo: ["撤销", "Undo"],
       save: ["保存", "Save"],
       saveAs: ["另存为…", "Save As…"],
+      airDrop: ["隔空投送…", "AirDrop…"],
       copy: ["复制", "Copy"],
       move: ["移动选区", "Move selection"],
       color: ["标注颜色", "Ink color"],
@@ -1261,7 +1263,7 @@
     const actions = () =>
       btn("pin", "pin", true) +
       btn("save") +
-      btn("saveAs") +
+      btn("saveAs") + btn("airDrop") +
       sep +
       btn("copy", "copy", true, null, 'class="primary defaultAction"');
     function render() {
@@ -1367,7 +1369,7 @@
             br +
             sep +
             btn("save") +
-            btn("saveAs") +
+            btn("saveAs") + btn("airDrop") +
             btn("copy", "copy", true) +
             sep +
             closeBtn(),
@@ -1440,7 +1442,7 @@
                   sep +
                   (preview
                     ? btn("restart", "reset", true) +
-                      btn("save", "save", true, null, 'class="primary"', t("保存 GIF", "Save GIF")) + btn("saveAs")
+                      btn("save", "save", true, null, 'class="primary"', t("保存 GIF", "Save GIF")) + btn("saveAs") + btn("airDrop")
                     : btn("stop", "stop", true, null, 'class="red"')),
           );
         help = ready
@@ -1466,8 +1468,8 @@
         btn("reset", "", true);
       scene.setAttribute("aria-label", help);
       scene.style.cursor = mode === "pin" ? "grab" : mode === "long" ? "ns-resize" : "crosshair";
-      paint();
       clock();
+      paint();
       if (focus) scope.querySelector('[data-do="' + focus + '"]:not(:disabled)')?.focus({ preventScroll: true });
     }
 
@@ -1765,6 +1767,9 @@
         case "minus":
         case "plus":
           zoomBy(id === "plus" ? 0.1 : -0.1);
+          return;
+        case "airDrop":
+          tell(t("示例模式。实际使用时，请在隔空投送窗口选择接收设备。", "Demo only. In PimTap, choose a device in the AirDrop window."));
           return;
         case "saveAs":
           popup("saveAs");

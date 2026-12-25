@@ -90,7 +90,7 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
             bottom.action(.gif).isEnabled = marks.isEmpty
             bottom.divider()
             bottom.action(.pin, title: true)
-            bottom.action(.save); bottom.action(.saveAs)
+            bottom.action(.save); bottom.action(.saveAs); bottom.action(.airDrop)
             bottom.divider()
             bottom.action(.copy, title: true, primary: true)
         }

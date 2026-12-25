@@ -7,18 +7,19 @@ final class CapturePin: Canvas {
     private let initial: CGSize
     private var zoom: CGFloat = 1
     private let ratio = Style.label(size: 12)
-    private let bar = CaptureBar()
-    private static let toolbarSpace: CGFloat = 58 // 48 pt toolbar and 10 pt gap below the image
+    private let bar: CaptureBar
+    private var toolbarSpace: CGFloat { bar.frame.height + 10 }
     private var imageCenter: CGPoint {
-        CGPoint(x: panel.frame.midX, y: panel.frame.midY + Self.toolbarSpace / 2)
+        CGPoint(x: panel.frame.midX, y: panel.frame.midY + toolbarSpace / 2)
     }
     private let slider = NSSlider()
     private var imageRect = CGRect.zero
 
     init(image: CGImage, frame: CGRect) {
         let visible = NSScreen.screens.first(where: { $0.frame.intersects(frame) })?.visibleFrame ?? frame
+        bar = CaptureBar(limit: visible.width)
         let scale = min(frame.width / CGFloat(image.width), (visible.width - 32) / CGFloat(image.width),
-                        max(100, visible.height - Self.toolbarSpace - 40) / CGFloat(image.height))
+                        max(100, visible.height - 58 - 40) / CGFloat(image.height))
         initial = CGSize(width: CGFloat(image.width) * scale, height: CGFloat(image.height) * scale)
         self.image = NSImage(cgImage: image, size: initial)
         panel = KeyPanel(title: CaptureAction.pin.label, size: initial, floating: true)
@@ -33,7 +34,7 @@ final class CapturePin: Canvas {
         slider.minValue = 0.25; slider.maxValue = 1; slider.doubleValue = 1
         slider.setAccessibilityLabel(L.text("capture.opacity")); slider.target = self; slider.action = #selector(opacity)
         bar.add(slider, width: 86)
-        bar.divider(); bar.action(.save); bar.action(.saveAs); bar.action(.copy, title: true)
+        bar.divider(); bar.action(.save); bar.action(.saveAs); bar.action(.airDrop); bar.action(.copy, title: true)
         bar.divider(); bar.action(.close)
         update(center: CGPoint(x:frame.midX, y:frame.midY), visible: visible)
         setAccessibilityLabel(L.text("capture.pinHint"))
@@ -43,18 +44,18 @@ final class CapturePin: Canvas {
     func show() { panel.makeKeyAndOrderFront(nil) }
     func close() { panel.orderOut(nil); panel.contentView = nil }
     @objc private func opacity() { needsDisplay = true }
-    static func maximumZoom(initial: CGSize, visible: CGSize) -> CGFloat {
+    static func maximumZoom(initial: CGSize, visible: CGSize, toolbarSpace: CGFloat = 58) -> CGFloat {
         min(3, max(1, visible.width) / initial.width, max(1, visible.height - toolbarSpace) / initial.height)
     }
     private func update(center: CGPoint, visible: CGRect) {
-        let maximum = Self.maximumZoom(initial: initial, visible: visible.size)
+        let maximum = Self.maximumZoom(initial: initial, visible: visible.size, toolbarSpace: toolbarSpace)
         zoom = min(maximum, zoom)
         bar.buttons[.plus]?.isEnabled = zoom < maximum
         bar.buttons[.minus]?.isEnabled = zoom > 0.25
         let size = CGSize(width: initial.width * zoom, height: initial.height * zoom)
-        let w = max(bar.frame.width, size.width), h = size.height + Self.toolbarSpace
+        let w = max(bar.frame.width, size.width), h = size.height + toolbarSpace
         let origin = CGPoint(x: max(visible.minX,min(center.x-w/2,visible.maxX-w)),
-                             y: max(visible.minY, min(center.y - size.height / 2 - Self.toolbarSpace, visible.maxY - h)))
+                             y: max(visible.minY, min(center.y - size.height / 2 - toolbarSpace, visible.maxY - h)))
         panel.setFrame(CGRect(origin: origin, size: CGSize(width:w,height:h)), display: true)
         imageRect = CGRect(x:(w-size.width)/2,y:0,width:size.width,height:size.height)
         ratio.stringValue = Double(zoom).formatted(.percent.precision(.fractionLength(0)).locale(L.locale))

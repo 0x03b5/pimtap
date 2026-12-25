@@ -1,6 +1,7 @@
 import AppKit
 import ImageIO
 import Testing
+import UniformTypeIdentifiers
 @testable import PimTapKit
 
 private func sample(_ start: Int = 0, flat: Bool = false) throws -> CGImage {
@@ -185,23 +186,114 @@ private func sample(_ start: Int = 0, flat: Bool = false) throws -> CGImage {
         #expect(bar.frame.minY == frame.height + 10)
         #expect(pin.panel.frame.maxY == frame.maxY)
     }
-    #expect(Set(bar.buttons.keys) == [.minus, .plus, .save, .saveAs, .copy, .close])
+    #expect(Set(bar.buttons.keys) == [.minus, .plus, .save, .saveAs, .airDrop, .copy, .close])
     var action: CaptureAction?
     pin.perform = { action = $0 }
+    bar.buttons[.airDrop]?.performClick(nil)
+    #expect(action == .airDrop)
     bar.buttons[.close]?.performClick(nil)
     #expect(action == .close)
 }
 
+@Test @MainActor func captureNarrowPinWrapsItsOutputActions() throws {
+    // A frame outside the attached displays supplies the synthetic visible frame.
+    let frame = CGRect(x: -100000, y: -100000, width: 390, height: 600)
+    let pin = CapturePin(image: try sample(), frame: frame)
+    defer { pin.close() }
+    let bar = try #require(pin.subviews.compactMap { $0 as? CaptureBar }.first)
+    #expect(bar.frame.width <= frame.width && bar.frame.height > 48)
+    #expect(pin.bounds.contains(bar.frame) && pin.bounds.height <= frame.height)
+    for id: CaptureAction in [.save, .saveAs, .airDrop, .copy, .close] {
+        let button = try #require(bar.buttons[id])
+        #expect(bar.bounds.contains(button.frame))
+    }
+}
+
 @Test @MainActor func captureNarrowBarKeepsDistinctOutputActions() {
     let toolbar = CaptureBar(limit: 375)
-    for action: CaptureAction in [.move,.rect,.ellipse,.arrow,.pen,.text,.block,.color,.undo,.scroll,.gif,.pin,.save,.saveAs,.copy] {
+    for action: CaptureAction in [.move,.rect,.ellipse,.arrow,.pen,.text,.block,.color,.undo,.scroll,.gif,.pin,.save,.saveAs,.airDrop,.copy] {
         toolbar.action(action, title: action == .pin || action == .copy)
     }
     #expect(toolbar.frame.width <= 375 && toolbar.frame.height > 48)
     #expect(toolbar.buttons[.save]?.toolTip != toolbar.buttons[.saveAs]?.toolTip)
+    #expect(toolbar.buttons[.airDrop]?.toolTip == CaptureAction.airDrop.label)
+    #expect(toolbar.buttons[.airDrop]?.accessibilityLabel() == CaptureAction.airDrop.label)
+    #expect(toolbar.buttons[.airDrop]?.image?.isTemplate == true)
     for button in toolbar.buttons.values { #expect(toolbar.bounds.contains(button.frame)) }
 }
 
+@Test @MainActor func captureAirDropOffersOnlyTheFinalImage() async throws {
+    let image = try sample(flat: true)
+    let selection = CGRect(x: 20, y: 10, width: 60, height: 50)
+    let mask = CaptureMark(action: .block, color: .red, points: [CGPoint(x: 21,y: 11), CGPoint(x: 40,y: 30)])
+    let cropped = try #require(CaptureRender.flatten(image, bounds: CGRect(x: 0,y: 0,width: 200,height: 128),
+                                                     selection: selection, marks: [mask]))
+    for gif in [false, true] {
+        let bytes = try CaptureFiles.encode(gif ? [image, try sample()] : [cropped], fps: gif ? 15 : nil)
+        let item = CaptureAirDrop.Payload(bytes, gif: gif).item
+        let type: UTType = gif ? .gif : .png
+        #expect(item.registeredTypeIdentifiers == [type.identifier])
+        #expect(item.suggestedName?.hasPrefix("PimTap ") == true)
+        #expect(item.suggestedName?.hasSuffix(gif ? ".gif" : ".png") == false)
+        if ProcessInfo.processInfo.environment["PIMTAP_CAPTURE_FIXTURE"] != nil {
+            let service = try #require(NSSharingService(named: .sendViaAirDrop))
+            #expect(service.canPerform(withItems: [item]))
+        }
+        let data: Data? = await withCheckedContinuation { continuation in
+            item.loadDataRepresentation(forTypeIdentifier: type.identifier) { data, _ in continuation.resume(returning: data) }
+        }
+        #expect(data == bytes)
+        let source = try #require(CGImageSourceCreateWithData(bytes as CFData, nil))
+        #expect(CGImageSourceGetCount(source) == (gif ? 2 : 1))
+        if !gif {
+            let frame = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+            #expect(frame.width == 60 && frame.height == 50)
+            #expect(try #require(NSBitmapImageRep(cgImage: frame).colorAt(x: 8, y: 8)).redComponent < 0.01)
+        }
+    }
+}
+
+// Exercise delegate ordering without opening a real recipient picker.
+private final class TestAirDropService: NSSharingService {
+    override func canPerform(withItems items: [Any]?) -> Bool { items?.count == 1 && items?.first is NSItemProvider }
+    override func perform(withItems items: [Any]) {}
+}
+
+@Test @MainActor func captureAirDropHandlesCancellationAndLateCallbacks() async throws {
+    let share = CaptureAirDrop()
+    let bytes = try CaptureFiles.encode([sample()])
+    #expect(await share.share(.init(bytes, gif: false), using: nil) == .failed)
+    var previous: NSSharingService?
+    for index in 0...5 {
+        let item = CaptureAirDrop.Payload(bytes, gif: false)
+        let service = TestAirDropService(title: "Test", image: NSImage(), alternateImage: nil) {}
+        let task = Task { await share.share(item, using: service) }
+        for _ in 0..<100 where !share.active { await Task.yield() }
+        try #require(share.active)
+        #expect(service.delegate === share)
+        #expect(await share.share(item, using: service) == .failed)
+        if let previous { share.sharingService(previous, didShareItems: []) }
+        #expect(share.active)
+        switch index {
+        case 0: share.cancel()
+        case 1: share.sharingService(service, didFailToShareItems: [], error: CocoaError(.userCancelled))
+        case 2: share.sharingService(service, didFailToShareItems: [], error: URLError(.cancelled))
+        case 3:
+            let cancelled = NSError(domain: NSOSStatusErrorDomain, code: -128)
+            let wrapper = NSError(domain: "Test", code: 1, userInfo: [NSUnderlyingErrorKey: cancelled])
+            share.sharingService(service, didFailToShareItems: [], error: wrapper)
+        case 4: share.sharingService(service, didFailToShareItems: [], error: CocoaError(.fileReadUnknown))
+        default: share.sharingService(service, didShareItems: [])
+        }
+        #expect(await task.value == (index < 4 ? .cancelled : index == 4 ? .failed : .shared))
+        #expect(!share.active && service.delegate == nil)
+        let lateRead: Data? = await withCheckedContinuation { continuation in
+            item.item.loadDataRepresentation(forTypeIdentifier: UTType.png.identifier) { data, _ in continuation.resume(returning: data) }
+        }
+        #expect(lateRead == (index == 5 ? bytes : nil))
+        previous = service
+    }
+}
 
 @Test @MainActor func captureOffscreenLayout() throws {
     guard let path = ProcessInfo.processInfo.environment["PIMTAP_CAPTURE_FIXTURE"],
@@ -340,6 +432,14 @@ private func sample(_ start: Int = 0, flat: Bool = false) throws -> CGImage {
         let bars = canvas.subviews.compactMap { $0 as? CaptureBar }
         let modes = try #require(bars.first { $0.buttons[.window] != nil })
         let actions = try #require(bars.first { $0.buttons[.copy] != nil })
+        let share = try #require(actions.buttons[.airDrop])
+        #expect(actions.buttons[.scroll]?.frame.minY == actions.buttons[.gif]?.frame.minY)
+        #expect(actions.frame.height <= 86)
+        var output: CaptureAction?
+        canvas.perform = { output = $0 }
+        share.performClick(nil)
+        #expect(output == .airDrop && canvas.selection == canvas.windows.first)
+        #expect(actions.buttons[.copy]?.prominent == true && !share.prominent)
         #expect(!modes.isHidden && !actions.isHidden)
         #expect(!modes.frame.intersects(actions.frame))
         #expect(canvas.bounds.contains(modes.frame) && canvas.bounds.contains(actions.frame))
@@ -388,6 +488,8 @@ private func sample(_ start: Int = 0, flat: Bool = false) throws -> CGImage {
     _ = app.prepareForScreenshot()
     #expect(app.hasSession && app.pinned && app.session.text == "128 * 3")
     app.pinned = false
+    _ = app.prepareForScreenshot(keepVisible: true)
+    #expect(app.hasSession && !app.pinned && app.session.text == "128 * 3")
     #expect(app.prepareForScreenshot() == nil)
     #expect(!app.hasSession)
 }

@@ -1308,6 +1308,8 @@
 "capture.pin" = "钉图";
 "capture.save" = "保存";
 "capture.saveAs" = "另存为…";
+"capture.airDrop" = "隔空投送…";
+"capture.airDropError" = "无法通过隔空投送分享。请检查 Wi-Fi 和蓝牙后重试，或按 ⌘S 保存。";
 "capture.copy" = "复制";
 "capture.minus" = "缩小";
 "capture.plus" = "放大";

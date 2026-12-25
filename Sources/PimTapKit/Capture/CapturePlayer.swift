@@ -172,16 +172,21 @@ import AppKit
         imageView.image = NSImage(cgImage:image,size:size)
         if !preview.isVisible { preview.order(.below, relativeTo: panel.windowNumber) }
     }
+    static func resultActions(in bar: CaptureBar, gif: Bool) {
+        if gif { bar.action(.replay); bar.action(.retry, title: true) }
+        else { bar.action(.back); bar.action(.pin, title: true) }
+        bar.divider()
+        bar.action(.save, title: gif, primary: gif); bar.action(.saveAs); bar.action(.airDrop)
+        bar.divider()
+        if !gif { bar.action(.copy, title: true, primary: true) }
+    }
     private func controls() {
         bar = CaptureBar(limit: visible.width - 12)
         bar.perform = { [weak self] in self?.choose($0) }
         if hiddenPreview {
             bar.action(.resume, title:true, primary:true)
         } else if finished {
-            if fps != nil { bar.action(.replay); bar.action(.retry,title:true) }
-            else { bar.action(.back); bar.action(.pin,title:true) }
-            bar.divider(); bar.action(.save,title:fps != nil,primary:fps != nil); bar.action(.saveAs)
-            if fps == nil { bar.action(.copy,title:true,primary:true) }
+            Self.resultActions(in: bar, gif: fps != nil)
         } else {
             bar.add(status, width: 268); bar.divider()
             if fps != nil {

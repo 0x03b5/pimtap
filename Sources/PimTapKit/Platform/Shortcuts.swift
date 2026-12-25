@@ -85,6 +85,7 @@ final class HotKeys {
     static let signature: OSType = 0x50494D54 // PIMT
     private var serial: UInt32 = 0
     private var handler: EventHandlerRef?
+    private var menuTimer: Timer?
     private var entries: [HotTarget: Registration] = [:]
     private var held = Set<UInt32>()
     var onPress: ((HotTarget) -> Void)?
@@ -109,6 +110,39 @@ final class HotKeys {
                 return owner.receive(id: id, down: down)
             }
         }, events.count, &events, Unmanaged.passUnretained(self).toOpaque(), &handler)
+    }
+
+    // AppKit defers Carbon delivery while NSMenu tracks the pointer. Only drain
+    // this app's registered screenshot press/release, leaving all other events
+    // queued for normal dispatch. No keyboard monitoring permission is needed.
+    func trackStatusMenu(_ open: Bool) {
+        menuTimer?.invalidate(); menuTimer = nil
+        guard open, entries[.capture] != nil else { return }
+        let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.receiveMenuShortcut() }
+        }
+        menuTimer = timer
+        RunLoop.main.add(timer, forMode: .eventTracking)
+    }
+
+    private func receiveMenuShortcut() {
+        guard let registration = entries[.capture] else { return }
+        var expected = EventHotKeyID(signature: Self.signature, id: registration.id)
+        let queue = GetMainEventQueue()
+        while let event = FindSpecificEventInQueue(queue, { event, context in
+            guard let event, let context, GetEventClass(event) == UInt32(kEventClassKeyboard),
+                  GetEventKind(event) == UInt32(kEventHotKeyPressed) || GetEventKind(event) == UInt32(kEventHotKeyReleased)
+            else { return false }
+            let expected = context.load(as: EventHotKeyID.self)
+            var actual = EventHotKeyID()
+            let status = GetEventParameter(event, UInt32(kEventParamDirectObject), UInt32(typeEventHotKeyID), nil,
+                                           MemoryLayout<EventHotKeyID>.size, nil, &actual)
+            return DarwinBoolean(status == noErr && actual.signature == expected.signature && actual.id == expected.id)
+        }, &expected) {
+            let down = GetEventKind(event) == UInt32(kEventHotKeyPressed)
+            guard RemoveEventFromQueue(queue, event) == noErr else { break }
+            _ = receive(id: registration.id, down: down)
+        }
     }
 
     private func receive(id: UInt32, down: Bool) -> OSStatus {
@@ -177,6 +211,7 @@ final class HotKeys {
     }
 
     func stop() {
+        trackStatusMenu(false)
         for registration in entries.values { UnregisterEventHotKey(registration.handle) }
         entries.removeAll()
         held.removeAll()

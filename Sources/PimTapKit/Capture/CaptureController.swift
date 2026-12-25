@@ -3,14 +3,14 @@ import AppKit
 
 /// Exclude the entire host except for the specific panel the user left visible.
 /// Re-resolve the ID on every stream start so capture controls never enter the feed.
-@MainActor struct CaptureWindows {
+struct CaptureWindows {
     private let owners: [SCRunningApplication]
     let included: [SCWindow]
     let candidates: [SCWindow]
 
     // An ordered window can still be on another Space. Only the current
     // desktop may contribute a panel to an on-screen capture.
-    static func activePanel(_ panel: NSWindow?) -> NSWindow? {
+    @MainActor static func activePanel(_ panel: NSWindow?) -> NSWindow? {
         guard let panel, panel.isVisible, panel.isOnActiveSpace, !panel.isMiniaturized else { return nil }
         return panel
     }
@@ -19,23 +19,34 @@ import AppKit
         own ? windowID == sourceID : layer == 0
     }
 
-    init(_ content: SCShareableContent, including panel: NSWindow?, streaming: Bool = false) throws {
+    @MainActor init(_ content: SCShareableContent, including panel: NSWindow?, streaming: Bool = false) throws {
         let id = Self.activePanel(panel).flatMap { CGWindowID(exactly: $0.windowNumber) }
+        try self.init(content, panelID: id, menuIDs: [], requireHost: streaming || Self.hasVisiblePanel)
+    }
+
+    @MainActor static var hasVisiblePanel: Bool {
+        NSApp.windows.contains { $0 is KeyPanel && activePanel($0) != nil }
+    }
+
+    init(_ content: SCShareableContent, panelID id: CGWindowID?, menuIDs: Set<CGWindowID>, requireHost: Bool) throws {
         let pid = ProcessInfo.processInfo.processIdentifier
         let host = content.applications.first { $0.processID == pid } ??
             content.windows.lazy.compactMap(\.owningApplication).first { $0.processID == pid }
         // A hidden launcher can have no shareable windows. If we do have a
         // visible panel, never fall back to capturing the host unfiltered.
-        if host == nil && (streaming || id != nil || NSApp.windows.contains(where: { $0 is KeyPanel && Self.activePanel($0) != nil })) {
+        if host == nil && (requireHost || id != nil || !menuIDs.isEmpty) {
             throw CocoaError(.fileReadUnknown)
         }
         owners = host.map { [$0] } ?? []
         candidates = content.windows.filter { window in
-            window.isOnScreen && Self.isTarget(window.windowID, own: window.owningApplication?.processID == pid,
-                                             layer: window.windowLayer, including: id)
+            guard window.isOnScreen else { return false }
+            let own = window.owningApplication?.processID == pid
+            return (own && menuIDs.contains(window.windowID)) ||
+                Self.isTarget(window.windowID, own: own, layer: window.windowLayer, including: id)
         }
         included = candidates.filter { $0.owningApplication?.processID == pid }
-        if id != nil && included.isEmpty { throw CocoaError(.fileReadUnknown) }
+        if let id, !included.contains(where: { $0.windowID == id }) { throw CocoaError(.fileReadUnknown) }
+        if !menuIDs.isEmpty && !included.contains(where: { menuIDs.contains($0.windowID) }) { throw CocoaError(.fileReadUnknown) }
     }
 
     func filter(for display: SCDisplay) -> SCContentFilter {
@@ -56,11 +67,13 @@ import AppKit
     private var session = UUID()
     private var loading: Task<Void, Never>?
     private var saving: Task<Void, Never>?
+    private let airDrop = CaptureAirDrop()
     private var picker: NSSavePanel?
     private var player: CapturePlayer?
     private var pin: CapturePin?
     private var receipt: KeyPanel?
     private var accessAlert: Dialog?
+    var sourceReleased: ((NSWindow) -> Void)?
     var directory: () -> URL? = { nil }
     var active: Bool { accessAlert != nil || loading != nil || !surfaces.isEmpty || player != nil || picker != nil || saving != nil }
 
@@ -80,10 +93,15 @@ import AppKit
         NSApp.activate(ignoringOtherApps: true)
         window.center()
     }
-    func focusDialog() {
+    func focusDialog(resumeCapture: Bool = false) {
         if let picker {
             NSApp.activate(ignoringOtherApps: true)
             picker.makeKeyAndOrderFront(nil)
+        } else if airDrop.active {
+            // If the system picker closed without completing, a new screenshot
+            // command can recover the draft. Other shortcuts only refocus it.
+            if resumeCapture && (NSApp.keyWindow == nil || NSApp.keyWindow is KeyPanel) { airDrop.cancel() }
+            NSApp.activate(ignoringOtherApps: true)
         } else if let accessAlert {
             accessAlert.makeKeyAndOrderFront(nil)
         } else if saving == nil {
@@ -117,12 +135,12 @@ import AppKit
 
     // ScreenCaptureKit makes no stacking-order guarantee. Match only the
     // eligible windows by ID against the system's front-to-back ordering.
-    static func windowFrames(_ windows: [SCWindow]) -> [CGRect] {
+    nonisolated static func windowFrames(_ windows: [SCWindow], menus: [CGWindowID: CGRect] = [:]) -> [CGRect] {
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
                                                     kCGNullWindowID) as? [[String: Any]] else {
-            return windows.map(\.frame)
+            return windows.map { menus[$0.windowID] ?? $0.frame }
         }
-        let frames = Dictionary(uniqueKeysWithValues: windows.map { ($0.windowID, $0.frame) })
+        let frames = Dictionary(uniqueKeysWithValues: windows.map { ($0.windowID, menus[$0.windowID] ?? $0.frame) })
         return list.compactMap { info in
             guard let id = info[kCGWindowNumber as String] as? CGWindowID,
                   (info[kCGWindowAlpha as String] as? NSNumber)?.doubleValue != 0 else { return nil }
@@ -130,81 +148,124 @@ import AppKit
         }
     }
 
-    func start(autoSnap: Bool = true, including panel: NSWindow? = nil) {
+    private weak var pendingMenu: NSMenu?
+    func menuDidClose() {
+        // The user dismissed the menu before the snapshot was ready.
+        guard pendingMenu != nil else { return }
+        pendingMenu = nil
+        session = UUID()
+        loading?.cancel(); loading = nil
+        clearSelection()
+    }
+
+    func start(autoSnap: Bool = true, including panel: NSWindow? = nil, menu: NSMenu? = nil) {
         guard !active else { focusDialog(); return }
         receipt?.orderOut(nil); receipt = nil
         if !CGPreflightScreenCaptureAccess() {
-            // Do not put an application alert over the asynchronous system prompt.
-            let key = "PimTapRequestedScreenAccess"
-            if UserDefaults.standard.bool(forKey: key) { accessHelp() }
-            else {
-                UserDefaults.standard.set(true, forKey: key)
-                _ = CGRequestScreenCaptureAccess()
+            menu?.cancelTrackingWithoutAnimation()
+            let token = session
+            RunLoop.main.perform(inModes: [.default]) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.session == token, !self.active else { return }
+                    let key = "PimTapRequestedScreenAccess"
+                    if UserDefaults.standard.bool(forKey: key) { self.accessHelp() }
+                    else {
+                        UserDefaults.standard.set(true, forKey: key)
+                        _ = CGRequestScreenCaptureAccess()
+                    }
+                }
             }
             return
         }
         sourcePanel = CaptureWindows.activePanel(panel)
         restoreKey = sourcePanel?.isKeyWindow == true
         let token = session
+        if let menu {
+            freezeMenu(menu, autoSnap: autoSnap) { screens, id, frames in
+                try await CaptureStill.freeze(screens, panelID: id, menus: frames, requireHost: true)
+            }
+            return
+        }
         loading = Task { [weak self] in
             guard let self else { return }
-            defer { if session == token { loading = nil } }
             do {
                 try await Task.sleep(for: .milliseconds(110))
-                let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-                try Task.checkCancellation()
-                guard token == session else { return }
                 sourcePanel = CaptureWindows.activePanel(sourcePanel)
-                let windows = try CaptureWindows(content, including: sourcePanel)
-                let ordered = Self.windowFrames(windows.candidates)
-                for screen in NSScreen.screens {
-                    try Task.checkCancellation()
-                    guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32,
-                          let display = content.displays.first(where: { $0.displayID == id }) else { continue }
-                    let filter = windows.filter(for: display)
-                    let config = SCStreamConfiguration()
-                    let scale = screen.backingScaleFactor
-                    config.width = Int(screen.frame.width * scale); config.height = Int(screen.frame.height * scale)
-                    config.showsCursor = false
-                    let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-                    try Task.checkCancellation()
-                    guard token == session else { return }
-                    let panel = CapturePanel(title: L.text("capture.title"), size: screen.frame.size, floating: true)
-                    panel.coversDisplay = true
-                    panel.setFrame(screen.frame, display: false)
-                    panel.level = .screenSaver; panel.hasShadow = false; panel.acceptsMouseMovedEvents = true
-                    let canvas = CaptureCanvas(image: image, size: screen.frame.size, autoSnap: autoSnap)
-                    let origin = display.frame.origin
-                    canvas.windows = ordered.compactMap { window in
-                        let frame = window.offsetBy(dx: -origin.x, dy: -origin.y).intersection(canvas.bounds)
-                        return frame.width > 20 && frame.height > 20 ? frame : nil
+                let screens = NSScreen.screens.compactMap { CaptureStill.Screen($0) }
+                let id = sourcePanel.flatMap { CGWindowID(exactly: $0.windowNumber) }
+                let stills = try await CaptureStill.freeze(screens, panelID: id, menus: [:], requireHost: CaptureWindows.hasVisiblePanel)
+                present(.success(stills), token: token, autoSnap: autoSnap)
+            } catch { present(.failure(error), token: token, autoSnap: autoSnap) }
+        }
+    }
+
+    func freezeMenu(_ menu: NSMenu, autoSnap: Bool,
+                    snapshot: @escaping @Sendable ([CaptureStill.Screen], CGWindowID?, [CGWindowID: CGRect]) async throws -> [CaptureStill]) {
+        let token = session
+        pendingMenu = menu
+        let screens = NSScreen.screens.compactMap { CaptureStill.Screen($0) }
+        let id = sourcePanel.flatMap { CGWindowID(exactly: $0.windowNumber) }
+        let frames = CaptureStill.menuFrames()
+        loading = Task.detached(priority: .userInitiated) { [weak self] in
+            let result: Result<[CaptureStill], Error>
+            do {
+                guard !frames.isEmpty else { throw CocoaError(.fileReadUnknown) }
+                result = .success(try await snapshot(screens, id, frames))
+            } catch { result = .failure(error) }
+            guard !Task.isCancelled else { return }
+            RunLoop.main.perform(inModes: [.eventTracking, .default]) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.session == token, let menu = self.pendingMenu else { return }
+                    self.pendingMenu = nil
+                    menu.cancelTrackingWithoutAnimation()
+                    RunLoop.main.perform(inModes: [.default]) { [weak self] in
+                        MainActor.assumeIsolated { self?.present(result, token: token, autoSnap: autoSnap) }
                     }
-                    panel.contentView = canvas; panel.delegate = self
-                    canvas.perform = { [weak self, weak canvas] action in
-                        guard let self, let canvas, let target = surfaces.first(where: { $0.canvas === canvas }) else { return }
-                        handle(action, on: target)
-                    }
-                    canvas.onManualRegion = { [weak self, weak canvas] in
-                        for surface in self?.surfaces ?? [] where surface.canvas !== canvas { surface.canvas.disableAutoSnap() }
-                    }
-                    canvas.activate = { [weak self, weak canvas] hover in
-                        guard let self, let canvas else { return }
-                        if hover && surfaces.contains(where: { $0.canvas.active && !$0.canvas.canPreview }) { return }
-                        focus(canvas)
-                    }
-                    panel.intercept = { [weak canvas] event in canvas?.key(event) ?? false }
-                    surfaces.append(Surface(panel: panel, canvas: canvas, displayID: id, scale: scale))
                 }
-                let mouse = NSEvent.mouseLocation
-                guard let current = surfaces.first(where: { $0.panel.frame.contains(mouse) }) ?? surfaces.first else { throw CocoaError(.fileReadUnknown) }
-                for surface in surfaces { surface.panel.orderFrontRegardless() }
-                focus(current.canvas)
-                current.canvas.previewWindow(at: current.canvas.convert(current.panel.convertPoint(fromScreen: mouse), from: nil))
-            } catch {
-                guard token == session else { return }
-                clearSelection()
-                if Self.denied(error) { accessHelp() } else { notify(L.text("capture.unavailable")) }
             }
+        }
+    }
+
+    private func present(_ result: Result<[CaptureStill], Error>, token: UUID, autoSnap: Bool) {
+        guard token == session else { return }
+        defer { loading = nil }
+        do {
+            for still in try result.get() {
+                let screen = still.screen, image = still.image
+                let panel = CapturePanel(title: L.text("capture.title"), size: screen.frame.size, floating: true)
+                panel.coversDisplay = true
+                panel.setFrame(screen.frame, display: false)
+                panel.level = .screenSaver; panel.hasShadow = false; panel.acceptsMouseMovedEvents = true
+                let canvas = CaptureCanvas(image: image, size: screen.frame.size, autoSnap: autoSnap)
+                let origin = still.origin
+                canvas.windows = still.windows.compactMap { window in
+                    let frame = window.offsetBy(dx: -origin.x, dy: -origin.y).intersection(canvas.bounds)
+                    return frame.width > 20 && frame.height > 20 ? frame : nil
+                }
+                panel.contentView = canvas; panel.delegate = self
+                canvas.perform = { [weak self, weak canvas] action in
+                    guard let self, let canvas, let target = surfaces.first(where: { $0.canvas === canvas }) else { return }
+                    handle(action, on: target)
+                }
+                canvas.onManualRegion = { [weak self, weak canvas] in
+                    for surface in self?.surfaces ?? [] where surface.canvas !== canvas { surface.canvas.disableAutoSnap() }
+                }
+                canvas.activate = { [weak self, weak canvas] hover in
+                    guard let self, let canvas else { return }
+                    if hover && surfaces.contains(where: { $0.canvas.active && !$0.canvas.canPreview }) { return }
+                    focus(canvas)
+                }
+                panel.intercept = { [weak canvas] event in canvas?.key(event) ?? false }
+                surfaces.append(Surface(panel: panel, canvas: canvas, displayID: screen.id, scale: screen.scale))
+            }
+            let mouse = NSEvent.mouseLocation
+            guard let current = surfaces.first(where: { $0.panel.frame.contains(mouse) }) ?? surfaces.first else { throw CocoaError(.fileReadUnknown) }
+            for surface in surfaces { surface.panel.orderFrontRegardless() }
+            focus(current.canvas)
+            current.canvas.previewWindow(at: current.canvas.convert(current.panel.convertPoint(fromScreen: mouse), from: nil))
+        } catch {
+            clearSelection()
+            if Self.denied(error) { accessHelp() } else { notify(L.text("capture.unavailable")) }
         }
     }
 
@@ -228,12 +289,17 @@ import AppKit
            surfaces.contains(where: { $0.panel === event.window }) { return }
         clearSelection()
     }
-    private func clearSelection(restore: Bool = false) {
+    private func hideSurfaces() {
         let old = surfaces; surfaces = []
         for surface in old { surface.panel.delegate = nil; surface.panel.orderOut(nil) }
+    }
+    private func clearSelection(restore: Bool = false) {
+        hideSurfaces()
+        let previous = sourcePanel
         if restore && restoreKey, let sourcePanel { Self.restoreFocus(to: sourcePanel) }
         sourcePanel = nil
         restoreKey = false
+        if let previous { sourceReleased?(previous) }
     }
     static func restoreFocus(to window: NSWindow) {
         guard window.isVisible, window.isOnActiveSpace, !window.isKeyWindow, NSApp.keyWindow == nil else { return }
@@ -241,10 +307,12 @@ import AppKit
     }
     @objc func clear() {
         session = UUID()
+        pendingMenu = nil
         accessAlert?.end(false)
         accessAlert = nil
         loading?.cancel(); loading = nil
         saving?.cancel(); saving = nil
+        airDrop.cancel()
         picker?.cancel(nil); picker = nil
         receipt?.orderOut(nil); receipt = nil
         clearSelection()
@@ -263,16 +331,17 @@ import AppKit
             let view = CapturePlayer(frame: rect, fps: action == .record ? canvas.fps : nil, sourcePanel: sourcePanel)
             view.permissionDenied = { [weak self, weak view] in
                 guard let self, let view, view === player else { return }
-                view.close(); player = nil; accessHelp()
+                view.close(); player = nil; clearSelection(); accessHelp()
             }
             view.perform = { [weak self, weak view] action, images, fps in
                 guard let self, let view, view === player else { return }
-                if action == .close { view.close(); player = nil; return }
+                if action == .close { view.close(); player = nil; clearSelection(); return }
                 export(action, images: images, fps: fps, source: view.panel, frame: rect)
             }
             // The user may switch to a different app to scroll or record.
             // Release the still selection without taking focus back from it.
-            clearSelection()
+            hideSurfaces()
+            restoreKey = false
             player = view
             view.start(displayID: surface.displayID, area: area, scale: surface.scale)
             return
@@ -300,8 +369,7 @@ import AppKit
             pin = pinned; pinned.show()
             return
         }
-        let filename = CaptureFiles.filename(gif: fps != nil)
-        let directory = directory()
+        let directory = action == .save || action == .saveAs ? directory() : nil
         saving = Task { [weak self] in
             guard let self, token == session else { return }
             defer { if token == session { saving = nil } }
@@ -314,6 +382,7 @@ import AppKit
             source.orderOut(nil)
             @MainActor func restore() {
                 guard token == session else { return }
+                if action == .airDrop { NSApp.activate(ignoringOtherApps: true) }
                 if !fromPin { for surface in surfaces { surface.panel.orderFrontRegardless() } }
                 source.makeKeyAndOrderFront(nil)
                 preview?.restorePreview()
@@ -322,7 +391,7 @@ import AppKit
             if action == .saveAs {
                 let panel = NSSavePanel()
                 panel.allowedContentTypes = [fps == nil ? .png : .gif]
-                panel.nameFieldStringValue = filename
+                panel.nameFieldStringValue = CaptureFiles.filename(gif: fps != nil)
                 panel.directoryURL = CaptureFiles.pickerDirectory(directory)
                 picker = panel
                 prepareDialog(panel)
@@ -337,26 +406,38 @@ import AppKit
                 let encoding = Task.detached(priority: .userInitiated) { try CaptureFiles.encode(images, fps: fps) }
                 let data = try await withTaskCancellationHandler { try await encoding.value } onCancel: { encoding.cancel() }
                 guard token == session, !Task.isCancelled else { return }
-                let receipt: String
+                if action == .airDrop {
+                    receipt?.orderOut(nil); receipt = nil
+                    NSApp.activate(ignoringOtherApps: true)
+                    let outcome = await airDrop.share(CaptureAirDrop.Payload(data, gif: fps != nil))
+                    guard token == session else { return }
+                    if outcome == .shared { finish() }
+                    if fromPin || outcome != .shared { restore() }
+                    if outcome == .failed { notify(L.text("capture.airDropError")) }
+                    return
+                }
+                let message: String
                 if action == .copy {
                     guard ClipBoard.write(Clip(png: data), to: .general, rich: false) else { throw CocoaError(.fileWriteUnknown) }
-                    receipt = L.text("capture.copied")
+                    message = L.text("capture.copied")
                 } else {
+                    let filename = CaptureFiles.filename(gif: fps != nil)
                     let chosen = destination
                     let saved = try await Task.detached(priority: .userInitiated) {
                         if let chosen { try data.write(to: chosen, options: .atomic); return chosen }
                         return try CaptureFiles.save(data, named: filename, in: directory)
                     }.value
-                    receipt = L.text("capture.saved", saved.lastPathComponent)
+                    message = L.text("capture.saved", saved.lastPathComponent)
                 }
                 guard token == session else { return }
                 finish()
                 if fromPin { restore() }
-                notify(receipt)
+                notify(message)
             } catch {
                 guard token == session else { return }
                 restore()
-                notify(action == .copy ? L.text("capture.failed") : L.text("capture.saveError",error.localizedDescription))
+                if action == .airDrop { notify(L.text("capture.airDropError")) }
+                else { notify(action == .copy ? L.text("capture.failed") : L.text("capture.saveError",error.localizedDescription)) }
             }
         }
     }

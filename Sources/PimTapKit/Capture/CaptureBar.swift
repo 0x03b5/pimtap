@@ -2,7 +2,7 @@ import AppKit
 
 enum CaptureAction: String, CaseIterable {
     case region, window, full, close, move, rect, ellipse, arrow, pen, text, block, color, undo
-    case scroll, gif, pin, save, saveAs, copy, minus, plus, done, back, record, pause, resume, stop, replay, retry
+    case scroll, gif, pin, save, saveAs, airDrop, copy, minus, plus, done, back, record, pause, resume, stop, replay, retry
 
     var label: String { L.text("capture.\(rawValue)") }
     var symbol: String {
@@ -25,6 +25,7 @@ enum CaptureAction: String, CaseIterable {
         case .pin: "pin"
         case .save: "square.and.arrow.down"
         case .saveAs: "square.and.arrow.down.on.square"
+        case .airDrop: "square.and.arrow.up"
         case .copy: "doc.on.doc"
         case .minus: "minus"
         case .plus: "plus"
@@ -99,12 +100,35 @@ private final class CaptureButton: Button {
 
 /// The bar uses the same button and keyboard highlight as the launcher.
 final class CaptureBar: Canvas {
+    // The service icon is a full-color app tile. Use a template matching the
+    // other toolbar glyphs on systems without an AirDrop symbol.
+    private static let airDropIcon: NSImage = {
+        if let symbol = NSImage(systemSymbolName: "airdrop", accessibilityDescription: nil) {
+            return symbol.withSymbolConfiguration(.init(pointSize: 16, weight: .medium)) ?? symbol
+        }
+        let icon = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
+            NSColor.black.set()
+            for radius: CGFloat in [2.3, 5, 7.7] {
+                let arc = NSBezierPath()
+                arc.appendArc(withCenter: CGPoint(x: 9, y: 9.5), radius: radius, startAngle: -42, endAngle: 222)
+                arc.lineCapStyle = .round; arc.lineWidth = 1.35; arc.stroke()
+            }
+            let arrow = NSBezierPath()
+            arrow.move(to: CGPoint(x: 9, y: 8)); arrow.line(to: CGPoint(x: 5, y: 1))
+            arrow.line(to: CGPoint(x: 13, y: 1)); arrow.close(); arrow.fill()
+            return true
+        }
+        icon.isTemplate = true
+        return icon
+    }()
+
     private let content = Canvas()
     private(set) var buttons: [CaptureAction: Button] = [:]
     var perform: ((CaptureAction) -> Void)?
     private var offset: CGFloat = 6
     private var row: CGFloat = 6
     private var widest: CGFloat = 0
+    private var pendingDivider = false
     private let limit: CGFloat
     private var material: NSView?
 
@@ -151,21 +175,28 @@ final class CaptureBar: Canvas {
     }
 
     func add(_ view: NSView, width: CGFloat, height: CGFloat = 36) {
-        if offset > 6 && offset + width + 6 > limit { offset = 6; row += 38 }
+        let gap: CGFloat = limit < 440 ? 0 : 2
+        let separator: CGFloat = pendingDivider ? 7 + gap : 0
+        if offset > 6 && offset + separator + width + 6 > limit {
+            offset = 6; row += 38
+        } else if pendingDivider {
+            let line = Line()
+            content.addSubview(line)
+            line.place(offset + 3, row + 8, 1, 20)
+            offset += separator
+        }
+        pendingDivider = false
         content.addSubview(view)
         let height = view is NSTextField ? min(height, 20) : height
         view.place(offset, row + (36 - height) / 2, width, height)
-        offset += width + 2
-        widest = max(widest, offset + 4)
+        widest = max(widest, offset + width + 6)
+        offset += width + gap
         setFrameSize(NSSize(width: widest, height: row + 42))
         material?.frame = bounds
         content.frame = bounds
     }
-    func divider() {
-        offset += 3
-        add(Line(), width: 1, height: 20)
-        offset += 3
-    }
+    // Wait for the next control's actual width. A row break replaces the divider.
+    func divider() { pendingDivider = true }
     func updateTarget() {
         for (id, button) in buttons where button.prominent {
             let focus = window?.firstResponder
@@ -178,6 +209,7 @@ final class CaptureBar: Canvas {
     func action(_ id: CaptureAction, title: Bool = false, selected: Bool = false, primary: Bool = false) -> Button {
         let text = title ? id.label + (primary ? " ↩" : "") : ""
         let button = CaptureButton(text, icon: id.symbol, hint: id.hint, size: 16) { [weak self] in self?.perform?(id) }
+        if id == .airDrop { button.image = Self.airDropIcon }
         button.recordingAction = id == .record || id == .stop
         button.plainColor = id == .record || id == .stop ? .systemRed : .labelColor
         button.currentlySelected = selected || primary

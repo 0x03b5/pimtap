@@ -11,7 +11,8 @@ final class MenuRabbit: NSObject, NSViewToolTipOwner {
     var hint = ""
     private var tracking: NSTrackingArea?
     private var hovering = false
-    private weak var trackingMenu: NSMenu?
+    var onTracking: ((Bool) -> Void)?
+    private(set) weak var trackingMenu: NSMenu?
     private var animation: Task<Void, Never>?
     private lazy var frames = idle.map { image in
         (1..<20).map { Self.frame(image, at: CGFloat($0) / 20) }
@@ -80,6 +81,7 @@ final class MenuRabbit: NSObject, NSViewToolTipOwner {
             guard menu === trackingMenu else { return }
             trackingMenu = nil
         }
+        onTracking?(trackingMenu != nil)
         reset()
     }
 
@@ -100,6 +102,7 @@ final class MenuRabbit: NSObject, NSViewToolTipOwner {
     }
 
     func detach() {
+        onTracking?(false); onTracking = nil; trackingMenu = nil
         reset()
         if let hintTag { item?.button?.removeToolTip(hintTag) }
         hintTag = nil

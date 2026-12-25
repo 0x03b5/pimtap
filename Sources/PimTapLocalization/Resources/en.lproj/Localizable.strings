@@ -1308,6 +1308,8 @@
 "capture.pin" = "Pin";
 "capture.save" = "Save";
 "capture.saveAs" = "Save As…";
+"capture.airDrop" = "AirDrop…";
+"capture.airDropError" = "Couldn’t share via AirDrop. Check Wi-Fi and Bluetooth and try again, or press ⌘S to save.";
 "capture.copy" = "Copy";
 "capture.minus" = "Zoom out";
 "capture.plus" = "Zoom in";

@@ -40,6 +40,14 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         super.init()
         automation.diagnostics = diagnostics
         capture.directory = { [weak self] in self?.store.value.captureDirectory }
+        capture.sourceReleased = { [weak self] panel in
+            guard let self, panel === launcher.panel, !panel.isKeyWindow else { return }
+            launcher.dismissOnBlur()
+        }
+        launcher.takingScreenshot = { [weak self] in
+            guard let self else { return false }
+            return capture.sourcePanel === launcher.panel
+        }
         settings.takingScreenshot = { [weak self] in
             guard let self else { return false }
             return capture.sourcePanel === settings.panel
@@ -242,6 +250,10 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = main
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let status { menuRabbit = MenuRabbit(item: status, image: Style.menuIcon()) }
+        menuRabbit?.onTracking = { [weak self] open in
+            self?.keys.trackStatusMenu(open)
+            if !open { self?.capture.menuDidClose() }
+        }
         status?.button?.setAccessibilityLabel(AppLocations.current.name)
     }
 
@@ -434,17 +446,17 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         return session.bookmarks.first { $0.id == saved.id }
     }
 
-    private func beginCapture() {
+    private func beginCapture(shortcut: Bool = false) {
         guard store.value.enabled(.capture) else { return }
-        if capture.active { capture.focusDialog(); return }
+        if capture.active { capture.focusDialog(resumeCapture: true); return }
         guard !utilities.blockingKeys, !settings.handlesShortcut(.capture), launcher.openDialog == nil,
               !launcher.field.isComposing, launcher.pluginProcess == nil, releaseClips() else { return }
-        let source = settings.isOpen ? settings.panel : launcher.prepareForScreenshot()
-        capture.start(autoSnap: store.value.autoSnapEnabled, including: source)
+        let source = settings.isOpen ? settings.panel : launcher.prepareForScreenshot(keepVisible: shortcut)
+        capture.start(autoSnap: store.value.autoSnapEnabled, including: source, menu: shortcut ? menuRabbit?.trackingMenu : nil)
     }
 
     private func trigger(_ target: HotTarget) {
-        if capture.active { capture.focusDialog(); return }
+        if capture.active { capture.focusDialog(resumeCapture: target == .capture); return }
         guard !utilities.blockingKeys else { return }
         if settings.handlesShortcut(target) {
             settings.handleRegisteredShortcut(keys.active(target))
@@ -455,7 +467,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         if target != .clipboard, !releaseClips() { return }
         switch target {
         case .clipboard: toggleClips()
-        case .capture: beginCapture()
+        case .capture: beginCapture(shortcut: true)
         case .launcher: launcher.toggle()
         case .item(let id):
             guard let binding = store.value.bindings.first(where: { $0.target.id == id }),
