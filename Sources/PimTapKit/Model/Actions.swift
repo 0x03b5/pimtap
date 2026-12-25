@@ -96,7 +96,7 @@ enum Action: String, CaseIterable {
             if disk.kind == .app {
                 let projects: [Action] = ProjectProvider.provider(for: disk) != nil ? [.projects] : []
                 return [running ? .activate : .open] + projects + [.reveal, .copyPath] + alias
-                    + (running && disk.bundleID != "com.apple.finder" ? [.quit] : [])
+                    + (running && !disk.isCurrentApplication && disk.bundleID != "com.apple.finder" ? [.quit] : [])
             }
             if disk.isPlaceholder { return [.copyPath, .reveal] }
             if disk.kind == .folder {

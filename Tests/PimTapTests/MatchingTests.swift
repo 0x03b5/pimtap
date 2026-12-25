@@ -64,6 +64,27 @@ import Testing
     }
 }
 
+@Test func pimTapAppLeadsMixedResultsForBothSpellings() throws {
+    let fixture = try Fixture()
+    defer { fixture.remove() }
+    let info = try fixture.file("PimTap.app/Contents/Info.plist")
+    try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": "org.pimtap.app"],
+                                       format: .xml, options: 0).write(to: info)
+    let app = try #require(AppCatalog.load(roots: [fixture.root], includeFinder: false).first)
+    let folder = Item(try fixture.folder("pimtap"))
+    let address = try #require(WebAddress("https://example.org"))
+    let tab = Tab(browser: .chrome, session: UUID(), profile: "fixture", window: 1, number: 1, address: address)
+    for term in ["pimtap", "pimtab"] {
+        let web = Item(.tab(tab), title: term, subtitle: "Chrome")
+        for scope in [Scope.root, .category(.all)] {
+            let query = Query(term, scope: scope, mode: .mixed)
+            #expect(query.match(app)?.rank == 1)
+            let hits = [web, folder, app].compactMap { query.match($0) }
+            #expect(query.ordered(hits, counts: [web.id: 10, folder.id: 20]).first?.id == app.id)
+        }
+    }
+}
+
 @Test func mixedSearchPromotesAppNamesButNotMetadata() throws {
     let fixture = try Fixture()
     defer { fixture.remove() }

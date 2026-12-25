@@ -626,9 +626,8 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         let token = UUID()
         requested = token
         let policy = store.value.applicationPolicy
-        let bundleID = Bundle.main.bundleIdentifier
         let job = Task.detached(priority: .userInitiated) {
-            AppCatalog.load(policy: policy.verified(), excluding: bundleID)
+            AppCatalog.load(policy: policy.verified())
         }
         scan = job
         Task { [weak self] in

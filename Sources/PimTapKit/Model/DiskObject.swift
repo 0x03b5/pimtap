@@ -37,6 +37,10 @@ struct DiskObject: Codable, Hashable, Sendable {
         return "\(kind.rawValue)/\(identity.volume)/\(identity.node)/\(identity.created).\(identity.nanos)/\(url.localPath)"
     }
 
+    var isCurrentApplication: Bool {
+        kind == .app && bundleID == Bundle.main.bundleIdentifier && url.localPath == Bundle.main.bundleURL.localPath
+    }
+
     var isHidden: Bool { url.pathComponents.contains { $0.hasPrefix(".") } }
     var canRemember: Bool { !isHidden && !isPlaceholder }
     var isSafeToOpen: Bool {

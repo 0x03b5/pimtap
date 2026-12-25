@@ -7,6 +7,7 @@ struct AppCatalog {
     static let safari = URL(fileURLWithPath: "/Applications/Safari.app", isDirectory: true)
     static let safariSystemPath = "/System/Cryptexes/App/System/Applications/Safari.app"
     private static let synonyms = [
+        "org.pimtap.app": ["PimTap", "PimTab"],
         "com.jetbrains.toolbox": ["JetBrains Toolbox", "tool", "Toolbox", "JetBrains Tools", "jbtool", "工具箱"],
         "com.jetbrains.intellij": ["IntelliJ IDEA", "IDEA", "IntelliJ"],
         "com.jetbrains.intellij.ce": ["IntelliJ IDEA CE", "IDEA", "IntelliJ"],
@@ -104,16 +105,16 @@ struct AppCatalog {
         return Item(.local(app), title: title, subtitle: subtitle, alternatives: names, keywords: [id])
     }
 
-    static func load(roots: [URL] = defaults, includeFinder: Bool = true, excluding: String? = nil) -> [Item] {
-        load(policy: FilePolicy(roots: roots), includeFinder: includeFinder, excluding: excluding)
+    static func load(roots: [URL] = defaults, includeFinder: Bool = true) -> [Item] {
+        load(policy: FilePolicy(roots: roots), includeFinder: includeFinder)
     }
 
-    static func load(policy: FilePolicy, includeFinder: Bool = true, excluding: String? = nil) -> [Item] {
+    static func load(policy: FilePolicy, includeFinder: Bool = true) -> [Item] {
         let roots = policy.roots
         var seen = Set<String>()
         var apps = [Item]()
         func add(_ url: URL) {
-            guard seen.insert(url.path).inserted, let app = application(at: url), app.object.local?.bundleID != excluding else { return }
+            guard seen.insert(url.path).inserted, let app = application(at: url) else { return }
             apps.append(app)
         }
         if includeFinder { add(finder) }

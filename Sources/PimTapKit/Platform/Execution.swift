@@ -125,8 +125,11 @@ extension PimTapController {
                 failure(L.text("execution.targetChangedOrUnavailablePress"), direct: direct)
                 return
             }
+            let opensLauncher = (action == .open || action == .activate) && item.object.local?.isCurrentApplication == true
             let success: Bool
-            if isCopy {
+            if opensLauncher {
+                success = true
+            } else if isCopy {
                 success = copyObject(item, as: action)
             } else if action == .reveal, let url = item.object.fileURL {
                 success = NSWorkspace.shared.selectFile(url.path, inFileViewerRootedAtPath: "")
@@ -150,7 +153,15 @@ extension PimTapController {
                 }
                 if direct || !session.browsingPath { onOpen?(item, direct ? nil : query) }
             }
-            finish(restore: isCopy)
+            if opensLauncher {
+                // Reuse the current launcher instead of reopening and then dismissing it.
+                executing = false
+                executionTask = nil
+                if hasSession { navigate { session.start() } }
+                else { show() }
+            } else {
+                finish(restore: isCopy)
+            }
         }
     }
 
