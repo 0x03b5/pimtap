@@ -1,17 +1,11 @@
 import AppKit
-import FinderSync
 import Testing
 @testable import PimTapFinder
 
-// A Finder extension running outside Finder has no default controller. A
-// multi-selection makes a menu without asking for app icons on headless hosts.
-private final class TestFinderController: FIFinderSyncController, @unchecked Sendable {
-    override var directoryURLs: Set<URL>! {
-        get { [] }
-        set {}
-    }
-    override func targetedURL() -> URL? { URL(fileURLWithPath: "/") }
-    override func selectedItemURLs() -> [URL]? {
+// Use a multi-selection to avoid asking for app icons on headless hosts.
+private struct TestFinderContext: FinderMenuContext {
+    func targetedURL() -> URL? { URL(fileURLWithPath: "/") }
+    func selectedItemURLs() -> [URL]? {
         [URL(fileURLWithPath: "/System"), URL(fileURLWithPath: "/Library")]
     }
 }
@@ -37,8 +31,8 @@ private struct FinderSender: @unchecked Sendable {
 }
 
 @Test @MainActor func finderActionAcceptsBackgroundAndMainThreadCallbacks() async throws {
-    let controller = TestFinderController()
-    let finder = PimTapFinderSync(controller: { controller })
+    _ = NSApplication.shared
+    let finder = PimTapFinderSync(controller: { TestFinderContext() })
     let item = FinderCallbackItem(title: "", action: nil, keyEquivalent: "")
     var reads = 0
     item.record = { reads += 1 }

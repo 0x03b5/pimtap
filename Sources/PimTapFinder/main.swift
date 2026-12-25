@@ -2,11 +2,20 @@ import AppKit
 import FinderSupport
 import FinderSync
 
+// Only Finder can supply an extension context. Tests provide these two
+// queries without constructing an NSExtensionContext outside its host.
+protocol FinderMenuContext {
+    func targetedURL() -> URL?
+    func selectedItemURLs() -> [URL]?
+}
+
+extension FIFinderSyncController: FinderMenuContext {}
+
 // NSExtensionMain loads this principal class. Finder's Objective-C protocol
 // predates Swift isolation. All mutable state and all AppKit work stay on main.
 @objc(PimTapFinderSync)
 final class PimTapFinderSync: FIFinderSync, @unchecked Sendable {
-    private let controller: @Sendable () -> FIFinderSyncController
+    private let controller: @Sendable () -> any FinderMenuContext
     @MainActor private lazy var menus = FinderMenu()
 
     // The synchronous Finder callback only hands the finished menu back to
@@ -16,13 +25,13 @@ final class PimTapFinderSync: FIFinderSync, @unchecked Sendable {
     }
 
     override convenience init() {
-        self.init(controller: { .default() })
+        self.init(controller: { FIFinderSyncController.default() })
+        FIFinderSyncController.default().directoryURLs = [URL(fileURLWithPath: "/", isDirectory: true)]
     }
 
-    init(controller: @escaping @Sendable () -> FIFinderSyncController) {
+    init(controller: @escaping @Sendable () -> any FinderMenuContext) {
         self.controller = controller
         super.init()
-        controller().directoryURLs = [URL(fileURLWithPath: "/", isDirectory: true)]
         Task { @MainActor in _ = self.menus }
     }
 
