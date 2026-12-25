@@ -5,34 +5,30 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>PimTap</title>
         <sparkle:bundleIdentifier>org.pimtap.app</sparkle:bundleIdentifier>
         <item>
-            <title>0.7.0-beta.4</title>
-            <pubDate>Fri, 25 Dec 2026 17:11:59 +0800</pubDate>
-            <link>https://github.com/0x03b5/pimtap/releases/tag/v0.7.0-beta.4</link>
+            <title>0.7.0-beta.5</title>
+            <pubDate>Fri, 25 Dec 2026 20:59:25 +0800</pubDate>
+            <link>https://github.com/0x03b5/pimtap/releases/tag/v0.7.0-beta.5</link>
             <sparkle:channel>beta</sparkle:channel>
-            <sparkle:version>31</sparkle:version>
-            <sparkle:shortVersionString>0.7.0-beta.4</sparkle:shortVersionString>
+            <sparkle:version>32</sparkle:version>
+            <sparkle:shortVersionString>0.7.0-beta.5</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[## PimTap 0.7.0-beta.4 · 测试版
+            <description sparkle:format="markdown"><![CDATA[## PimTap 0.7.0-beta.5 · 测试版
 
-- **截取展开的菜单。** 打开 PimTap 菜单栏菜单或二级菜单后，直接按截图快捷键。画面会先定格，再进入选区。开启自动识别时，双击高亮的菜单即可复制。想同时截取两级菜单，可以拖动框选。
-- **搜索窗口无需置顶。** 按截图快捷键时，搜索框和当前结果会留在画面里。打开设置页时也能截图。直接点菜单里的「截图」或搜索 `shot` 启动，仍会收起菜单和未置顶的搜索窗口。
-- **通过隔空投送分享。** 点击「另存为」旁的「隔空投送」，在系统窗口选择接收设备。支持带标注和打码的选区、钉图、已拼接的长图和录好的 GIF，无需先保存。取消后可继续编辑或预览。
+- **减少更新后重复授权。** Apple Silicon 和 Intel 版从本次起使用同一张固定自签名证书，方便 macOS 在后续升级时识别 PimTap。主程序、访达扩展和配套服务均已切换签名。
+- **首次切换可能需要重新授权。** 更新后请按一次截图快捷键。如果系统询问，请在「系统设置 → 隐私与安全性 → 屏幕与系统音频录制」中允许 PimTap，按提示退出并重新打开。无需安装或信任任何证书。
+- **本次验证签名切换。** 可在「设置 → 关于 → 软件更新」选择「测试版」并检查更新。下一次使用同一证书升级时，再检查录屏权限是否保留。系统仍可能定期提醒你确认权限。
 
-在「设置 → 功能 → 截图设置」绑定截图快捷键。已安装 0.7.0 测试版的用户可在「设置 → 关于 → 软件更新」选择「测试版」并检查更新。0.6.x 用户如需试用，请先备份设置，退出 PimTap 后用下方 DMG 安装。
+## What’s new in beta 5
 
-## What’s new in beta 4
-
-- **Capture open menus.** Press your screenshot shortcut with the PimTap menu or a submenu open. PimTap freezes the screen before closing the menu. With automatic window detection enabled, double-click a highlighted menu to copy it, or drag across both menus to include them together.
-- **Capture the launcher without pinning it.** The shortcut keeps your search and results in view and also works in Settings. Choosing Screenshot from the menu or running `shot` still hides the menu and any unpinned launcher.
-- **Share via AirDrop.** Click AirDrop next to Save As and choose a device in the system window. Share an annotated or redacted selection, pinned image, finished scrolling capture or animated GIF without saving first. Cancel to resume editing or previewing.
-
-Set a shortcut in Settings → Features → Screenshot. On a 0.7.0 beta, select Beta in Settings → About → Software Update and check for updates. To try this beta from 0.6.x, back up your settings, quit PimTap and install from the DMG below.
+- **Fewer repeat permission requests after updates.** Both Apple Silicon and Intel releases now use the same fixed self-signed certificate to help macOS recognize PimTap across updates. This covers the app, its Finder extension and the accompanying service.
+- **The first switch may require permission again.** Try your screenshot shortcut after updating. If prompted, allow PimTap in System Settings → Privacy & Security → Screen & System Audio Recording, then quit and reopen as instructed. No certificate installation or trust changes are needed.
+- **This beta tests the transition.** Choose Beta in Settings → About → Software Update and check for updates. On the next update signed with this certificate, check whether screen recording access carries over. macOS may still show periodic reminders.
 ]]></description>
-            <enclosure url="https://github.com/0x03b5/pimtap/releases/download/v0.7.0-beta.4/PimTap-0.7.0-beta.4-arm64-update.zip" length="5151475" type="application/octet-stream" sparkle:edSignature="TyfrgXqqfJOq0dAydlc1lCl2MmPqiexS8aXsmotJBWHIFyASJHWrcGJW8jQx6CExcT9mb3xLKIKRG1H5lKqBCw=="></enclosure>
+            <enclosure url="https://github.com/0x03b5/pimtap/releases/download/v0.7.0-beta.5/PimTap-0.7.0-beta.5-arm64-update.zip" length="5156914" type="application/octet-stream" sparkle:edSignature="SNVDfFFmJjM6OexKuvVfr+jn5DoHslPiWwgwt6V8mTO69P3AoqK9fz6XGk3xdBkqYUZV3x7QvXrhC9x+M/ByDg=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: wszWJCsHh9JvDDzXamOZlgbfJZ0P7Y6SpsTpMDa/6bvw8WajAMrmlLiswZR+iyHEqocKCbwmtidWf+Ph5LBqCg==
-length: 3560
+edSignature: uAXrgtVGkd3X19LgwsikNOAUxEOeoFXApUHWKJgdNas6iitDyjsXl0ARlIRdcaT3wds7zNjvGTm0/wXEJ0hHCg==
+length: 3058
 -->
