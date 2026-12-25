@@ -21,7 +21,7 @@ let package = Package(
         .executableTarget(name: "PimTap", dependencies: ["PimTapKit"]),
         // Reference plugin logic is a test dependency only. App builds never link it.
         .target(name: "PluginLogic", dependencies: ["PimTapLocalization"], path: "Plugins/Logic"),
-        .testTarget(name: "PimTapTests", dependencies: ["PowerSupport", "PimTapKit", "PluginLogic", "FinderSupport"]),
+        .testTarget(name: "PimTapTests", dependencies: ["PowerSupport", "PimTapKit", "PluginLogic", "FinderSupport", "PimTapFinder"]),
         .executableTarget(name: "NativeSmoke", dependencies: ["PimTapKit", "FinderSupport"], path: "Tests/NativeSmoke"),
     ]
 )

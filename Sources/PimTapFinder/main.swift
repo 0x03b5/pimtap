@@ -6,6 +6,7 @@ import FinderSync
 // predates Swift isolation. All mutable state and all AppKit work stay on main.
 @objc(PimTapFinderSync)
 final class PimTapFinderSync: FIFinderSync, @unchecked Sendable {
+    private let controller: @Sendable () -> FIFinderSyncController
     @MainActor private lazy var menus = FinderMenu()
 
     // The synchronous Finder callback only hands the finished menu back to
@@ -14,28 +15,42 @@ final class PimTapFinderSync: FIFinderSync, @unchecked Sendable {
         let value: NSMenu?
     }
 
-    override init() {
+    override convenience init() {
+        self.init(controller: { .default() })
+    }
+
+    init(controller: @escaping @Sendable () -> FIFinderSyncController) {
+        self.controller = controller
         super.init()
-        FIFinderSyncController.default().directoryURLs = [URL(fileURLWithPath: "/", isDirectory: true)]
+        controller().directoryURLs = [URL(fileURLWithPath: "/", isDirectory: true)]
         Task { @MainActor in _ = self.menus }
+    }
+
+    // Finder can invoke both callbacks on its XPC queue. Consume the menu tag
+    // while the Finder context is valid, before a new menu can replace it.
+    private static func onMain<T: Sendable>(_ body: @MainActor @Sendable () -> T) -> T {
+        if Thread.isMainThread { return MainActor.assumeIsolated { body() } }
+        return DispatchQueue.main.sync { body() }
     }
 
     override func menu(for kind: FIMenuKind) -> NSMenu? {
         guard kind == .contextualMenuForItems || kind == .contextualMenuForContainer else { return nil }
-        let controller = FIFinderSyncController.default()
+        let controller = controller()
         let container = kind == .contextualMenuForContainer
         let target = controller.targetedURL()
         let selected = container ? nil : controller.selectedItemURLs()
-        let build = { @MainActor in
+        return Self.onMain {
             MenuResult(value: self.menus.make(container: container, target: target, selected: selected,
                                               owner: self, selector: #selector(self.chosen(_:))))
-        }
-        if Thread.isMainThread { return MainActor.assumeIsolated { build() }.value }
-        return DispatchQueue.main.sync { build() }.value
+        }.value
     }
 
-    @MainActor @objc private func chosen(_ sender: NSMenuItem) {
-        let controller = FIFinderSyncController.default()
-        menus.perform(tag: sender.tag, target: controller.targetedURL, selected: controller.selectedItemURLs)
+    // An @MainActor Objective-C entry point would trap before the first line
+    // of Swift executes when Finder delivers the action off the main thread.
+    @objc nonisolated private func chosen(_ sender: sending NSMenuItem) {
+        Self.onMain {
+            let controller = self.controller()
+            self.menus.perform(tag: sender.tag, target: controller.targetedURL, selected: controller.selectedItemURLs)
+        }
     }
 }

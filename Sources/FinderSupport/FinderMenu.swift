@@ -117,7 +117,10 @@ package final class FinderMenu {
             case let .open(application):
                 Task { await open(snapshot, with: application) }
             }
-        } catch { report(error) }
+        } catch {
+            // Let Finder finish its synchronous callback before showing a modal alert.
+            Task { @MainActor in report(error) }
+        }
     }
 
     static func copy(_ paths: String, to board: NSPasteboard) -> Bool {

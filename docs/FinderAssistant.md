@@ -50,6 +50,7 @@ swift build --product NativeSmoke
 ~~~
 
 - [单元测试](../Tests/PimTapTests/FinderTests.swift)覆盖位置、多选、特殊字符、不同应用类型、并发新建、链接、文件包、同名替换、保存面板落点、过期与重复请求。
+- [回调测试](../Tests/PimTapTests/FinderCallbackTests.swift)使用扩展实际注册的 Objective-C 菜单动作，从后台队列和主线程交替调用。测试使用无效标签，核对菜单项在主线程读取且能连续生成菜单，不改动系统剪贴板。
 - [原生检查](../Tests/NativeSmoke/FinderChecks.swift)覆盖菜单、快捷键、设置状态和应用投递。测试驱动使用开发包中的服务创建六种文件，再在单独的测试副本中确认英文文件名与中文回退。用 `swift run NativeSmoke --finder-checks --finder-images -AppleLanguages '(zh-Hans)'` 拍摄测试窗口，将 `zh-Hans` 改为 `en` 可拍英文。
 - [Office 模板检查](../Tests/Finder/templates.py)只需 Python 标准库。模板随源代码提供，构建和运行均无需 Python 文档库。更新模板时使用[离线生成脚本](../scripts/finder-templates.py)顶部列出的依赖，再检查部件和引用，用相应阅读器编辑、保存并重新打开。
-- 实机验收时，在访达分别右键空白处、文件、文件夹和多选项，核对菜单与上表。确认真实编辑器收到正确对象、终端工作目录正确。复查授权同意与拒绝、宿主退出与重启、扩展启停、系统升级、网络卷、外接卷和云端占位文件。已验证项与待测项见[验收记录](NativeValidation.md#访达右键助手)。
+- 实机验收时，在访达分别右键空白处、文件、文件夹和多选项，核对菜单与上表。从空白处进入终端后立即再次右键，检查菜单仍能展开。连续操作两次，再右键选中一个子目录。核对每次新终端的工作目录、扩展进程是否持续运行，以及编辑器收到的对象。复查授权同意与拒绝、宿主退出与重启、扩展启停、系统升级、网络卷、外接卷和云端占位文件。已验证项与待测项见[验收记录](NativeValidation.md#访达右键助手)。
