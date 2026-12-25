@@ -7857,7 +7857,13 @@
           `<button data-do="${cmd}" role="menuitem">${ic(symbol, 15)}${label}<span>${key}</span></button>`;
         $("menubar").insertAdjacentHTML(
           "beforeend",
-          `<div id="launcherMenu" role="menu" aria-label="PimTap">${entry("menuToggle", "search", active ? "收起启动器" : "显示启动器", activeKey("launcher") ? chordText(activeKey("launcher")) : "")}${entry("quickGuide", "guide", "快速上手…", "⌘/")}${entry("menuKeys", "keyboard", "快捷键设置…")}${entry("keysDemo", "reset", "试用首次设置…")}</div>`,
+          `<div id="launcherMenu" role="menu" aria-label="PimTap">
+            ${entry("menuToggle", "search", active ? "收起启动器" : "显示启动器", keySummary("launcher"))}
+            ${shortcuts.wanted.launcher && !activeKey("launcher") ? entry("menuSettings:keys", "keyboard", "重新设置唤起键…") : ""}
+            ${entry("menuSettings", "sliders", "设置…", "⌘,")}
+            ${entry("quickGuide", "guide", "快速上手…", "⌘/")}
+            ${entry("keysDemo", "reset", "试用首次设置…")}
+          </div>`,
         );
         $("launcherMenu").querySelector("button").focus({ preventScroll: true });
         syncDelivery();
@@ -11611,7 +11617,7 @@
         if (
           $("q") &&
           !$("sheet") &&
-          !["theme", "settings", "filter", "pin", "launcherMenu", "menuKeys", "keyObject"].includes(
+          !["theme", "settings", "filter", "pin", "launcherMenu", "menuSettings", "keyObject"].includes(
             k,
           )
         )
@@ -11628,9 +11634,9 @@
             if (s === v) return;
             if (v === "calc" && !commandReady(plugin("calc"))) return;
             return pushScope(v);
-          case "menuKeys":
+          case "menuSettings":
             if (!active) activateWindow();
-            return preferencePanel("keys");
+            return preferencePanel(v || "search");
           case "keysDemo":
             choose(4, false);
             return editKey("launcher", "first");

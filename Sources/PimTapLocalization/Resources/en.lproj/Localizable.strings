@@ -734,6 +734,7 @@
 "pimTapDelegate.resetCountForThisItem" = "Reset Count for This Item";
 "pimTapDelegate.searchSettings" = "Search Settings…";
 "pimTapDelegate.selectAll" = "Select All";
+"pimTapDelegate.settings" = "Settings…";
 "pimTapDelegate.shortcutInactive" = "Shortcut inactive";
 "pimTapDelegate.showLauncher" = "Show Launcher";
 "pimTapDelegate.sortedByNameInThis" = "Sorted by name in this folder";

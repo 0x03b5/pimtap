@@ -257,75 +257,87 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         status?.button?.setAccessibilityLabel(AppLocations.current.name)
     }
 
-    static func addCaptureItem(to menu: NSMenu, preferences: Preferences, hint: String, action: @escaping () -> Void) {
-        guard preferences.enabled(.capture) else { return }
-        menu.addItem(MenuItem(L.text("capture.title"), icon: "camera.viewfinder", hint: hint, action: action))
-    }
-
     func updateMenu() {
         let missingShortcut = store.value.shortcut != nil && keys.active(.launcher) == nil
         let key = keys.active(.launcher)?.display ?? (missingShortcut ? L.text("pimTapDelegate.launcherShortcutUnavailable") : L.text("pimTapDelegate.menuBarOnly"))
         let name = AppLocations.current.name
         let title = version.map { name + " " + $0 } ?? name
         menuRabbit?.hint = title + " · " + key
+        let clipKey = keys.active(.clipboard)?.display ?? (store.value.clips.shortcut == nil ? "" : L.text("pimTapDelegate.shortcutInactive"))
+        let clipState = store.value.clips.recording ? (clipMonitor?.needsPermission == true ? L.text("pimTapDelegate.needsAccess") : L.text("pimTapDelegate.recording")) : ""
+        status?.menu = Self.buildStatusMenu(
+            title: title, launcherHint: key, missingShortcut: missingShortcut,
+            preferences: store.value, clipHint: clipKey, clipState: clipState,
+            utilities: utilities, updateTitle: settings.updates.checkTitle,
+            captureHint: keys.active(.capture)?.display ?? "shot", capture: { [weak self] in self?.beginCapture() },
+            showLauncher: { [weak self] in
+                guard let self else { return }
+                if settings.isOpen { settings.focus() }
+                else if let dialog = launcher.openDialog { dialog.makeKeyAndOrderFront(nil) }
+                else if releaseClips() { launcher.show() }
+            },
+            toggleClips: { [weak self] in self?.toggleClips() },
+            quickStart: { [weak self] in
+                guard let self else { return }
+                if settings.isOpen { settings.focus(); return }
+                if let dialog = launcher.openDialog { dialog.makeKeyAndOrderFront(nil); return }
+                guard releaseClips() else { return }
+                launcher.show()
+                launcher.showGuide()
+            },
+            runUtility: { [weak self] command in
+                guard let self else { return }
+                if let dialog = launcher.openDialog { dialog.makeKeyAndOrderFront(nil); return }
+                if settings.isOpen { settings.focus(); return }
+                guard releaseClips(), launcher.pluginProcess == nil else { return }
+                utilities.run(command)
+            },
+            openSettings: { [weak self] page in self?.openSettings(page) },
+            refresh: { [weak self] in self?.refresh() },
+            checkUpdates: { [weak self] in
+                guard let self, releaseClips() else { return }
+                if let dialog = settings.presentedDialog ?? launcher.openDialog { dialog.makeKeyAndOrderFront(nil); return }
+                settings.updates.check()
+            },
+            quit: { NSApp.terminate(nil) }
+        )
+    }
+
+    static func buildStatusMenu(
+        title: String, launcherHint: String, missingShortcut: Bool,
+        preferences: Preferences, clipHint: String, clipState: String,
+        utilities: PowerController, updateTitle: String,
+        captureHint: String = "shot", capture: @escaping () -> Void = {},
+        showLauncher: @escaping () -> Void = {}, toggleClips: @escaping () -> Void = {},
+        quickStart: @escaping () -> Void = {}, runUtility: @escaping (PowerCommand) -> Void = { _ in },
+        openSettings: @escaping (SettingsPage) -> Void = { _ in }, refresh: @escaping () -> Void = {},
+        checkUpdates: @escaping () -> Void = {}, quit: @escaping () -> Void = {}
+    ) -> NSMenu {
         let menu = NSMenu(title: "PimTap")
         menu.addItem(.sectionHeader(title: title))
         utilities.addActiveItems(to: menu)
-        menu.addItem(MenuItem(L.text("pimTapDelegate.showLauncher"), icon: "magnifyingglass", hint: key) { [weak self] in
-            guard let self else { return }
-            if settings.isOpen { settings.focus() }
-            else if let dialog = launcher.openDialog { dialog.makeKeyAndOrderFront(nil) }
-            else if releaseClips() { launcher.show() }
-        })
-        Self.addCaptureItem(to: menu, preferences: store.value, hint: keys.active(.capture)?.display ?? "shot") { [weak self] in
-            self?.beginCapture()
-        }
-        if store.value.hasClips {
-            let clipKey = keys.active(.clipboard)?.display ?? (store.value.clips.shortcut == nil ? "" : L.text("pimTapDelegate.shortcutInactive"))
-            let clipState = store.value.clips.recording ? (clipMonitor?.needsPermission == true ? L.text("pimTapDelegate.needsAccess") : L.text("pimTapDelegate.recording")) : ""
-            menu.addItem(MenuItem(store.value.clipTitle + clipState, icon: "doc.on.clipboard", hint: clipKey) { [weak self] in
-                self?.toggleClips()
-            })
-        }
-        menu.addItem(MenuItem(L.text("pimTapDelegate.quickStart"), icon: "questionmark.circle", hint: "⌘/") { [weak self] in
-            guard let self else { return }
-            if settings.isOpen { settings.focus(); return }
-            if let dialog = launcher.openDialog { dialog.makeKeyAndOrderFront(nil); return }
-            guard releaseClips() else { return }
-            launcher.show()
-            launcher.showGuide()
-        })
-        utilities.addCommands(to: menu) { [weak self] command in
-            guard let self else { return }
-            if let dialog = launcher.openDialog { dialog.makeKeyAndOrderFront(nil); return }
-            if settings.isOpen { settings.focus(); return }
-            guard releaseClips(), launcher.pluginProcess == nil else { return }
-            utilities.run(command)
-        }
+        menu.addItem(MenuItem(L.text("pimTapDelegate.showLauncher"), icon: "magnifyingglass", hint: launcherHint, action: showLauncher))
         if missingShortcut {
-            menu.addItem(MenuItem(L.text("pimTapDelegate.launcherShortcutUnavailableSetAnother"), icon: "exclamationmark.triangle") { [weak self] in
-                self?.openSettings(.keys)
+            menu.addItem(MenuItem(L.text("pimTapDelegate.launcherShortcutUnavailableSetAnother"), icon: "exclamationmark.triangle") {
+                openSettings(.keys)
             })
         }
-        for page in SettingsPage.tabs {
-            if let section = page.section { menu.addItem(.sectionHeader(title: section)) }
-            let name = switch page {
-            case .general: L.text("pimTapDelegate.searchSettings")
-            case .features: L.text("pimTapDelegate.features")
-            case .plugins: L.text("pimTapDelegate.pluginCenter")
-            default: page.displayName + "…"
-            }
-            menu.addItem(MenuItem(name, icon: page.symbol) { [weak self] in self?.openSettings(page) })
+        if preferences.enabled(.capture) {
+            menu.addItem(MenuItem(L.text("capture.title"), icon: "camera.viewfinder", hint: captureHint, action: capture))
         }
+        if preferences.hasClips {
+            menu.addItem(MenuItem(preferences.clipTitle + clipState, icon: "doc.on.clipboard", hint: clipHint, action: toggleClips))
+        }
+        utilities.addCommands(to: menu, perform: runUtility)
+
         menu.addItem(.separator())
-        menu.addItem(MenuItem(L.text("pimTapDelegate.refreshAppsAndBookmarks"), icon: "arrow.clockwise") { [weak self] in self?.refresh() })
-        menu.addItem(MenuItem(settings.updates.checkTitle, icon: "arrow.down.circle") { [weak self] in
-            guard let self, releaseClips() else { return }
-            if let dialog = settings.presentedDialog ?? launcher.openDialog { dialog.makeKeyAndOrderFront(nil); return }
-            settings.updates.check()
-        })
-        menu.addItem(MenuItem(L.text("pimTapDelegate.quitPimtap"), key: "q", icon: "power") { NSApp.terminate(nil) })
-        status?.menu = menu
+        menu.addItem(MenuItem(L.text("pimTapDelegate.settings"), icon: SettingsPage.general.symbol, hint: "⌘,") { openSettings(.general) })
+        menu.addItem(MenuItem(L.text("pimTapDelegate.quickStart"), icon: "questionmark.circle", hint: "⌘/", action: quickStart))
+        menu.addItem(MenuItem(L.text("pimTapDelegate.refreshAppsAndBookmarks"), icon: "arrow.clockwise", action: refresh))
+        menu.addItem(MenuItem(updateTitle, icon: "arrow.down.circle", action: checkUpdates))
+        menu.addItem(.separator())
+        menu.addItem(MenuItem(L.text("pimTapDelegate.quitPimtap"), key: "q", icon: "power", action: quit))
+        return menu
     }
 
     private func clipController() -> ClipController {

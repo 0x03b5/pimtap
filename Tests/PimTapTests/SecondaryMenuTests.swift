@@ -2,6 +2,43 @@ import AppKit
 import Testing
 @testable import PimTapKit
 
+@MainActor @Test(arguments: [false, true])
+func statusMenuKeepsOneSettingsEntryAndOffersShortcutRecoveryOnlyWhenNeeded(_ missing: Bool) throws {
+    _ = NSApplication.shared
+    var opened: [SettingsPage] = []
+    let menu = PimTapDelegate.buildStatusMenu(
+        title: "PimTap", launcherHint: L.text(missing ? "pimTapDelegate.launcherShortcutUnavailable" : "pimTapDelegate.menuBarOnly"),
+        missingShortcut: missing, preferences: Preferences(), clipHint: "", clipState: "",
+        utilities: PowerController(), updateTitle: L.text("appUpdates.checkBeta"),
+        openSettings: { opened.append($0) }
+    )
+    let titles = menu.items.map(\.title)
+    let settings = try #require(titles.firstIndex(of: L.text("pimTapDelegate.settings")))
+    #expect(menu.items[settings].badge?.stringValue == "⌘,")
+    #expect(menu.items[settings].keyEquivalent.isEmpty)
+    menu.performActionForItem(at: settings)
+    #expect(opened == [.general])
+
+    let repair = L.text("pimTapDelegate.launcherShortcutUnavailableSetAnother")
+    let launcher = try #require(titles.firstIndex(of: L.text("pimTapDelegate.showLauncher")))
+    if missing {
+        let index = try #require(titles.firstIndex(of: repair))
+        #expect(index == launcher + 1)
+        menu.performActionForItem(at: index)
+        #expect(opened == [.general, .keys])
+    } else {
+        #expect(!titles.contains(repair))
+    }
+    let groups = menu.items[launcher...].split(whereSeparator: { $0.isSeparatorItem }).map { $0.map(\.title) }
+    #expect(groups == [
+        [L.text("pimTapDelegate.showLauncher")] + (missing ? [repair] : []) +
+            [L.text("capture.title"), Preferences().clipTitle, L.text("power.picker"), L.text("power.clean")],
+        [L.text("pimTapDelegate.settings"), L.text("pimTapDelegate.quickStart"),
+         L.text("pimTapDelegate.refreshAppsAndBookmarks"), L.text("appUpdates.checkBeta")],
+        [L.text("pimTapDelegate.quitPimtap")]
+    ])
+}
+
 @MainActor @Test func browserMenuMatchesInstalledBundlesAndKeepsTheAppIconSize() throws {
     _ = NSApplication.shared
     let fixture = try Fixture()

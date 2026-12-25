@@ -73,8 +73,8 @@ private func sample(_ start: Int = 0, flat: Bool = false) throws -> CGImage {
     let settings = Settings(store: store, keys: keys)
     for enabled in [true, false, true] {
         try #require(store.update { $0.setEnabled(enabled, for: .capture) })
-        let menu = NSMenu()
-        PimTapDelegate.addCaptureItem(to: menu, preferences: store.value, hint: "shot") {}
+        let menu = PimTapDelegate.buildStatusMenu(title: "PimTap", launcherHint: "", missingShortcut: false,
+            preferences: store.value, clipHint: "", clipState: "", utilities: PowerController(), updateTitle: "")
         #expect((menu.item(withTitle: L.text("capture.title")) != nil) == enabled)
         settings.page = .keys
         settings.render()

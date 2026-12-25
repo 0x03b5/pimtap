@@ -14,11 +14,11 @@ Requires **macOS 14 or later**. Drag **PimTap.app** to **Applications** and open
 
 1. Choose a shortcut such as **⌥⇧Space** and click **保存并试用** (Save & Try). For menu bar access only, choose **仅用菜单栏**, then click the rabbit and choose **显示启动器** (Show Launcher).
 2. Type `Calculator` or `jsq` to find Calculator and press Return to open it. Press ⌘/ for Quick Start.
-3. Press **⌘,** to open **设置 → 通用** (Settings → General). You can enable Launch at Login here. PimTap starts in Simplified Chinese. Choose **English** under **界面语言** (Language), then quit and reopen PimTap. Plugins follow the app language.
+3. Click the rabbit in the menu bar and choose **设置…** (Settings), or press **⌘,** in the main launcher. Enable Launch at Login in **通用** (General) or change the launcher shortcut in **快捷键** (Shortcuts). PimTap starts in Simplified Chinese. Choose **English** under **界面语言** (Language), then quit and reopen PimTap. Plugins follow the app language.
 
 **Update PimTap** in **Settings → About → Software Update**. Choose **Stable** for stable releases only, or **Beta** for early builds and newer stable releases. Click **Check for Updates…** or **Check for Beta Updates…**, then confirm to download, install, and restart. Switching back to Stable won’t downgrade your copy. Daily checks are off by default. Checks contact GitHub and its download service.
 
-If your version has no channel selector, install an update-enabled build from [Releases](https://github.com/0x03b5/pimtap/releases) once. Choose a **Pre-release** to try the beta. See [update instructions](docs/Updates.md#用户操作) (Chinese).
+On 0.6.x, choose Check for Updates… to upgrade to 0.7.0. If your build has no update command, download the installer from [Releases](https://github.com/0x03b5/pimtap/releases). See [update instructions](docs/Updates.md#用户操作) (Chinese).
 
 ## Search examples
 

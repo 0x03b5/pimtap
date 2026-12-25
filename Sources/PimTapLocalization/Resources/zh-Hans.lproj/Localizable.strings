@@ -734,6 +734,7 @@
 "pimTapDelegate.resetCountForThisItem" = "清除此项的累计次数";
 "pimTapDelegate.searchSettings" = "搜索设置…";
 "pimTapDelegate.selectAll" = "全选";
+"pimTapDelegate.settings" = "设置…";
 "pimTapDelegate.shortcutInactive" = "快捷键未生效";
 "pimTapDelegate.showLauncher" = "显示启动器";
 "pimTapDelegate.sortedByNameInThis" = "本层按名称排列";
