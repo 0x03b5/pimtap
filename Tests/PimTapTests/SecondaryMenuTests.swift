@@ -6,16 +6,23 @@ import Testing
 func statusMenuKeepsOneSettingsEntryAndOffersShortcutRecoveryOnlyWhenNeeded(_ missing: Bool) throws {
     _ = NSApplication.shared
     var opened: [SettingsPage] = []
+    let domain = "org.pimtap.menu-test." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: domain))
+    defer { defaults.removePersistentDomain(forName: domain) }
+    defaults.set("beta", forKey: "PimTapUpdateChannel")
+    let updates = AppUpdates(defaults: defaults)
+    #expect(updates.checkTitle == L.text("appUpdates.checkBeta"))
     let menu = PimTapDelegate.buildStatusMenu(
         title: "PimTap", launcherHint: L.text(missing ? "pimTapDelegate.launcherShortcutUnavailable" : "pimTapDelegate.menuBarOnly"),
         missingShortcut: missing, preferences: Preferences(), clipHint: "", clipState: "",
-        utilities: PowerController(), updateTitle: L.text("appUpdates.checkBeta"),
+        utilities: PowerController(), updateTitle: updates.menuCheckTitle,
         openSettings: { opened.append($0) }
     )
     let titles = menu.items.map(\.title)
     let settings = try #require(titles.firstIndex(of: L.text("pimTapDelegate.settings")))
-    #expect(menu.items[settings].badge?.stringValue == "⌘,")
-    #expect(menu.items[settings].keyEquivalent.isEmpty)
+    #expect(menu.items[settings].badge == nil)
+    #expect(menu.items[settings].keyEquivalent == ",")
+    #expect(menu.items[settings].keyEquivalentModifierMask == .command)
     menu.performActionForItem(at: settings)
     #expect(opened == [.general])
 
@@ -34,7 +41,7 @@ func statusMenuKeepsOneSettingsEntryAndOffersShortcutRecoveryOnlyWhenNeeded(_ mi
         [L.text("pimTapDelegate.showLauncher")] + (missing ? [repair] : []) +
             [L.text("capture.title"), Preferences().clipTitle, L.text("power.picker"), L.text("power.clean")],
         [L.text("pimTapDelegate.settings"), L.text("pimTapDelegate.quickStart"),
-         L.text("pimTapDelegate.refreshAppsAndBookmarks"), L.text("appUpdates.checkBeta")],
+         L.text("pimTapDelegate.refreshAppsAndBookmarks"), L.text("pimTapDelegate.checkForUpdates")],
         [L.text("pimTapDelegate.quitPimtap")]
     ])
 }

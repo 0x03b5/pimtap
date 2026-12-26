@@ -2316,6 +2316,7 @@ Task { @MainActor in
         else if CommandLine.arguments.contains("--websites") { try await checks.websites() }
         else if CommandLine.arguments.contains("--appearance") { try await checks.appearance() }
         else if CommandLine.arguments.contains("--finder-checks") { try await checks.finderChecks() }
+        else if CommandLine.arguments.contains("--menu-shortcut-only") { try await checks.statusMenuShortcut() }
         else if CommandLine.arguments.contains("--update-checks") { try await checks.updateChecks() }
         else if CommandLine.arguments.contains("--finder-service") { try await checks.finderService() }
         else if CommandLine.arguments.contains("--install-reminder") { try await checks.installReminder() }

@@ -54,9 +54,13 @@ final class AppUpdates: NSObject {
         return version + "-" + suffix
     }
 
-    var checkTitle: String {
+    var menuCheckTitle: String {
         if let pendingVersion { return L.text("pimTapDelegate.versionAvailable", pendingVersion) }
-        return channel == .beta ? L.text("appUpdates.checkBeta") : L.text("pimTapDelegate.checkForUpdates")
+        return L.text("pimTapDelegate.checkForUpdates")
+    }
+
+    var checkTitle: String {
+        channel == .beta && pendingVersion == nil ? L.text("appUpdates.checkBeta") : menuCheckTitle
     }
 
     #if PIMTAP_UPDATES

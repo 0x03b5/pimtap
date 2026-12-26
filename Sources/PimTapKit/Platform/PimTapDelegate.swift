@@ -268,7 +268,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         status?.menu = Self.buildStatusMenu(
             title: title, launcherHint: key, missingShortcut: missingShortcut,
             preferences: store.value, clipHint: clipKey, clipState: clipState,
-            utilities: utilities, updateTitle: settings.updates.checkTitle,
+            utilities: utilities, updateTitle: settings.updates.menuCheckTitle,
             captureHint: keys.active(.capture)?.display ?? "shot", capture: { [weak self] in self?.beginCapture() },
             showLauncher: { [weak self] in
                 guard let self else { return }
@@ -331,7 +331,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         utilities.addCommands(to: menu, perform: runUtility)
 
         menu.addItem(.separator())
-        menu.addItem(MenuItem(L.text("pimTapDelegate.settings"), icon: SettingsPage.general.symbol, hint: "⌘,") { openSettings(.general) })
+        menu.addItem(MenuItem(L.text("pimTapDelegate.settings"), key: ",", icon: SettingsPage.general.symbol) { openSettings(.general) })
         menu.addItem(MenuItem(L.text("pimTapDelegate.quickStart"), icon: "questionmark.circle", hint: "⌘/", action: quickStart))
         menu.addItem(MenuItem(L.text("pimTapDelegate.refreshAppsAndBookmarks"), icon: "arrow.clockwise", action: refresh))
         menu.addItem(MenuItem(updateTitle, icon: "arrow.down.circle", action: checkUpdates))

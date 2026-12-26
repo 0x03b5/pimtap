@@ -13,6 +13,7 @@ final class MenuRabbit: NSObject, NSViewToolTipOwner {
     private var hovering = false
     var onTracking: ((Bool) -> Void)?
     private(set) weak var trackingMenu: NSMenu?
+    private var keyMonitor: Any?
     private var animation: Task<Void, Never>?
     private lazy var frames = idle.map { image in
         (1..<20).map { Self.frame(image, at: CGFloat($0) / 20) }
@@ -74,15 +75,31 @@ final class MenuRabbit: NSObject, NSViewToolTipOwner {
     @objc private func menuChanged(_ note: Notification) {
         guard let menu = note.object as? NSMenu else { return }
         if note.name == NSMenu.didBeginTrackingNotification {
-            guard menu === item?.menu else { return }
+            guard menu === item?.menu, trackingMenu == nil else { return }
             trackingMenu = menu
+            // A status menu can track while another app is active. AppKit then
+            // skips normal key-equivalent dispatch for the Settings command.
+            keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let menu = self?.trackingMenu, !event.isARepeat,
+                      event.charactersIgnoringModifiers == ",",
+                      event.modifierFlags.intersection([.command, .shift, .control, .option]) == .command
+                else { return event }
+                menu.cancelTrackingWithoutAnimation()
+                DispatchQueue.main.async { menu.performKeyEquivalent(with: event) }
+                return nil
+            }
         } else {
             // Updating shortcuts may have replaced the status menu while it was open.
             guard menu === trackingMenu else { return }
-            trackingMenu = nil
+            endTracking()
         }
         onTracking?(trackingMenu != nil)
         reset()
+    }
+
+    private func endTracking() {
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor); self.keyMonitor = nil }
+        trackingMenu = nil
     }
 
     @objc private func motionChanged(_ note: Notification) {
@@ -102,7 +119,8 @@ final class MenuRabbit: NSObject, NSViewToolTipOwner {
     }
 
     func detach() {
-        onTracking?(false); onTracking = nil; trackingMenu = nil
+        endTracking()
+        onTracking?(false); onTracking = nil
         reset()
         if let hintTag { item?.button?.removeToolTip(hintTag) }
         hintTag = nil
