@@ -5,34 +5,33 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>PimTap</title>
         <sparkle:bundleIdentifier>org.pimtap.app</sparkle:bundleIdentifier>
         <item>
-            <title>0.7.0</title>
-            <pubDate>Fri, 25 Dec 2026 23:45:00 +0800</pubDate>
-            <link>https://github.com/0x03b5/pimtap/releases/tag/v0.7.0</link>
-            <sparkle:version>33</sparkle:version>
-            <sparkle:shortVersionString>0.7.0</sparkle:shortVersionString>
+            <title>0.8.0-beta.1</title>
+            <pubDate>Sat, 26 Dec 2026 18:46:26 +0800</pubDate>
+            <link>https://github.com/0x03b5/pimtap/releases/tag/v0.8.0-beta.1</link>
+            <sparkle:channel>beta</sparkle:channel>
+            <sparkle:version>34</sparkle:version>
+            <sparkle:shortVersionString>0.8.0-beta.1</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[## PimTap 0.7.0 · 正式版
+            <description sparkle:format="markdown"><![CDATA[## PimTap 0.8.0 Beta 1 · 构建 34
 
-- **菜单栏更简洁。** 截图、剪贴板、保持唤醒和清洁仍可直接使用。点「设置…」查看全部设置。唤起键失效时，「显示启动器」下方会出现重新设键入口。
-- **访达右键助手。** 在「设置 → 功能 → 访达右键助手」启用扩展，即可复制路径、新建文件，或用编辑器和终端打开选中项。在窗口空白处右键可直接进入当前目录。
-- **截图与隔空投送。** 按截图快捷键可以保留展开的 PimTap 菜单、搜索结果和设置窗口。选区、钉图、长截图和 GIF 都可通过隔空投送分享。
-- **更新通道。** 在「设置 → 关于 → 软件更新」选择稳定版或测试版。两个通道都能收到本次正式版。使用 0.6.x 时可直接检查更新。
+- **网址快捷方式。** 输入 `gh`，按回车打开 GitHub。想搜仓库时，输入 `gh` 后按 Tab，输入关键词，再按回车。按 Esc 可返回原来的搜索结果。
+- **添加常用网站。** 在「设置 → 书签与标签页 → 网址快捷方式」填写别名和 HTTPS 网址。需要站内搜索时，把搜索模板里的关键词替换成 `{{query}}`。输入时可在本机预览完整地址，确认后才交给浏览器。
+- **查找 PimTap。** 在启动器输入 `pimtap` 或 `pimtab` 都能找到 PimTap。
 
-本版沿用 beta.5 的固定自签名证书。从更早版本升级后，macOS 可能要求重新授权屏幕录制。请按系统提示操作，无需安装证书。
+在「设置 → 关于 → 软件更新」选择「测试版」后检查更新。本版沿用 0.7.0 的固定自签名证书。
 
-## What’s new in PimTap 0.7.0
+## PimTap 0.8.0 Beta 1 · Build 34
 
-- **A shorter menu bar menu.** Screenshot, Clipboard, Keep Awake and Cleaning stay within reach. Choose Settings… for all preferences. If your launcher shortcut stops working, a repair option appears below Show Launcher.
-- **Finder Actions.** Enable the extension in Settings → Features → Finder Actions. Right-click to copy paths, create files or open items in an editor or terminal. Right-click a window’s background to work in the current folder.
-- **Screenshots and AirDrop.** Use the screenshot shortcut to capture open PimTap menus, search results and Settings. Share selections, pinned images, scrolling captures and GIFs via AirDrop.
-- **Update channels.** Choose Stable or Beta in Settings → About → Software Update. Both channels receive this stable release. On 0.6.x, use Check for Updates to upgrade directly.
+- **Website shortcuts.** Type `gh` and press Return to open GitHub. To search repositories, type `gh`, press Tab, enter a query, then press Return. Press Esc to go back to the original results.
+- **Add your own sites.** In Settings → Web Sources → Website Shortcuts, enter an alias and an HTTPS URL. For site search, replace the search term in the URL template with `{{query}}`. Preview the full address locally before sending it to your browser.
+- **Find PimTap.** Type either `pimtap` or `pimtab` in the launcher to find PimTap.
 
-This release uses the same fixed self-signed certificate as beta 5. When upgrading from an earlier version, macOS may ask for screen recording permission again. Follow the system prompts. You don’t need to install a certificate.
+Choose Beta in Settings → About → Software Update and check for updates. This build uses the same fixed self-signed certificate as 0.7.0.
 ]]></description>
-            <enclosure url="https://github.com/0x03b5/pimtap/releases/download/v0.7.0/PimTap-0.7.0-x86_64-update.zip" length="5428537" type="application/octet-stream" sparkle:edSignature="fvJOlcYs9hqwcNQ8Bs/aMhjlarla6pwb2Gm0ha/uXopSGhW/eRYQg3e0cQLvI9aOppY5INQAWGnarbwDyeJSCg=="></enclosure>
+            <enclosure url="https://github.com/0x03b5/pimtap/releases/download/v0.8.0-beta.1/PimTap-0.8.0-beta.1-x86_64-update.zip" length="5522145" type="application/octet-stream" sparkle:edSignature="nAG3LYEv5x6EcfRk60caN0udfviMYIa6f9xNzDMdkchQXf/8iVVox2Ydb7yAcIaZHMp6HJAqgjp5fxYv1QrJAA=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: DK9Dx6KZXkVDV+AOtPBHzFANnbFgLjrXcrxBKZcR0ZKFCvHNt01i2AK0e4KZl6Bo8GFzEbcAd+O7P+QymxGYDg==
-length: 3377
+edSignature: ov7QHiYZ8qsW7RmYM/zRtA83MpnZanMZXOz1QafqB1W3Q1rLjNnNpFsPxadkku6WXBmffaKx1yBUTg5oVi8eAw==
+length: 2792
 -->
