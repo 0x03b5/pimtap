@@ -5,34 +5,32 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>PimTap</title>
         <sparkle:bundleIdentifier>org.pimtap.app</sparkle:bundleIdentifier>
         <item>
-            <title>0.8.0-beta.1</title>
-            <pubDate>Sat, 26 Dec 2026 18:46:25 +0800</pubDate>
-            <link>https://github.com/0x03b5/pimtap/releases/tag/v0.8.0-beta.1</link>
+            <title>0.8.0-beta.2</title>
+            <pubDate>Sat, 26 Dec 2026 21:50:01 +0800</pubDate>
+            <link>https://github.com/0x03b5/pimtap/releases/tag/v0.8.0-beta.2</link>
             <sparkle:channel>beta</sparkle:channel>
-            <sparkle:version>34</sparkle:version>
-            <sparkle:shortVersionString>0.8.0-beta.1</sparkle:shortVersionString>
+            <sparkle:version>35</sparkle:version>
+            <sparkle:shortVersionString>0.8.0-beta.2</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[## PimTap 0.8.0 Beta 1 · 构建 34
+            <description sparkle:format="markdown"><![CDATA[## PimTap 0.8.0 Beta 2 · 构建 35
 
-- **网址快捷方式。** 输入 `gh`，按回车打开 GitHub。想搜仓库时，输入 `gh` 后按 Tab，输入关键词，再按回车。按 Esc 可返回原来的搜索结果。
-- **添加常用网站。** 在「设置 → 书签与标签页 → 网址快捷方式」填写别名和 HTTPS 网址。需要站内搜索时，把搜索模板里的关键词替换成 `{{query}}`。输入时可在本机预览完整地址，确认后才交给浏览器。
-- **查找 PimTap。** 在启动器输入 `pimtap` 或 `pimtab` 都能找到 PimTap。
+- **从菜单栏打开设置。** 展开 PimTap 菜单后按 ⌘,，菜单会收起并打开「设置 → 通用」。无需点击，直接按方向键即可切换设置页。
+- **统一更新入口。** 菜单栏在稳定版和测试版通道下都显示「检查更新…」。检查范围仍由「设置 → 关于 → 软件更新」中的通道决定。
 
-在「设置 → 关于 → 软件更新」选择「测试版」后检查更新。本版沿用 0.7.0 的固定自签名证书。
+本版沿用 0.7.0 的固定自签名证书。选择「测试版」即可收到本次更新。
 
-## PimTap 0.8.0 Beta 1 · Build 34
+## PimTap 0.8.0 Beta 2 · Build 35
 
-- **Website shortcuts.** Type `gh` and press Return to open GitHub. To search repositories, type `gh`, press Tab, enter a query, then press Return. Press Esc to go back to the original results.
-- **Add your own sites.** In Settings → Web Sources → Website Shortcuts, enter an alias and an HTTPS URL. For site search, replace the search term in the URL template with `{{query}}`. Preview the full address locally before sending it to your browser.
-- **Find PimTap.** Type either `pimtap` or `pimtab` in the launcher to find PimTap.
+- **Open Settings from the menu bar.** Press Command-comma while the PimTap menu is open. The menu closes and Settings opens to General. Use the arrow keys to switch pages without clicking first.
+- **One update command.** The menu bar shows “Check for Updates…” on both Stable and Beta. Your selection in Settings → About → Software Update still determines which releases you receive.
 
-Choose Beta in Settings → About → Software Update and check for updates. This build uses the same fixed self-signed certificate as 0.7.0.
+This build uses the same fixed self-signed certificate as 0.7.0. Choose Beta to receive this update.
 ]]></description>
-            <enclosure url="https://github.com/0x03b5/pimtap/releases/download/v0.8.0-beta.1/PimTap-0.8.0-beta.1-arm64-update.zip" length="5220688" type="application/octet-stream" sparkle:edSignature="8cuqeKgiXW+XyjvwJVCCT2+TZEtu98EKF9y5jhia+HR75Mo7rbamjk/cbG8PyFKUEVAtHgWPBws3K4lSdcgICg=="></enclosure>
+            <enclosure url="https://github.com/0x03b5/pimtap/releases/download/v0.8.0-beta.2/PimTap-0.8.0-beta.2-arm64-update.zip" length="5221713" type="application/octet-stream" sparkle:edSignature="cO2aDwFlYN4lVYS8UALYuWmf/hRuPXnoS95WRg39+NVldMzmycf2Ol4W82X8jKueS5cwgW30GHhB0bdqZNZFBA=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: MqXDmQWCZb6Xbo4s8GVH1OI2u7jmvp3vcu4Z2ktNZYy1Wi9jcFOsy46gT1VuKntM9ino988GZtW7CA1VWjCHAg==
-length: 2870
+edSignature: HF42e9j8QaQeI9u1XQaZMpR0nBlE/iCVK2+J/ohTuRdPXd0XUgdpaMm0meePEdSDu6Q0x/LYPoKrv2dlc5uhBw==
+length: 2471
 -->
