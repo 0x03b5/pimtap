@@ -1,6 +1,7 @@
 import Foundation
 
 enum Action: String, CaseIterable {
+    case openWebsite, editWebsite, searchWebsite, searchRepositories
     case capture, setWake, endWake, cleanKeys, sleepDisplay
     case open = "打开", activate = "切换到", enter = "进入范围", level = "浏览本层", projects = "最近项目"
     case reveal = "访达中显示", copyPath = "复制路径", copyFile = "复制文件", copyURL = "复制网址"
@@ -14,6 +15,10 @@ enum Action: String, CaseIterable {
 
     var displayName: String {
         switch self {
+        case .openWebsite: L.text("website.open")
+        case .editWebsite: L.text("website.edit")
+        case .searchWebsite: L.text("website.search")
+        case .searchRepositories: L.text("website.repos")
         case .capture: L.text("capture.title")
         case .setWake: L.text("power.wakeAction")
         case .endWake: L.text("power.stop")
@@ -50,6 +55,9 @@ enum Action: String, CaseIterable {
 
     var symbol: String {
         switch self {
+        case .openWebsite: "arrow.up.forward.app"
+        case .editWebsite: "pencil"
+        case .searchWebsite, .searchRepositories: "magnifyingglass"
         case .capture: "camera.viewfinder"
         case .setWake: "cup.and.saucer"
         case .endWake: "stop.circle"
@@ -82,6 +90,9 @@ enum Action: String, CaseIterable {
     static func available(for item: Item, in scope: Scope, running: Bool, isPath: Bool, canSave: Bool) -> [Action] {
         let alias: [Action] = canSave ? [.alias] : []
         switch item.object {
+        case .website(let site, _):
+            if scope.website != nil { return [site.searchAction] }
+            return site.hasSearch ? [.openWebsite, site.searchAction, .editWebsite] : [.openWebsite, .editWebsite]
         case .command(let command): return command.source == nil ? [.runCommand, .copyCommand] : [.runCommand, .editCommand, .copyCommand]
         case .utility(let command): return command.action.map { [$0] } ?? []
         case .calculation: return [.copyAnswer, .reuseAnswer]

@@ -2313,6 +2313,7 @@ Task { @MainActor in
         else if CommandLine.arguments.contains("--clip-access") { try checks.clipAccess() }
         else if CommandLine.arguments.contains("--clip-paste") { try await checks.clipPaste() }
         else if CommandLine.arguments.contains("--paths") { try await checks.pathBrowsing() }
+        else if CommandLine.arguments.contains("--websites") { try await checks.websites() }
         else if CommandLine.arguments.contains("--appearance") { try await checks.appearance() }
         else if CommandLine.arguments.contains("--finder-checks") { try await checks.finderChecks() }
         else if CommandLine.arguments.contains("--update-checks") { try await checks.updateChecks() }

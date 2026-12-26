@@ -3,13 +3,14 @@ import AppKit
 enum SettingsPage: String, CaseIterable {
     case general = "通用", keys = "快捷键", files = "文件", browsers = "书签与标签页", features = "功能", plugins = "插件", privacy = "排序与隐私", backup = "备份与诊断"
     case about = "关于"
-    case terminal = "终端", capture = "capture"
+    case terminal = "终端", capture = "capture", websites = "websites"
 
     var displayName: String {
         switch self {
         case .general: L.text("pimTapController.general")
         case .keys: L.text("backupSettings.shortcuts")
         case .files: L.text("items.files")
+        case .websites: L.text("website.title")
         case .browsers: L.text("pimTapController.bookmarksAndTabs")
         case .features: L.text("pimTapController.features")
         case .plugins: L.text("navigation.plugins")
@@ -22,7 +23,7 @@ enum SettingsPage: String, CaseIterable {
     }
 
     static let tabs = allCases.filter { $0.tab == $0 }
-    var tab: SettingsPage { self == .terminal || self == .capture ? .features : self }
+    var tab: SettingsPage { self == .websites ? .browsers : self == .terminal || self == .capture ? .features : self }
 }
 
 @MainActor
@@ -50,6 +51,7 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     var onEnd: (() -> Void)?
     var openClips: (() -> Void)?
     var contextSettings: SettingsPage {
+        if session.scope.website != nil || selected?.kind == .website { return .websites }
         if session.inTerminal { return .terminal }
         if session.calculating { return .features }
         if case .plugin = selected?.object { return .plugins }
@@ -135,6 +137,7 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
             guard let self else { return }
             showSettings(contextSettings)
         }
+        view.preview.searchSite.handler = { [weak self] in self?.enterSelection() }
         view.preview.shortcut.handler = { [weak self] in self?.showSettings(.keys, item: self?.selected) }
         view.projectPreview.shortcut.handler = view.preview.shortcut.handler
         view.projectPreview.expand.handler = { [weak self] in self?.enterSelection() }
@@ -227,6 +230,7 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         if let dialog = openDialog as? Dialog { dialog.end(false) }
         if let picker = openDialog as? NSOpenPanel { picker.cancel(nil) }
         openDialog = nil
+        if session.scope.website != nil { field.editor?.undoManager?.removeAllActions() }
         panel.orderOut(nil)
         panel.makeFirstResponder(nil)
         field.stringValue = ""
@@ -285,6 +289,15 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         view.list.show(session.results)
     }
 
+    func tryWebsite(_ site: WebsiteShortcut) {
+        guard preferences.websites.contains(site) else { return }
+        if !hasSession { show() }
+        navigate {
+            session.start()
+            session.type(site.alias)
+        }
+    }
+
     func resume() {
         guard hasSession, let savedSettings else { suspended = false; return }
         self.savedSettings = nil
@@ -306,7 +319,9 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         guard !field.isComposing, !executing else { return }
         endEditing()
         view.showDetails = false
+        let previousSite = session.scope.website
         change()
+        if previousSite != session.scope.website { field.editor?.undoManager?.removeAllActions() }
         field.stringValue = session.text
         // Navigation may update a hidden panel. Only explicit presentation should order it front.
         guard panel.isVisible else { return }
@@ -317,6 +332,7 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     func goBack() { navigate { session.back() } }
 
     func refreshFromKeyboard() {
+        if session.scope.website != nil { return }
         view.list.tabIcons?.clear()
         if session.scope.inQuitApps || selected?.object == .entry(.quitApps) {
             session.runningAppsChanged()
@@ -336,7 +352,7 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     // action across both updates, including while the target is still pending.
     func refreshResults(sourceUpdated: Bool = false) {
         guard hasSession, !suspended else { return }
-        if sourceUpdated && session.inTerminal { return }
+        if sourceUpdated && (session.inTerminal || session.scope.website != nil) { return }
         if sourceUpdated && session.query.groupsBySource && session.results.followsFirst && session.address == nil {
             session.search()
             return
@@ -374,6 +390,7 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
 
     var actions: [Action] {
         guard let selected else { return [] }
+        if case .website(let site, _) = selected.object, !preferences.websites.contains(site) { return [] }
         var available = Action.available(for: selected, in: session.scope, running: running(selected) != nil,
                                          isPath: session.query.isPath, canSave: canSave(selected))
         if available.contains(.editFolder) || available.contains(.chooseEditor) {
@@ -431,6 +448,7 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
             if case .command(let command) = hit.item.object { return command.source == nil ? L.text("pimTapController.run") : L.text("pimTapController.history") }
             if added.contains(hit.id) { return L.text("pimTapController.new", hit.item.kind.displayName) }
             if hit.item.object.projectHost != nil { return keyboard ? L.text("pimTapController.projectsTab") : L.text("pimTapController.projectsTabLabel") }
+            if hit.item.kind == .website { return Kind.website.displayName }
             if hit.item.object.destination != nil { return hit.item.kind.displayName + "  ⇥" }
             if hit.rank == 0 && alias == hit.id { return L.text("aliasEditor.alias") }
             return nil
@@ -448,7 +466,10 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         view.favorite.isHidden = true
         view.blankPreview.isHidden = selected != nil || view.slim || session.scope.inProjects
         view.blankPreview.stringValue = empty ? L.text("pimTapController.selectAnItemToPreview") : L.text("pimTapController.useToSelectAnItem")
-        if session.scope.inProjects || session.scope.inQuitApps || session.calculating {
+        if let site = session.scope.website {
+            view.projectPreview.clear()
+            view.preview.showSearch(site, session: session)
+        } else if session.scope.inProjects || session.scope.inQuitApps || session.calculating {
             view.projectPreview.clear()
             view.preview.clear()
         } else if let item = selected {

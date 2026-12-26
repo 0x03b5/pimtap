@@ -15,10 +15,14 @@ final class DialogBadge: Canvas {
     required init?(coder: NSCoder) { fatalError() }
 
     override func draw(_ dirtyRect: NSRect) {
+        Self.drawBackground(in: bounds, radius: 13)
+    }
+
+    static func drawBackground(in bounds: NSRect, radius: CGFloat) {
         let base = NSColor.systemBlue
         let top = base.blended(withFraction: 0.24, of: .white) ?? base
         let bottom = base.blended(withFraction: 0.2, of: .black) ?? base
-        NSGradient(starting: top, ending: bottom)?.draw(in: NSBezierPath(roundedRect: bounds, xRadius: 13, yRadius: 13), angle: 65)
+        NSGradient(starting: top, ending: bottom)?.draw(in: NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius), angle: 65)
     }
 }
 

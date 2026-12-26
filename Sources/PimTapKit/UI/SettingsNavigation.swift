@@ -27,6 +27,7 @@ extension SettingsPage {
         case .general: "gearshape"
         case .keys: "keyboard"
         case .files: "folder"
+        case .websites: "globe"
         case .browsers: "book"
         case .features: "switch.2"
         case .plugins: "puzzlepiece.extension"

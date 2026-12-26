@@ -1,0 +1,615 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PimTap · 网址快捷方式</title>
+<style>
+* { box-sizing:border-box }
+[hidden] { display:none !important }
+body { margin:0; font:13px/1.5 var(--font-sans,-apple-system,BlinkMacSystemFont,system-ui,sans-serif); color:var(--foreground,CanvasText) }
+main { max-width:950px; margin:auto; container-type:inline-size }
+button,input { font:inherit; color:inherit; min-width:0 }
+button { display:inline-flex; align-items:center; justify-content:center; gap:6px; border:0; border-radius:8px; padding:6px 10px; background:none; cursor:pointer }
+button:hover { background:var(--wash,#80808019) }
+:focus-visible { outline:2px solid var(--blue,Highlight); outline-offset:-2px }
+svg { flex:none; width:19px; height:19px; stroke:currentColor; stroke-width:1.8; fill:none; stroke-linecap:round; stroke-linejoin:round }
+nav,.tabs,header,footer,.flex,.actions,.bar,.site,.pair,.fieldTop { display:flex; align-items:center; gap:10px }
+nav { flex-wrap:wrap; gap:6px; margin:7px 0 13px }
+.tabs { background:var(--secondary,#8882); border-radius:11px; padding:3px; gap:1px; margin-right:auto }
+.tabs button[aria-pressed=true] { background:var(--popover,Canvas); font-weight:600; box-shadow:0 1px 4px #0002 }
+nav>button { min-height:34px; padding:5px 7px }
+.scene {
+  --ink:#1d2632; --sub:#535e6c; --line:#1b335422; --wash:#173b6c0e; --blue:#065fc7; --on:#fff; --danger:#b62324;
+  --paper:#f9fafdf7; --glass:#f7faffd6; --field:#fff; --edge:#ffffffb0;
+  isolation:isolate; position:relative; padding:clamp(24px,5cqw,48px) 16px; border-radius:var(--radius,16px); overflow:hidden;
+  background:linear-gradient(155deg,#7eaff0,#e2d9fa 42%,#ffd6b3 60%); color:var(--ink); color-scheme:light;
+}
+.scene.dark { --ink:#f4f6fc; --sub:#bbc4d2; --line:#f0f6ff32; --wash:#d6e7ff16; --blue:#82bfff; --on:#09203c; --danger:#ff9393; --paper:#1f2530fa; --glass:#182333e8; --field:#313947; --edge:#ffffff42; color-scheme:dark }
+.land { position:absolute; inset:0; width:100%; height:100%; z-index:-1; stroke:none }
+.dark .land { filter:brightness(.5) saturate(1.3) }
+.window { margin:auto; max-width:854px; overflow:hidden; border-radius:19px; background:var(--glass); outline:1px solid var(--edge); box-shadow:0 13px 36px -6px #11275459; backdrop-filter:blur(25px); -webkit-backdrop-filter:blur(25px) }
+header { height:clamp(60px,8.5cqw,74px); padding:0 16px 0 20px; gap:11px }
+header>svg { width:24px; height:24px }
+#q { flex:1; width:0; padding:0; outline:none; background:none; border:0; font-size:clamp(19px,3cqw,25px); caret-color:var(--blue) }
+#q::placeholder { color:var(--sub) }
+#scope { max-width:34%; color:var(--blue); background:var(--wash); font-weight:600; padding-left:4px }
+.cut { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; display:block; min-width:0 }
+#manage { border-radius:22px; background:var(--field); box-shadow:0 1px 5px #0001; padding:9px 13px; font-weight:500 }
+#clear { color:var(--sub); padding:5px }
+.content { background:var(--paper); border-block:1px solid var(--line); height:clamp(287px,42cqw,398px); overflow:auto }
+#results { display:grid; grid-template-columns:55% 45%; height:100% }
+.list { padding:0 9px 8px; overflow:auto }
+.meta { height:37px; display:flex; align-items:center; justify-content:space-between; padding:0 10px; color:var(--sub); font-size:12px }
+.row { width:100%; height:60px; padding:0 12px; text-align:left; gap:11px; border-radius:10px; justify-content:flex-start }
+.row strong,.site strong { font-size:15px; font-weight:600 }
+.row[aria-selected=true] { background:var(--blue); color:var(--on) }
+.row[aria-selected=true] small { color:inherit }
+.row[aria-selected=true]:focus-visible { outline-color:currentColor; outline-offset:-4px }
+.acting .row[aria-selected=true] { color:var(--ink); background:color-mix(in srgb,var(--blue) 12%,transparent); box-shadow:inset 3px 0 var(--blue) }
+.grow { flex:1; min-width:0 }
+small,.muted { font-size:12px; color:var(--sub) }
+kbd { border:1px solid var(--line); border-bottom-width:2px; padding:1px 6px; border-radius:5px; font:inherit; font-size:12px; background:var(--field); color:var(--ink) }
+.badge { width:40px; height:40px; display:grid; flex:none; place-items:center; border-radius:25%; color:white; background:linear-gradient(155deg,#50c8fa,#146bec 68%,#2b42aa); box-shadow:0 2px 5px #0d2c6318,inset 0 0 0 1px #ffffff4d }
+.badge svg { width:78%; height:78%; stroke-width:1.2 }
+.center { display:flex; flex-direction:column; align-items:center; text-align:center; padding:18px; gap:8px; overflow:auto; overflow-wrap:anywhere }
+.center>:first-child { margin-top:auto }
+.center>:last-child { margin-bottom:auto }
+.center>* { flex:none; max-width:100% }
+.center .badge { width:clamp(64px,10cqw,96px); height:auto; aspect-ratio:1; margin-bottom:6px }
+.center h2 { font-size:18px; margin:0; font-weight:600 }
+#preview { border-left:1px solid var(--line) }
+#destination { height:100%; padding-inline:clamp(14px,6cqw,60px) }
+#destination .badge { width:54px }
+.url { font:13px/1.65 var(--font-mono,ui-monospace,monospace); overflow-wrap:anywhere; color:var(--sub); user-select:all; direction:ltr }
+mark { color:var(--blue); background:color-mix(in srgb,var(--blue) 10%,transparent); border-radius:4px; font-weight:600 }
+.link { color:var(--blue); font-weight:500 }
+.actions { justify-content:center; height:clamp(68px,9cqw,78px); padding:8px 10px; gap:4px }
+.actions button { flex:1; max-width:176px; flex-direction:column; gap:3px; font-size:13px; font-weight:550; line-height:1.25; height:100%; padding:3px }
+.actions .current { color:var(--blue); background:var(--wash) }
+.acting .actions .current { color:var(--on); background:var(--blue) }
+.actions .current:focus-visible { outline-color:currentColor; outline-offset:-4px }
+.actions svg { width:21px; height:21px }
+.enter { display:none }
+#launcher:has(#q:focus):not(.composing) .current .enter,.actions button:focus-visible .enter { display:inline }
+#settings { max-width:610px; background:var(--paper) }
+.bar,footer { padding:12px 18px; flex-wrap:wrap; min-height:60px }
+.bar { border-bottom:1px solid var(--line) }
+.bar strong { display:block; font-size:17px; font-weight:600 }
+footer { border-top:1px solid var(--line); justify-content:flex-end }
+.sheet { padding:16px 22px; max-height:416px; overflow:auto }
+#directory { min-height:260px }
+.site { padding:13px 0; border-bottom:1px solid var(--line); gap:12px }
+.site .try { max-width:25%; display:block }
+.site .edit,.site .remove { flex:none }
+.solid,.plain,.danger { padding:7px 13px; font-weight:500 }
+.plain { background:var(--wash) }
+.solid,.solid:hover { background:var(--blue); color:var(--on) }
+.solid:focus-visible,.danger:focus-visible { outline-color:currentColor; outline-offset:-4px }
+.danger,.danger:hover { color:var(--field); background:var(--danger) }
+.remove,#error { color:var(--danger) }
+#editor .sheet { display:grid; gap:13px }
+.fieldTop { justify-content:space-between; flex-wrap:wrap; gap:3px }
+.fieldTop button { padding:3px 5px }
+label { display:block; font-weight:550 }
+label input { display:block; font-weight:400; margin-top:5px; width:100%; padding:7px 9px; border:1px solid var(--line); border-radius:7px; background:var(--field) }
+label input[aria-invalid=true] { border-color:var(--danger) }
+#sample { border-top:1px solid var(--line); padding-top:10px }
+#message { margin:0; padding:8px 0 0; font-size:12px; color:var(--muted-foreground,GrayText); overflow-wrap:anywhere }
+#receipt { background:var(--paper); padding:12px 18px; border-bottom:1px solid var(--line); overflow-wrap:anywhere; text-align:center; max-height:96px; overflow:auto }
+#confirm { padding:24px; overflow-wrap:anywhere }
+#confirm h2 { font-size:17px; margin:0 0 7px }
+#detail,#closeDetail { display:none }
+@media (prefers-reduced-transparency:reduce) { .window { backdrop-filter:none; -webkit-backdrop-filter:none; background:var(--field) } }
+@media (prefers-contrast:more) { .scene { --line:currentColor; --sub:currentColor } :focus-visible { outline-width:3px } }
+@container (max-width:600px) {
+  #results { display:block }
+  #preview,.detail .list { display:none }
+  .detail #preview { display:flex; height:100%; border:0 }
+  .list { height:100% }
+  #detail,#closeDetail { display:inline-flex }
+  #manage span,.type { display:none }
+  #manage { padding:8px }
+  header { gap:5px; padding:0 10px }
+  .sheet,.bar,footer { padding:12px }
+  .scene { padding-inline:10px }
+  .actions button { font-size:12px }
+  .actions { padding-inline:4px }
+  .site { gap:6px }
+  .site .badge { width:32px; height:32px }
+  .site button { padding-inline:6px }
+  .pair { flex-wrap:wrap }
+  .pair label { flex-basis:100% }
+  #error { flex-basis:100% }
+  .tabs button { padding-inline:7px }
+}
+@container (max-width:440px) {
+  .site { display:grid; grid-template-columns:32px 1fr auto auto }
+  .site .grow { grid-column:2 / -1 }
+  .site .try { grid-column:2; max-width:100%; text-align:left; padding-left:0 }
+}
+</style>
+<main>
+  <nav>
+    <div class="tabs">
+      <button id="openDemo" data-text="openDemo"></button>
+      <button id="searchDemo" data-text="searchDemo"></button>
+      <button id="settingsDemo" data-text="manage"></button>
+    </div>
+    <button id="theme"></button><button id="language"></button>
+  </nav>
+  <div class="scene" id="scene">
+    <svg class="land" viewBox="0 0 940 640" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="sky" x2=".3" y2="1"><stop stop-color="#8fc9f7"/><stop offset=".45" stop-color="#f7dfdb"/><stop offset="1" stop-color="#f4bfa8"/></linearGradient>
+        <linearGradient id="ridge" x2="1" y2=".25"><stop stop-color="#476cc3"/><stop offset="1" stop-color="#8c89dd"/></linearGradient>
+        <linearGradient id="lake" x2=".85" y2=".5"><stop stop-color="#213e8b"/><stop offset="1" stop-color="#3c89c7"/></linearGradient>
+      </defs>
+      <rect width="940" height="640" fill="url(#sky)"/>
+      <path fill="#9696da" d="M0 135Q190 280 350 245T685 214Q820 226 940 95V640H0Z"/>
+      <path fill="url(#ridge)" d="M0 248C180 300 280 450 520 382S860 281 940 290V640H0Z"/>
+      <path fill="#5a9ada" d="M0 500Q260 310 470 476T940 380V640H0Z"/>
+      <path fill="url(#lake)" d="M0 455C225 464 333 660 650 545S822 507 940 586V640H0Z"/>
+      <path fill="#1c327a" d="M0 593Q196 493 446 591T940 565V640H0Z"/>
+    </svg>
+    <section class="window" id="launcher">
+      <header>
+        <button id="scope" hidden></button>
+        <input id="q" autocomplete="off" spellcheck="false" role="combobox" aria-controls="rows" aria-autocomplete="list">
+        <button id="clear"></button><button id="manage"></button>
+      </header>
+      <div id="body">
+        <div class="content">
+          <div id="results">
+            <div class="list"><div class="meta"><span id="count"></span><button id="detail" class="link" data-text="detail"></button></div><div id="rows" role="listbox"></div></div>
+            <aside class="center" id="preview"></aside>
+          </div>
+          <div class="center" id="destination" aria-live="polite"></div>
+        </div>
+        <div id="receipt" role="status" hidden></div>
+        <div class="actions" id="actions"></div>
+      </div>
+    </section>
+    <section class="window" id="settings" hidden>
+      <div class="bar"><button id="back"></button><div class="grow"><small data-text="path"></small><strong id="heading"></strong></div><button id="add" class="solid" data-text="add"></button></div>
+      <div class="sheet" id="directory"></div>
+      <form id="editor" hidden novalidate autocomplete="off">
+        <div class="sheet">
+          <div class="pair">
+            <label class="grow"><span data-text="name"></span><input id="name" placeholder="GitHub" required></label>
+            <label><span data-text="alias"></span><input id="alias" placeholder="gh" autocapitalize="none" spellcheck="false" required></label>
+          </div>
+          <label><span data-text="home"></span><input id="home" placeholder="https://github.com/" inputmode="url" spellcheck="false" required></label>
+          <div>
+            <div class="fieldTop"><label for="template" data-text="template"></label><button type="button" class="link" id="insert" data-text="insert"></button></div>
+            <label><input id="template" placeholder="https://github.com/search?q={{query}}&amp;type=repositories" spellcheck="false" aria-describedby="hint"></label>
+            <small id="hint" data-text="hint"></small>
+          </div>
+          <div id="sample"><small id="sampleLabel"></small><div class="url" id="sampleURL"></div></div>
+        </div>
+        <footer><div id="error" role="alert" class="grow"></div><button type="button" class="plain" id="cancel" data-text="cancel"></button><button class="solid" id="save" data-text="save"></button></footer>
+      </form>
+      <div id="confirm" hidden role="alertdialog" aria-labelledby="deleteTitle" aria-describedby="deleteMessage"><h2 id="deleteTitle"></h2><div id="deleteMessage"></div></div>
+      <footer id="settingsFooter"><span class="grow muted" id="feedback" role="status"></span><button class="plain" id="done"></button><button class="danger" id="delete" data-text="remove" hidden></button></footer>
+    </section>
+  </div>
+  <p id="message" data-text="note"></p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const strings = {
+  title:['网址快捷方式','Website Shortcuts'], openDemo:['快捷打开','Open'], searchDemo:['站内搜索','Search'], manage:['管理网址','Manage sites'],
+  dark:['深色','Dark'], light:['浅色','Light'], clear:['清除关键词','Clear input'], back:['返回','Back'], detail:['查看详情','Details'],
+  path:['设置 / 书签与标签页','Settings / Web Sources'], add:['＋ 添加网址','＋ Add site'], edit:['编辑','Edit'], editing:['编辑网址','Edit site'], adding:['添加网址','Add site'],
+  name:['名称','Name'], alias:['别名','Alias'], home:['打开网址','Website URL'], template:['搜索模板（可选）','Search template (optional)'],
+  insert:['插入 {{query}}','Insert {{query}}'], hint:['把搜索网址中的关键词替换为 {{query}}。留空时只能打开网址。','Replace the search term with {{query}}. Leave blank for an open-only shortcut.'],
+  sample:['用“Swift UI”预览搜索网址','Search preview for “Swift UI”'], sampleHome:['打开网址预览','Website preview'],
+  cancel:['取消','Cancel'], save:['保存','Save'], done:['完成','Done'], remove:['删除','Delete'],
+  deleteTitle:['删除“{0}”？','Delete “{0}”?'], deleteMessage:['将移除别名“{0}”和对应的网址配置。浏览器书签不受影响。','This removes the alias “{0}” and its website shortcut. Browser bookmarks are unaffected.'],
+  note:['离线原型 · 回车只展示目标网址。添加和编辑仅在本页有效，刷新后恢复 GitHub。','Offline prototype · Return previews the URL. Changes last until you reload the page.'],
+  empty:['还没有网址快捷方式','No website shortcuts yet'], noMatch:['没有匹配的网址','No matching sites'], local:['无需读取书签或标签页。','No access to bookmarks or tabs required.'],
+  searchBox:['输入别名或网站名称','Type an alias or website name'], terms:['输入搜索关键词','Enter a search term'], siteTerms:['在 {0} 搜索','Search {0}'],
+  count:['{0} 个网址','{0} sites'], one:['1 个网址','1 site'], type:['网址','Site'], tabHint:['{0} · Tab 搜索','{0} · Tab to search'],
+  open:['打开网址','Open site'], search:['站内搜索','Search site'], repos:['搜索仓库','Search repos'], send:['搜索','Search'],
+  wait:['输入关键词后按回车搜索','Enter a search term, then press Return'], privacy:['按回车后才会将关键词交给浏览器。','Terms are passed to your browser only when you press Return.'],
+  receipt:['模拟打开 · {0}','Simulated open · {0}'], removed:['已删除“{0}”。','Deleted “{0}”.'],
+  openOnly:['仅打开','Open only'], both:['打开与搜索','Open and search'], trySite:['试用','Try'],
+  missing:['请输入网站名称。','Enter a website name.'], invalidAlias:['别名需以文字或数字开头，可含连字符和下划线。','Start with a letter or number. Use letters, numbers, hyphens or underscores.'],
+  used:['别名已由“{0}”使用，请换一个。','“{0}” already uses this alias. Choose another.'], reserved:['此别名与内置命令冲突，请换一个。','This alias is a built-in command. Choose another.'],
+  invalidHome:['请填写完整的 HTTPS 网址，不含账号或占位符。','Enter a full HTTPS URL without credentials or placeholders.'],
+  invalidTemplate:['请在 HTTPS 网址中用一次 {{query}} 作为查询参数值，例如 ?q={{query}}。','Use {{query}} once as a parameter value in an HTTPS URL, e.g. ?q={{query}}.'],
+  invalidQuery:['请缩短关键词或移除控制字符。','Shorten the search or remove control characters.'],
+  returnHint:['Esc 返回','Esc to go back'], settingsLabel:['管理网址快捷方式','Manage website shortcuts'],
+};
+let language = 0;
+const t = (key, ...args) => (strings[key][language] ?? strings[key][0]).replace(/\{(\d+)\}/g, (_, i) => args[i]);
+const paths = {
+  globe:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2C6 6 6 18 12 22C18 18 18 6 12 2M4 6.5Q12 10 20 6.5M4 17.5Q12 14 20 17.5',
+  search:'M17.5 10.5a7 7 0 1 1-14 0 7 7 0 1 1 14 0M16 16l5 5', back:'M15 5l-7 7 7 7', clear:'M7 7l10 10M17 7L7 17',
+  open:'M13 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-8M11 13L21 3M14 3h7v7',
+  settings:'M3 5h9m5 0h4M3 12h2m5 0h11M3 19h9m5 0h4M17 5a2.5 2.5 0 1 0-5 0 2.5 2.5 0 0 0 5 0M10 12a2.5 2.5 0 1 0-5 0 2.5 2.5 0 0 0 5 0M17 19a2.5 2.5 0 1 0-5 0 2.5 2.5 0 0 0 5 0',
+  edit:'M4 16L16 4q2-2 4 0t0 4L8 20l-5 1zM14 6l4 4', moon:'M21 14A9.5 9.5 0 0 1 10 3a9.5 9.5 0 1 0 11 11Z',
+};
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  node.className = cls;
+  if (text != null) node.textContent = text;
+  return node;
+}
+function icon(key) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','0 0 24 24');
+  svg.setAttribute('aria-hidden','true');
+  const path = document.createElementNS(svg.namespaceURI,'path');
+  path.setAttribute('d',paths[key]);
+  svg.append(path);
+  return svg;
+}
+function badge() {
+  const span = el('span','badge');
+  span.append(icon('globe'));
+  return span;
+}
+function button(cls, text, action) {
+  const b = el('button', cls, text);
+  b.onclick = action;
+  return b;
+}
+const token = '{{query}}';
+const github = { name:'GitHub', alias:'gh', home:'https://github.com/', template:'https://github.com/search?q={{query}}&type=repositories' };
+const sites = [github];
+const q = $('q');
+let selected = github, scope = null, parentText = '', action = 0, commands = [], composing = false;
+let page = 'launcher', target = null, feedback = '', invalid = false;
+const normalize = text => text.trim().normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase();
+const host = address => new URL(address).host;
+const searchTitle = site => t(site.template === github.template ? 'repos' : 'search');
+const reserved = new Set('sq bmk tabs calc 计算 jisuan prj proj 项目 最近项目 xm kill 退出应用 关闭应用 clip clipboard 剪贴板 剪切板 snippet snippets 片段 shot screenshot 截图 jietu 截屏 jieping clean 清洁 screen 屏幕清洁 清洁屏幕 息屏 pingmuqingjie xiping kb 键盘清洁 清洁键盘 jianpanqingjie wake 保持唤醒 不休眠 buxiumian lid 合盖 hegai 停止唤醒 停止保持唤醒'.split(' '));
+function validURL(value) {
+  if (!/^https:\/\/[^/?#]+/i.test(value) || /[\s\\{}\p{Cc}\p{Bidi_Control}]/u.test(value) || value.split('/')[2].includes('@')) return false;
+  try {
+    decodeURIComponent(value);
+    const url = new URL(value);
+    return !!url.hostname && url.href.length <= 16384 && url.port !== '0' && !url.hostname.includes('..');
+  } catch { return false; }
+}
+function validTemplate(value) {
+  const base = value.split('#')[0];
+  if (value.split(token).length !== 2 || !base.includes('?')) return false;
+  const params = base.slice(base.indexOf('?')+1).split('&');
+  return params.some(part => /^[^=]+=[{][{]query[}][}]$/.test(part)) && validURL(value.replace(token, 'test'));
+}
+function substitute(template, text) {
+  if (!text.trim() || /[\p{Cc}\p{Bidi_Control}]/u.test(text)) return null;
+  const encoded = encodeURIComponent(text.trim()).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+  const url = template.replace(token, encoded);
+  if (!validURL(url) || new URL(url).origin !== new URL(template).origin) return null;
+  return url;
+}
+function previewURL(node, template, text) {
+  const [before, after] = template.split(token);
+  const url = substitute(template, text);
+  if (url) node.replaceChildren(before, el('mark','',url.slice(before.length, url.length - after.length)), after);
+  else node.replaceChildren();
+}
+function matches() {
+  const word = normalize(q.value);
+  if (!word) return [];
+  const exact = site => normalize(site.alias) === word;
+  return sites.filter(site => [site.alias, site.name, host(site.home)].some(v => normalize(v).includes(word)))
+    .sort((a,b) => Number(exact(b)) - Number(exact(a)));
+}
+function focusSearch() { q.focus({preventScroll:true}); }
+function choose(site) {
+  selected = site;
+  action = 0;
+  render();
+  focusSearch();
+}
+function useSite(site) {
+  page = 'launcher';
+  scope = null;
+  q.value = site?.alias ?? '';
+  $('results').classList.remove('detail');
+  choose(site);
+}
+function enterScope(example = '') {
+  if (!selected?.template) return;
+  parentText = q.value;
+  scope = selected;
+  q.value = example;
+  choose(scope);
+  if (example) q.select();
+}
+function goBack() {
+  if (scope) {
+    q.value = parentText;
+    scope = null;
+  } else if ($('results').classList.contains('detail')) $('results').classList.remove('detail');
+  else { useSite(null); return; }
+  choose(selected);
+}
+function simulate() {
+  if (composing || !selected || !sites.includes(selected)) return;
+  const destination = scope ? substitute(scope.template,q.value) : selected.home;
+  if (!destination) return;
+  $('receipt').textContent = t('receipt',destination);
+  $('receipt').hidden = false;
+  focusSearch();
+}
+function renderRows() {
+  const list = matches();
+  const rows = $('rows'), preview = $('preview');
+  rows.replaceChildren();
+  preview.replaceChildren();
+  $('count').textContent = list.length === 1 ? t('one') : t('count',list.length);
+  $('detail').hidden = !selected;
+  q.removeAttribute('aria-activedescendant');
+  for (const [i,site] of list.entries()) {
+    const row = button('row', '', () => choose(site));
+    row.id = 'row'+i;
+    row.tabIndex = -1;
+    row.setAttribute('role','option');
+    row.setAttribute('aria-selected',site === selected);
+    if (selected === site) q.setAttribute('aria-activedescendant',row.id);
+    const info = el('span','grow');
+    info.append(el('strong','cut',site.name),el('small','cut',site.template ? t('tabHint',host(site.home)) : host(site.home)));
+    row.append(badge(),info,el('small','type',t('type')));
+    rows.append(row);
+  }
+  if (selected) {
+    const close = button('link',t('back'),goBack);
+    close.id = 'closeDetail';
+    preview.append(close,badge(),el('h2','',selected.name),el('div','url',selected.home));
+    if (selected.template) {
+      const search = button('link',searchTitle(selected),() => enterScope());
+      search.prepend(el('kbd','','Tab'));
+      preview.append(search);
+    }
+    rows.querySelector('[aria-selected=true]').scrollIntoView({block:'nearest'});
+  } else {
+    rows.append(el('div','center',t('noMatch')));
+    $('results').classList.remove('detail');
+  }
+}
+function renderSearch() {
+  const box = $('destination');
+  box.replaceChildren(badge(),el('h2','',host(scope.template)));
+  const url = el('div','url');
+  if (substitute(scope.template,q.value)) {
+    previewURL(url,scope.template,q.value);
+    box.append(url,el('small','',t('privacy')));
+    commands.push(['search',scope.template === github.template ? t('repos') : t('send'),simulate]);
+  } else box.append(el('div','muted',t(q.value.trim() ? 'invalidQuery' : 'wait')));
+}
+function renderActions() {
+  $('launcher').classList.toggle('acting',action > 0);
+  const dock = $('actions');
+  dock.replaceChildren();
+  if (!commands.length) dock.append(el('small','',t('returnHint')));
+  commands.forEach(([symbol,title,fn],i) => {
+    const b = button(i === action ? 'current' : '', '', fn);
+    const label = el('span','',title);
+    label.append(el('span','enter',' ↩'));
+    b.append(icon(symbol),label);
+    dock.append(b);
+  });
+}
+function render() {
+  $('launcher').hidden = page !== 'launcher';
+  $('settings').hidden = page === 'launcher';
+  const active = page !== 'launcher' ? 'settingsDemo' : scope ? 'searchDemo' : 'openDemo';
+  document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-pressed',b.id === active));
+  $('receipt').hidden = true;
+  if (page !== 'launcher') { renderSettings(); return; }
+  $('scope').hidden = !scope;
+  $('scope').replaceChildren(icon('back'),el('span','cut',scope?.name));
+  $('scope').ariaLabel = scope ? t('back')+' · '+scope.name : t('back');
+  q.placeholder = t(scope ? 'terms' : 'searchBox');
+  q.ariaLabel = scope ? t('siteTerms',scope.name) : t('searchBox');
+  $('clear').hidden = !q.value;
+  $('body').hidden = !q.value && !scope;
+  $('results').hidden = !!scope;
+  $('destination').hidden = !scope;
+  q.setAttribute('aria-expanded',!!q.value && !scope);
+  q.removeAttribute('aria-activedescendant');
+  commands = [];
+  if (scope) renderSearch();
+  else if (q.value) {
+    renderRows();
+    if (selected) {
+      commands.push(['open',t('open'),simulate]);
+      if (selected.template) commands.push(['search',searchTitle(selected),() => enterScope()]);
+      commands.push(['edit',t('editing'),() => edit(selected)]);
+    } else commands.push(['settings',t('manage'),() => directory()]);
+  }
+  renderActions();
+}
+const fields = ['name','alias','home','template'];
+function draft() {
+  return Object.fromEntries(fields.map(key => [key,$(key).value.trim()]));
+}
+function validate(site) {
+  const alias = normalize(site.alias);
+  if (!site.name) return ['name',t('missing')];
+  if (!/^[\p{L}\p{N}][\p{L}\p{N}_-]*$/u.test(alias)) return ['alias',t('invalidAlias')];
+  if (reserved.has(alias)) return ['alias',t('reserved')];
+  const conflict = sites.find(s => s !== target && normalize(s.alias) === alias);
+  if (conflict) return ['alias',t('used',conflict.name)];
+  if (!validURL(site.home)) return ['home',t('invalidHome')];
+  if (site.template && !validTemplate(site.template)) return ['template',t('invalidTemplate')];
+}
+function updateDraft() {
+  const site = draft();
+  const error = validate(site);
+  $('error').textContent = invalid && error ? error[1] : '';
+  for (const field of fields) $(field).setAttribute('aria-invalid',invalid && error?.[0] === field);
+  $('sample').hidden = site.template ? !validTemplate(site.template) : !validURL(site.home);
+  $('sampleLabel').textContent = t(site.template ? 'sample' : 'sampleHome');
+  if (site.template && validTemplate(site.template)) previewURL($('sampleURL'), site.template,'Swift UI');
+  else $('sampleURL').textContent = site.home;
+}
+function directory(message = '', focus = null) {
+  page = 'directory';
+  feedback = message;
+  target = null;
+  render();
+  ($('directory').querySelectorAll('.edit')[sites.indexOf(focus)] ?? $('add')).focus({preventScroll:true});
+}
+function edit(site) {
+  target = site;
+  page = 'editor';
+  invalid = false;
+  for (const key of fields) $(key).value = site?.[key] ?? '';
+  render();
+  $('name').focus();
+}
+function leaveSettings() {
+  if (page !== 'directory') { directory('',target); return; }
+  page = 'launcher';
+  render();
+  focusSearch();
+}
+function renderSettings() {
+  const listing = page === 'directory', deleting = page === 'confirm';
+  $('directory').hidden = $('add').hidden = !listing;
+  $('confirm').hidden = $('delete').hidden = !deleting;
+  $('editor').hidden = page !== 'editor';
+  $('settingsFooter').hidden = page === 'editor';
+  $('done').textContent = t(listing ? 'done' : 'cancel');
+  $('heading').textContent = t(page === 'editor' ? target ? 'editing' : 'adding' : 'title');
+  $('feedback').textContent = listing ? feedback || t('local') : '';
+  if (deleting) {
+    $('deleteTitle').textContent = t('deleteTitle',target.name);
+    $('deleteMessage').textContent = t('deleteMessage',target.alias);
+    return;
+  }
+  if (!listing) { updateDraft(); return; }
+  const list = $('directory');
+  list.replaceChildren();
+  if (!sites.length) list.append(el('div','center',t('empty')));
+  for (const site of sites) {
+    const row = el('div','site');
+    const info = el('div','grow');
+    info.append(el('strong','cut',site.name),el('small','cut',host(site.home)+' · '+t(site.template ? 'both' : 'openOnly')));
+    info.title = site.home;
+    const trySite = button('link try cut',site.alias,() => useSite(site));
+    trySite.title = t('trySite')+' '+site.alias;
+    trySite.ariaLabel = trySite.title;
+    const change = button('edit plain',t('edit'),() => edit(site));
+    const remove = button('remove',t('remove'),() => {
+      page = 'confirm';
+      target = site;
+      render();
+      $('done').focus();
+    });
+    for (const control of [change,remove]) control.ariaLabel = control.textContent+' '+site.name;
+    row.append(badge(),info,trySite,change,remove);
+    list.append(row);
+  }
+}
+$('editor').oninput = updateDraft;
+$('editor').onsubmit = event => {
+  event.preventDefault();
+  const site = draft(), error = validate(site);
+  if (error) {
+    invalid = true;
+    updateDraft();
+    $(error[0]).focus();
+    return;
+  }
+  if (target) sites[sites.indexOf(target)] = site;
+  else sites.push(site);
+  useSite(site);
+};
+$('insert').onclick = () => {
+  const input = $('template');
+  const start = input.value.indexOf(token);
+  if (start < 0) input.setRangeText(token,input.selectionStart,input.selectionEnd,'end');
+  else input.setSelectionRange(start,start+token.length);
+  input.focus();
+  updateDraft();
+};
+$('delete').onclick = () => {
+  sites.splice(sites.indexOf(target),1);
+  if (selected === target) { selected = scope = null; q.value = ''; action = 0; }
+  directory(t('removed',target.name));
+};
+$('manage').onclick = $('settingsDemo').onclick = () => directory();
+$('add').onclick = () => edit(null);
+$('cancel').onclick = $('back').onclick = $('done').onclick = leaveSettings;
+$('scope').onclick = goBack;
+$('detail').onclick = () => { $('results').classList.add('detail'); focusSearch(); };
+$('openDemo').onclick = () => useSite(selected || sites[0]);
+$('searchDemo').onclick = () => {
+  const site = selected?.template ? selected : sites.find(s => s.template);
+  if (!site) { edit(sites[0]); return; }
+  useSite(site);
+  enterScope('Swift UI');
+};
+function inputChanged() {
+  if (composing) return;
+  $('results').classList.remove('detail');
+  selected = scope || (q.value.trim() ? matches()[0] : null);
+  action = 0;
+  render();
+}
+$('clear').onclick = () => { q.value = ''; inputChanged(); focusSearch(); };
+q.oninput = inputChanged;
+q.addEventListener('compositionstart', () => { composing = true; $('launcher').classList.add('composing'); });
+q.addEventListener('compositionend', () => { composing = false; $('launcher').classList.remove('composing'); inputChanged(); });
+document.addEventListener('keydown', event => {
+  const key = event.key;
+  if (composing || event.isComposing || event.keyCode === 229) return;
+  if (key === 'Escape') {
+    event.preventDefault();
+    if (event.repeat) return;
+    if (page !== 'launcher') leaveSettings();
+    else if (document.activeElement !== q) focusSearch();
+    else goBack();
+    return;
+  }
+  if (page === 'confirm' && key === 'Tab') {
+    event.preventDefault();
+    (document.activeElement === $('done') ? $('delete') : $('done')).focus();
+    return;
+  }
+  if (page !== 'launcher' || event.target !== q || event.metaKey || event.ctrlKey) return;
+  if (key === 'Tab' && (event.shiftKey ? scope : !scope && selected?.template)) {
+    event.preventDefault();
+    if (!event.repeat) event.shiftKey ? goBack() : enterScope();
+  } else if (key === 'Enter') {
+    event.preventDefault();
+    if (!event.repeat && !event.altKey && !event.shiftKey) commands[action]?.[2]();
+  } else if (!scope && q.value && ['ArrowDown','ArrowUp'].includes(key)) {
+    event.preventDefault();
+    const list = matches();
+    const index = list.indexOf(selected) + (key === 'ArrowDown' ? 1 : -1);
+    if (list[index]) choose(list[index]);
+  } else if (event.altKey && /^Digit[1-9]$/.test(event.code)) {
+    const index = Number(event.code.slice(-1))-1;
+    if (commands[index]) { event.preventDefault(); action = index; renderActions(); }
+  }
+});
+function localize() {
+  document.documentElement.lang = language ? 'en' : 'zh-Hans';
+  document.title = 'PimTap · '+t('title');
+  document.querySelectorAll('[data-text]').forEach(node => node.textContent = t(node.dataset.text));
+  $('manage').replaceChildren(icon('settings'),el('span','',t('manage')));
+  $('manage').ariaLabel = t('settingsLabel');
+  $('clear').ariaLabel = t('clear');
+  $('back').ariaLabel = t('back');
+  $('language').textContent = language ? '简体中文' : 'English';
+  $('theme').replaceChildren(icon('moon'), t($('scene').classList.contains('dark') ? 'light' : 'dark'));
+  render();
+}
+$('language').onclick = () => { language = 1-language; feedback = ''; localize(); };
+$('theme').onclick = () => { $('scene').classList.toggle('dark'); localize(); };
+$('scene').classList.toggle('dark',matchMedia('(prefers-color-scheme:dark)').matches);
+$('clear').append(icon('clear'));
+$('back').append(icon('back'));
+q.before(icon('search'));
+q.value = github.alias;
+localize();
+focusSearch();
+</script>
+</html>

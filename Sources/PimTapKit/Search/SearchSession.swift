@@ -66,7 +66,7 @@ final class SearchSession {
     var query: Query { Query(text, scope: scope, mode: mode) }
     var pending: Bool { filePending || localPending || tabPending || (scope.inProjects && projects.loading) }
     var address: WebAddress? {
-        guard scope.folder == nil, !scope.inProjects, !localQuitSearch, !calculating, !inTerminal, WebAddress.looksLikeAddress(text) else { return nil }
+        guard scope.website == nil, scope.folder == nil, !scope.inProjects, !localQuitSearch, !calculating, !inTerminal, WebAddress.looksLikeAddress(text) else { return nil }
         return WebAddress(text)
     }
     var visible: Bool { !isQuick || expanded }
@@ -328,7 +328,7 @@ final class SearchSession {
     }
 
     func updateTabs(_ items: [Item], liveBookmarks: [Item] = [], pending: Bool, partial: Bool = false, refresh: Bool) {
-        guard !scope.inProjects, !localQuitSearch, !calculating, !inTerminal else {
+        guard scope.website == nil, !scope.inProjects, !localQuitSearch, !calculating, !inTerminal else {
             browserBookmarks.removeAll()
             self.liveBookmarks.removeAll()
             tabs.removeAll()
@@ -396,6 +396,27 @@ final class SearchSession {
         }
     }
 
+    private var websiteCache: (sites: [WebsiteShortcut], conflicts: Set<String>, navigation: Bool, items: [Item])?
+
+    private func websiteMatches(_ query: Query, preferences: Preferences, aliases: [String: String]) -> [Hit] {
+        guard query.scope.category == .all, !query.normalized.isEmpty,
+              !query.isPath, !query.folderOnly, !query.fullText else { return [] }
+        let sites = preferences.websites
+        let conflicts = store.plugins.registeredTerms.union(aliases.keys)
+        let navigation = preferences.keyboardNavigation
+        if websiteCache?.sites != sites || websiteCache?.conflicts != conflicts || websiteCache?.navigation != navigation {
+            let items = sites.compactMap { $0.item(keyboardNavigation: navigation, aliasAvailable: !conflicts.contains($0.normalizedAlias)) }
+            websiteCache = (sites, conflicts, navigation, items)
+        }
+        return (websiteCache?.items ?? []).compactMap { item in
+            guard case .website(let site, _) = item.object else { return nil }
+            if site.normalizedAlias == query.normalized {
+                return conflicts.contains(query.normalized) ? nil : Hit(item, rank: 0)
+            }
+            return query.match(item)
+        }
+    }
+
     func search(select: Selection = .first) {
         cancel()
         // An update can replace the application bundle at the same installation
@@ -422,17 +443,33 @@ final class SearchSession {
         tabHits = []
         documents = []
         let prefs = store.value
+        if let site = scope.website {
+            calculating = false
+            localQuitSearch = false
+            fillOrigin = nil
+            projects.clear()
+            tabScope = nil
+            _ = demandTabs?(nil)
+            updateTabs([], pending: false, refresh: false)
+            if !prefs.websites.contains(site) { issue = L.text("website.changed") }
+            else if let address = site.search(text) {
+                let item = Item(.website(site, address), title: site.name, subtitle: address.host)
+                results.merge([Hit(item)], generation: token)
+            } else if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { issue = L.text("website.invalidQuery") }
+            didUpdate?()
+            return
+        }
         let q = query
         let aliases = prefs.aliases
         // Only the explicit filter is local to the running-app list. A bare
         // command and existing exact aliases still participate in mixed search.
         localQuitSearch = scope.inQuitApps || (!q.quitFilter.isEmpty && aliases[q.normalized] == nil)
         let allowDirect = !inTerminal && scope.category == .all && prefs.enabled(.calculator) && prefs.directCalculation == true && !isQuick && !q.isPath
-        let direct = allowDirect && aliases[q.normalized] == nil ? Calculation.directResult(text) : nil
+        let direct = allowDirect && prefs.claimedAliases[q.normalized] == nil ? Calculation.directResult(text) : nil
         calculating = scope == .category(.calculator) || direct != nil
         if scope != .category(.calculator) { fillOrigin = nil }
         changingDemand = true
-        let utilities = !inTerminal && prefs.aliases[q.normalized] == nil ? PowerCommand.matches(q, captureEnabled: prefs.enabled(.capture)) : []
+        let utilities = !inTerminal && aliases[q.normalized] == nil ? PowerCommand.matches(q, captureEnabled: prefs.enabled(.capture)) : []
         let needsWeb = utilities.isEmpty && !inTerminal && !calculating && !scope.inProjects && !localQuitSearch && !isQuick && !q.isPath && !q.folderOnly && !q.fullText && q.suffix == nil
         tabScope = needsWeb ? scope : nil
         if tabScope == nil { tabPartial = false }
@@ -547,6 +584,7 @@ final class SearchSession {
                 return Hit(item, rank: 1)
             }
         }
+        base += websiteMatches(q, preferences: prefs, aliases: aliases)
         // A bare “json” can offer the command alongside the file extension filter.
         if let command = store.plugins.match(q) { base.append(command) }
         if q.wantsFiles {

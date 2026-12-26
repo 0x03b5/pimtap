@@ -32,6 +32,9 @@ final class Settings: NSObject, NSWindowDelegate {
     private let bottomRule = Line()
     let note = Style.paragraph(size: 11.5, color: Style.muted)
     let done = SettingsAction(L.text("settings.done"))
+    var websiteEditor: WebsiteEditor?
+    let cancelWebsite = SettingsAction(L.text("dialogs.cancel"))
+    var tryWebsite: ((WebsiteShortcut) -> Void)?
     var onClose: ((Bool) -> Void)?
     var onRefresh: (() -> Void)?
     var didChangeSource: (() -> Void)?
@@ -123,7 +126,8 @@ final class Settings: NSObject, NSWindowDelegate {
         closeButton.handler = { [weak self] in self?.close() }
         back.handler = { [weak self] in
             guard let self else { return }
-            if page == .browsers { returnToBrowsers() } else { show(parentPage) }
+            if websiteEditor != nil { show(.websites) }
+            else if page == .browsers { returnToBrowsers() } else { show(parentPage) }
         }
         back.soft = true
         surface.install(tabs, back, heading, closeButton, topRule, scroll, bottomRule, note, done)
@@ -139,7 +143,13 @@ final class Settings: NSObject, NSWindowDelegate {
         scroll.scrollerStyle = .overlay
         scroll.documentView = form
         done.primary = true
-        done.handler = { [weak self] in self?.close() }
+        done.handler = { [weak self] in
+            guard let self else { return }
+            if websiteEditor != nil { saveWebsite() } else { close() }
+        }
+        cancelWebsite.soft = true
+        cancelWebsite.handler = { [weak self] in self?.show(.websites) }
+        surface.addSubview(cancelWebsite)
         panel.intercept = { [weak self] in self?.key($0) ?? false }
     }
 
@@ -153,6 +163,7 @@ final class Settings: NSObject, NSWindowDelegate {
 
     func show(_ requestedPage: SettingsPage, object: Item? = nil, firstRun: Bool = false, clips: Bool = false, browser: Browser? = nil) {
         guard presentedDialog == nil else { focus(); return }
+        websiteEditor = nil
         selectedBrowser = browser
         browserDirectory.search.stringValue = ""
         browserDirectory.savedOffset = .zero
@@ -176,6 +187,7 @@ final class Settings: NSObject, NSWindowDelegate {
         render()
         panel.makeKeyAndOrderFront(nil)
         panel.makeFirstResponder(tabs.options[tabs.selectedSegment])
+        if page == .websites, case .website(let site, _) = object?.object { editWebsite(site) }
         if firstRun { select(.suggested) }
     }
 
@@ -190,10 +202,11 @@ final class Settings: NSObject, NSWindowDelegate {
         let detail = page == .browsers ? selectedBrowser : nil
         back.isHidden = page == page.tab && detail == nil
         let backLabel = parentPage == .keys ? "settings.allShortcuts" : "settings.backToFeatures"
-        back.toolTip = detail == nil ? L.text(backLabel) : L.text("browserDirectory.back")
+        back.toolTip = detail == nil && page != .websites ? L.text(backLabel) : L.text("browserDirectory.back")
+        if websiteEditor != nil { back.toolTip = L.text("website.title") }
         back.setAccessibilityLabel(back.toolTip)
         back.place(x, 13, 32, 32)
-        heading.stringValue = detail?.rawValue ?? (sidebar ? page.heading : L.text("settings.pimtapSettingsLabel", page.heading))
+        heading.stringValue = websiteEditor?.title ?? detail?.rawValue ?? (sidebar ? page.heading : L.text("settings.pimtapSettingsLabel", page.heading))
         heading.place(x + (back.isHidden ? 0 : 42), 15, 400, 28)
         closeButton.place(bounds.width - 51, 13, 32, 32)
         topRule.isHidden = !sidebar
@@ -202,6 +215,8 @@ final class Settings: NSObject, NSWindowDelegate {
         scroll.place(x, top, form.width + 16, max(1, bottom - top))
         bottomRule.place(x, bottom, form.width, 1)
         done.place(bounds.width - 118, bottom + 12, 94, 34)
+        cancelWebsite.isHidden = websiteEditor == nil
+        cancelWebsite.place(done.frame.minX - 90, bottom + 12, 80, 34)
     }
 
     func render(keepScroll: Bool = false) {
@@ -219,6 +234,7 @@ final class Settings: NSObject, NSWindowDelegate {
         let browserFocus = keepScroll && page == .browsers ? focusedBrowserControl : nil
         layoutPage()
         done.title = firstRun ? L.text("settings.setUpLater") : L.text("settings.done")
+        if websiteEditor != nil { done.title = L.text("clipDialogs.save") }
         done.currentlySelected = !firstRun && page != .files && page != .keys && !editingCapture
         done.soft = !done.currentlySelected
         done.plainColor = .labelColor
@@ -233,6 +249,7 @@ final class Settings: NSObject, NSWindowDelegate {
         case .general: general()
         case .keys, .capture: keyboard()
         case .files: files()
+        case .websites: websiteDirectory()
         case .browsers: browsers(browserApps)
         case .features: features()
         case .plugins: plugins()
@@ -241,7 +258,8 @@ final class Settings: NSObject, NSWindowDelegate {
         case .backup: backupControls()
         case .about: about()
         }
-        form.place(0, 0, form.width, max(form.y + 8, scroll.contentSize.height))
+        let contentBottom = websiteEditor?.preview.frame.maxY ?? form.y
+        form.place(0, 0, form.width, max(contentBottom + 8, scroll.contentSize.height))
         scroll.contentView.scroll(to: offset)
         scroll.reflectScrolledClipView(scroll.contentView)
         panel.recalculateKeyViewLoop()
@@ -259,6 +277,7 @@ final class Settings: NSObject, NSWindowDelegate {
             return
         }
         guard let next = SettingsPage.tabs[safe: tabs.selectedSegment] else { return }
+        websiteEditor = nil
         editingClips = false
         selectedBrowser = nil
         browserDirectory.search.stringValue = ""
@@ -270,9 +289,10 @@ final class Settings: NSObject, NSWindowDelegate {
 
     func message(_ text: String, error: Bool = false) {
         note.stringValue = text
-        let contentHeight = note.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: 392, height: 1000)).height ?? 16
+        let width: CGFloat = websiteEditor == nil ? 392 : cancelWebsite.frame.minX - scroll.frame.minX - 8
+        let contentHeight = note.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: 1000)).height ?? 16
         let height = min(44, ceil(contentHeight) + 2)
-        note.place(scroll.frame.minX, done.frame.midY - height / 2, 392, height)
+        note.place(scroll.frame.minX, done.frame.midY - height / 2, width, height)
         note.toolTip = text
         note.textColor = error ? .systemRed : Style.muted
     }
@@ -315,6 +335,7 @@ final class Settings: NSObject, NSWindowDelegate {
         if page == .browsers, selectedBrowser == nil, browserDirectory.handle(code, flags: flags) { return true }
         if code == 53 && flags.isEmpty {
             if recording { resetCandidate(); message(L.text("settings.recordingCanceled")) }
+            else if websiteEditor != nil { show(.websites) }
             else if page == .browsers && selectedBrowser != nil { returnToBrowsers() }
             else if page != page.tab { show(parentPage) }
             else { close() }
@@ -332,6 +353,7 @@ final class Settings: NSObject, NSWindowDelegate {
                 return true
             }
             if let button = panel.firstResponder as? NSButton { button.performClick(nil); return true }
+            if websiteEditor != nil { if !event.isARepeat { saveWebsite() }; return true }
             if (page == .keys || editingCapture) && hasCandidate { saveKey(); return true }
         }
         if flags.isEmpty && tabs.sidebar && [125, 126].contains(code),

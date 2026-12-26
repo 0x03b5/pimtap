@@ -115,6 +115,10 @@ final class PluginRegistry {
             .map(\.command).sorted { $0.id < $1.id }
     }
 
+    var registeredTerms: Set<String> {
+        Set(installed.values.flatMap { ($0.command.searchTitles + $0.command.keywords).map(Text.normalized) })
+    }
+
     func match(_ query: Query) -> Hit? {
         guard query.scope.category == .all, !query.normalized.isEmpty else { return nil }
         // A translated title must never take precedence over a signed command.
@@ -196,7 +200,10 @@ final class PluginRegistry {
             guard command.version > previous.command.version else { throw PluginError.stale }
         }
         let names = terms(command)
+        let prior = previous.map { Set(($0.command.searchTitles + $0.command.keywords).map(Text.normalized)) } ?? []
+        let added = names.union(command.searchTitles.map(Text.normalized)).subtracting(prior)
         guard !names.contains(where: { Query($0).entry != nil }),
+              added.isDisjoint(with: store.value.websites.map(\.normalizedAlias)),
               installed.values.allSatisfy({ $0.command.id == id || names.isDisjoint(with: terms($0.command)) }) else {
             throw PluginError.conflict
         }

@@ -27,6 +27,7 @@ final class SearchSurface: Canvas {
     private var projectSource: ProjectSource?
     private var inProjects: Bool { projectSource != nil }
     private var inQuitApps = false
+    private var inWebsite = false
     let count = Style.label(size: 12.5, weight: .medium, color: Style.muted)
     let status = Button()
     let favorite = Button(L.text("pimTapController.pin"), icon: "star", hint: L.text("searchSurface.pinOrUnpinD"), size: 12)
@@ -157,8 +158,9 @@ final class SearchSurface: Canvas {
             else { back.image = Style.icon(scope.combinesEditors ? "clock.arrow.circlepath" : "chevron.left") }
         }
         if session.calculating { calculation.show(session) } else { calculation.clear() }
-        count.isHidden = inProjects || session.calculating
-        status.isHidden = inProjects || session.calculating || inQuitApps
+        inWebsite = scope.website != nil
+        count.isHidden = inProjects || session.calculating || inWebsite
+        status.isHidden = inProjects || session.calculating || inQuitApps || inWebsite
         back.isHidden = scope == .root
         back.title = scope.name
         back.setAccessibilityLabel(L.text("searchSurface.goBackFrom", scope.name))
@@ -172,7 +174,14 @@ final class SearchSurface: Canvas {
         top.currentlySelected = pinned
         top.setAccessibilityValue(pinned ? L.text("searchSurface.pinned") : L.text("searchSurface.unpinned"))
         top.image = Style.icon(pinned ? "pin.fill" : "pin", size: 16)
-        if session.inTerminal {
+        if let site = scope.website {
+            filter.image = Style.icon("globe", size: 13)
+            filter.title = L.text("website.manage")
+            filter.toolTip = L.text("website.title")
+            input.placeholderString = L.text("website.query")
+            input.setAccessibilityLabel(L.text("website.input", site.name))
+            if session.store.value.keyboardNavigation { back.toolTip = L.text("searchSurface.goBackEsc") }
+        } else if session.inTerminal {
             filter.image = Style.icon("terminal", size: 13)
             filter.title = L.text("featureSettings.terminal")
             filter.toolTip = L.text("searchSurface.terminalCommandSettings")
@@ -317,10 +326,10 @@ final class SearchSurface: Canvas {
         let math = !calculation.isHidden
         calculation.place(0, 0, width, bodyHeight)
         let listOnly = inProjects || inQuitApps
-        let singleColumn = slim || listOnly || math
+        let singleColumn = slim || listOnly || math || inWebsite
         let column = singleColumn ? width : floor(width * 0.55)
         let right = singleColumn ? 0 : column
-        let available = slim && !listOnly && !math && (projectPreview.active || !headingEmpty)
+        let available = slim && !inWebsite && !listOnly && !math && (projectPreview.active || !headingEmpty)
         if !available && showDetails { showDetails = false }
         vertical.isHidden = singleColumn
         vertical.place(column, 0, 1, bodyHeight)
@@ -334,17 +343,18 @@ final class SearchSurface: Canvas {
         status.place(edge - pinWidth - statusWidth, 3, statusWidth, 26)
         count.place(16, 7, edge - pinWidth - statusWidth - 18, 20)
         list.place(8, inProjects ? 3 : 31, column - 16, bodyHeight - (inProjects ? 7 : 38))
-        list.isHidden = showDetails || math
-        if math { emptyTitle.isHidden = true; emptyBody.isHidden = true; emptyButton.isHidden = true }
+        list.isHidden = showDetails || math || inWebsite
+        if math || inWebsite { emptyTitle.isHidden = true; emptyBody.isHidden = true; emptyButton.isHidden = true }
         emptyTitle.place(16, bodyHeight / 2 - 56, column - 32, 26)
         emptyBody.place(25, bodyHeight / 2 - 18, column - 50, 50)
         emptyButton.place(column / 2 - 81, bodyHeight / 2 + 37, 162, 32)
         blankPreview.place(right + 25, bodyHeight / 2 - 28, width - right - 50, 80)
-        preview.place(right + 1, slim ? 29 : 0, width - right - 1, bodyHeight - (slim ? 29 : 0))
+        let previewTop: CGFloat = slim && !inWebsite ? 29 : 0
+        preview.place(right + 1, previewTop, width - right - 1, bodyHeight - previewTop)
         projectPreview.place(right + 1, slim ? 29 : 0, width - right - 1, bodyHeight - (slim ? 29 : 0))
         let hideDetails = listOnly || math || (slim && !showDetails)
         projectPreview.isHidden = !projectPreview.active || hideDetails
-        preview.isHidden = projectPreview.active || hideDetails || headingEmpty
+        preview.isHidden = !inWebsite && (projectPreview.active || hideDetails || headingEmpty)
         if singleColumn { blankPreview.isHidden = true }
         footer.place(0, h + bodyHeight, width, Style.footerHeight)
         footerLine.place(0, 0, width, 1)
@@ -383,8 +393,10 @@ final class SearchSurface: Canvas {
         if actionIndex >= count, let chosen = actionButtons[safe: actionIndex] { visible[count - 1] = chosen }
         if !more.isHidden { visible.append(more) }
         for button in actionButtons { button.isHidden = !visible.contains(button) }
-        let extra = (available - slots.reduce(0, +)) / CGFloat(max(1, slots.count))
-        var x: CGFloat = 10
+        let siteActions = inWebsite || activeActions.first == .openWebsite
+        let used = siteActions ? min(available, max(slots.reduce(0, +), CGFloat(slots.count) * 180)) : available
+        let extra = (used - slots.reduce(0, +)) / CGFloat(max(1, slots.count))
+        var x: CGFloat = 10 + floor((available - used) / 2)
         for (index, button) in visible.enumerated() {
             let font = NSFont.systemFont(ofSize: pointSize, weight: button.currentlySelected ? .semibold : .medium)
             if button.font != font { button.font = font }

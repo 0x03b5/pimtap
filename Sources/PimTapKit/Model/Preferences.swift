@@ -84,6 +84,7 @@ struct Preferences: Codable, Sendable {
     var excludedFolders = "node_modules, DerivedData, __pycache__"
     var bookmarkSources: [BookmarkSource] = []
     var webBrowserID: String?
+    var websiteShortcuts: [WebsiteShortcut]?
     // Local-only, read-only security-scoped bookmarks for the standard browser folders.
     var browserFolderGrants: [Browser: Data]?
     var bookmarks: [Browser: Visibility] = [:]

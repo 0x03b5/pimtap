@@ -194,7 +194,7 @@ struct LocationRestore {
                     if restoring {
                         guard let disk = binding.target.disk, policy.verifiedFile(disk) != nil,
                               !prefs.bindings.contains(where: { $0.target.id == binding.target.id }),
-                              binding.alias.map({ prefs.aliases[Text.normalized($0)] == nil }) ?? true else {
+                              binding.alias.map({ prefs.claimedAliases[Text.normalized($0)] == nil }) ?? true else {
                             throw SharedPreferences.Problem.stale
                         }
                         if let key = binding.shortcut, prefs.shortcut == key || prefs.bindings.contains(where: { $0.shortcut == key }) {

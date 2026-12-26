@@ -2,6 +2,19 @@
 
 2026-12-22 · [启动与配置](../README.md) · [原型试验](Validation.md) · [产品验收条件](PRD.md)
 
+## 网址快捷方式
+
+2026-12-26 · Apple Silicon · macOS 27.3（26C62）· 2×。以[已确认的原型 v1](prototype/website-shortcuts.html)为基准，用[原生测试程序](../Tests/NativeSmoke/WebsiteChecks.swift)截取自身窗口。主窗 854 × 550 pt，设置 738 × 650 pt。使用临时偏好，不读取个人浏览器数据。
+
+| 语言 | 选行 | 站内搜索 | 深色搜索 | 管理 | 编辑 |
+| --- | --- | --- | --- | --- | --- |
+| 简体中文 | [打开](screenshots/websites/zh-Hans-open.png) | [搜索](screenshots/websites/zh-Hans-query.png) | [深色](screenshots/websites/zh-Hans-dark.png) | [列表](screenshots/websites/zh-Hans-directory.png) | [表单](screenshots/websites/zh-Hans-editor.png) |
+| English | [Open](screenshots/websites/en-open.png) | [Search](screenshots/websites/en-query.png) | [Dark](screenshots/websites/en-dark.png) | [List](screenshots/websites/en-directory.png) | [Edit](screenshots/websites/en-editor.png) |
+
+**外观复验**　按逻辑尺寸并排对照选行、查询与编辑。首轮发现单个动作铺满底部、首页预览偏低、深色网址对比度偏低。收窄并居中动作，调整图标位置，强化网址和替换片段，再构建并复拍。原生版沿用主窗工具组，选行时「管理网址」在列表上方，进入范围后放在工具组。设置页保留侧栏、系统焦点环与固定底部反馈。原型的示意背景、键帽和颜色由原生材质、快捷键提示、系统强调色替代。
+
+**功能复验**　运行 `swift test --no-parallel --disable-xctest` 和 `swift run NativeSmoke --websites --website-images -AppleLanguages '(zh-Hans)'`，英文改用 `'(en)'`。核对首页与查询地址、Tab 与 ⌃Tab、⇧Tab 返回、未提交组合串、空查询、别名冲突、插入占位符、保存回填、删除默认取消、主机确认、目标失效和浏览器失败。另测 620 pt 窄屏详情、长网址滚动、模拟大字和辅助显示设置。浏览器投递用测试接收器比对完整 URL。未访问真实网站，未实测 VoiceOver、真实中文候选窗、macOS 14 和 26 的材质及跨系统辅助功能组合。
+
 ## 更新通道
 
 2026-12-24 · 0.7.0-beta.1（构建 28）· Apple Silicon · macOS 27.3 · SDK 27.3 · 2×。按[通道交互](Interaction.md#更新通道)复核使用独立应用标识的原生设置窗口，载入实际 Sparkle 控制器。以下截图使用测试副本，检查按钮未发起联网请求。

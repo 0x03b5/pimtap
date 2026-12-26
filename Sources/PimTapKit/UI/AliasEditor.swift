@@ -46,7 +46,7 @@ struct AliasEditor {
               !alias.unicodeScalars.contains(where: { $0.properties.isBidiControl || CharacterSet.controlCharacters.contains($0) }) else {
             return L.text("aliasEditor.useUpTo64Characters")
         }
-        if let id = preferences.aliases[normalized], id != item.id { return L.text("aliasEditor.thisAliasIsInUse") }
+        if let id = preferences.claimedAliases[normalized], id != item.id { return L.text("aliasEditor.thisAliasIsInUse") }
         return nil
     }
 }

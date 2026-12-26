@@ -44,7 +44,7 @@ extension PimTapController {
         guard hasSession, !suspended, !field.isComposing else { return }
         let modifiers = flags.intersection([.command, .control, .option, .shift])
         let command = modifiers == .command
-        if command && !commandHeld && !view.showDetails && !session.calculating {
+        if command && !commandHeld && !view.showDetails && !session.calculating && session.scope.website == nil {
             session.results.freeze()
             view.list.numberVisible()
         } else if !command { view.list.removeNumbers() }
@@ -87,7 +87,7 @@ extension PimTapController {
         let key = Shortcut.names[UInt32(code)] ?? ""
         if let digit = Int(key), (1...9).contains(digit) {
             if mods == .command {
-                guard !view.showDetails, !session.calculating else { return true }
+                guard !view.showDetails, !session.calculating, session.scope.website == nil else { return true }
                 if !commandHeld { flagsChanged(.command) }
                 guard let id = view.list.numberedIDs[safe: digit - 1], session.results.rows.contains(where: { $0.id == id }) else { return true }
                 let onlySelect = selected == nil || session.results.numberSelectsOnly
@@ -192,7 +192,7 @@ extension PimTapController {
             if !session.visible { session.quick(true, last: code == 126) }
             else { session.results.move(code == 125 ? 1 : -1); render() }
         case 123, 124:
-            if editing { return false }
+            if editing || session.scope.website != nil { return false }
             if session.scope.isSingleLevel || session.query.isPath {
                 if code == 124, selected?.kind == .folder { run(.level) }
                 else if code == 123 && session.text.isEmpty { navigate { session.up() } }

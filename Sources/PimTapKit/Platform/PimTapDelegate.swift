@@ -435,6 +435,11 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
             else { launcher.resume() }
             updateMenu()
         }
+        settings.tryWebsite = { [weak self] site in
+            guard let self else { return }
+            settings.close()
+            launcher.tryWebsite(site)
+        }
         settings.onRefresh = { [weak self] in self?.observeApplications(); self?.scanApps() }
         settings.didChangeSource = { [weak self] in self?.sourcesChanged() }
         settings.didChangeShortcuts = { [weak self] in self?.updateMenu() }

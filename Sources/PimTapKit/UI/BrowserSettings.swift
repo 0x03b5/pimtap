@@ -61,6 +61,9 @@ extension Settings {
     func browsers(_ apps: [DiskObject]) {
         guard let current = selectedBrowser else {
             browserPicker(apps)
+            form.button(L.text("website.title"), icon: "globe", width: form.width) { [weak self] in
+                self?.show(.websites)
+            }.identifier = .init("web.sites")
             form.rule()
             let y = form.y
             form.add(browserDirectory, height: 112, advance: 0)

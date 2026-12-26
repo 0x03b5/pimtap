@@ -15,6 +15,10 @@ extension PimTapController {
             return
         }
         switch action {
+        case .editWebsite: showSettings(.websites, item: item)
+        case .openWebsite, .searchWebsite, .searchRepositories:
+            if action != .openWebsite && session.scope.website == nil { enterSelection() }
+            else { openWebsite(item) }
         case .capture, .setWake, .endWake, .cleanKeys, .sleepDisplay:
             guard openDialog == nil, case .utility(let command) = item.object,
                   (field.editor?.string ?? field.stringValue) == session.text,
@@ -50,6 +54,19 @@ extension PimTapController {
         case .quit, .forceQuit: confirmQuit(item, force: action == .forceQuit)
         default: execute(item, action: action)
         }
+    }
+
+    private func openWebsite(_ item: Item) {
+        guard case let .website(_, address) = item.object, openDialog == nil else { return }
+        let generation = session.results.generation
+        let send = { [weak self] in
+            guard let self, generation == session.results.generation, selected?.object == item.object else { return }
+            execute(item, action: .openWebsite)
+        }
+        if address.needsConfirmation {
+            confirm(L.text("website.review"), detail: L.text("website.confirm", address.host, address.original),
+                    button: L.text("website.open"), completion: send)
+        } else { send() }
     }
 
     private func runCommand(_ command: TerminalCommand) {
@@ -143,6 +160,7 @@ extension PimTapController {
                 if isCopy { store.diagnostics.record(.copyFailed, kind: item.kind) }
                 else if action == .switchTab { store.diagnostics.record(.tabSwitchFailed) }
                 else if action == .reveal { store.diagnostics.record(.revealFailed, kind: item.kind) }
+                if item.kind == .website { failure(L.text("website.openFailed"), direct: direct); return }
                 failure(isCopy ? L.text("clipController.canTWriteToThe") : action == .switchTab ? L.text("execution.theTabChangedOrDisconnected") : L.text("execution.actionFailedCheckPermissionsOr"), direct: direct)
                 return
             }
@@ -203,6 +221,11 @@ extension PimTapController {
             guard preferences.tabs[tab.browser, default: .off].allows(session.scope, tab.browser, category: .tabs),
                   session.tabs.contains(where: { $0.object == item.object }) else { return false }
             return await verifyTab?(tab) ?? false
+        case let .website(site, address):
+            guard preferences.websites.contains(site), !field.isComposing,
+                  (field.editor?.string ?? field.stringValue) == session.text else { return false }
+            if let scope = session.scope.website { return site == scope && address == site.search(session.text) }
+            return session.scope.category == .all && address == site.homepage
         case .address: return true
         }
     }
@@ -341,7 +364,7 @@ extension PimTapController {
 
 extension Query {
     var isSensitive: Bool {
-        isPath || normalized.count > 64 || (normalized.count >= 6 && normalized.allSatisfy(\.isNumber)) ||
+        scope.website != nil || isPath || normalized.count > 64 || (normalized.count >= 6 && normalized.allSatisfy(\.isNumber)) ||
             normalized.rangeOfCharacter(from: CharacterSet(charactersIn: "@/\\:?=&")) != nil
     }
 }

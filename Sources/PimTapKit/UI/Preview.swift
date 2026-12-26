@@ -10,6 +10,8 @@ final class Preview: NSScrollView {
     let summary = Style.paragraph(size: 12.5)
     let failure = Style.paragraph(size: 12.5)
     var onInvalidFile: ((String) -> Void)?
+    let searchSite = Button()
+    private var sitePreview = false
     let shortcut = Button(icon: "keyboard", hint: L.text("preview.setAShortcutForThis"), size: 17)
     private let divider = Line()
     private var details: [(NSTextField, NSTextField)] = []
@@ -27,7 +29,9 @@ final class Preview: NSScrollView {
         hasVerticalScroller = true
         autohidesScrollers = true
         documentView = canvas
-        canvas.install(imageView, heading, shortcut, location, summary, failure, divider)
+        canvas.install(imageView, heading, shortcut, searchSite, location, summary, failure, divider)
+        searchSite.useTint = true
+        searchSite.isHidden = true
         summary.alignment = .center
         failure.alignment = .center
         failure.isHidden = true
@@ -50,6 +54,8 @@ final class Preview: NSScrollView {
 
     func clear() {
         cancel()
+        searchSite.isHidden = true
+        sitePreview = false
         previous = nil
         previousObject = nil
         heading.stringValue = ""
@@ -63,6 +69,8 @@ final class Preview: NSScrollView {
     func show(_ item: Item, generation: UUID, preferences: Preferences, running: Bool, shortcutAllowed: Bool, browser: DiskObject? = nil, browsingPath: Bool = false) {
         isHidden = false
         let refresh = previous != generation || previousObject != item.object
+        sitePreview = item.kind == .website
+        searchSite.isHidden = true
         let document = item.kind == .file
         if refresh {
             cancel()
@@ -81,13 +89,14 @@ final class Preview: NSScrollView {
                disk.isSafeToOpen, !disk.isHidden, ["jpg", "jpeg", "png", "gif", "heic", "webp", "tiff", "pdf"].contains(disk.url.pathExtension.lowercased()) {
                 loadThumbnail(disk, policy: browsingPath ? preferences.filePolicy.forPathBrowsing : preferences.filePolicy)
             }
-            let alignment: NSTextAlignment = document ? .center : .left
-            if heading.alignment != alignment {
+            let alignment: NSTextAlignment = document || sitePreview ? .center : .left
+            if heading.alignment != alignment || heading.font?.pointSize != (document ? 16 : 18) {
                 heading.font = .systemFont(ofSize: document ? 16 : 18, weight: .semibold)
                 heading.alignment = alignment
                 location.alignment = alignment
             }
         }
+        if refresh { location.font = .systemFont(ofSize: 13); location.textColor = Style.muted }
         summary.isHidden = !document
         heading.stringValue = item.title
         shortcut.isHidden = !shortcutAllowed
@@ -110,6 +119,16 @@ final class Preview: NSScrollView {
                 if !disk.isSafeToOpen && !disk.isPlaceholder { rows.append((L.text("preview.opening"), L.text("preview.verifyFileSafetyInFinder"))) }
             }
             if !document { rows.append((L.text("preview.modified"), modifiedDate(disk))) }
+        case .website(let site, let address):
+            location.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
+            location.textColor = Style.toolLabel
+            location.stringValue = address.original
+            if site.hasSearch {
+                let key = preferences.keyboardNavigation ? "⌃Tab" : "Tab"
+                searchSite.title = L.text("website.enter", key, site.searchAction.displayName)
+                searchSite.setAccessibilityLabel(searchSite.title)
+                searchSite.isHidden = false
+            }
         case .bookmark(let mark):
             location.stringValue = mark.address.original
             rows = [(L.text("preview.source"), mark.browser.rawValue + " · " + mark.profile), (L.text("preview.bookmarkFolder"), mark.folder), (L.text("preview.host"), mark.address.host),
@@ -158,6 +177,30 @@ final class Preview: NSScrollView {
         }
         if let index = preferences.pins.firstIndex(where: { $0.id == item.id }) { rows.append((L.text("pimTapController.quickAccess"), L.text("preview.pinnedPosition", index + 1))) }
         setDetails(rows)
+        needsLayout = true
+    }
+
+    func showSearch(_ site: WebsiteShortcut, session: SearchSession) {
+        guard previous != session.results.generation else { return }
+        clear()
+        previous = session.results.generation
+        sitePreview = true
+        shortcut.isHidden = true
+        imageView.image = Icons.shared.website
+        imageView.contentTintColor = Style.blue
+        heading.alignment = .center
+        heading.font = .systemFont(ofSize: 18, weight: .semibold)
+        let destination = session.results.selected?.object.webAddress ?? site.sample
+        heading.stringValue = destination?.host ?? site.name
+        location.alignment = .center
+        if let address = session.results.selected?.object.webAddress {
+            location.attributedStringValue = site.highlightedAddress(address)
+            summary.stringValue = L.text("website.privacy")
+            summary.isHidden = false
+        } else {
+            location.stringValue = session.issue.isEmpty ? L.text("website.wait") : session.issue
+        }
+        contentView.scroll(to: .zero)
         needsLayout = true
     }
 
@@ -214,10 +257,32 @@ final class Preview: NSScrollView {
         }
     }
 
+    private func layoutWebsite(width: CGFloat) {
+        divider.isHidden = true
+        let icon: CGFloat = previousObject == nil ? 54 : 96
+        let labels = [heading, location, summary].filter { !$0.isHidden }
+        let heights = labels.map { ceil($0.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: 100000)).height ?? 20) + 2 }
+        let total = icon + 16 + heights.reduce(0, +) + CGFloat(labels.count - 1) * 8 + (searchSite.isHidden ? 0 : 40)
+        var y: CGFloat = previousObject == nil ? max(16, floor((contentSize.height - total) / 2)) : 18
+        imageView.place((contentSize.width - icon) / 2, y, icon, icon)
+        y += icon + 16
+        for (label, height) in zip(labels, heights) {
+            label.place(21, y, width, height)
+            y += height + 8
+        }
+        let buttonWidth = min(width, searchSite.intrinsicContentSize.width + 28)
+        searchSite.place((contentSize.width - buttonWidth) / 2, y, buttonWidth, 32)
+        canvas.place(0, 0, contentSize.width, max(contentSize.height, total + 36))
+    }
+
     override func layout() {
         super.layout()
         let width = contentSize.width - 42
         guard width > 80 else { return }
+        if sitePreview {
+            layoutWebsite(width: width)
+            return
+        }
         let document = !summary.isHidden
         let imageHeight = max(88, min(document ? 147 : 124, contentSize.height * 0.37))
         let inset: CGFloat = hasThumbnail ? 0 : 14

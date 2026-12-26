@@ -14,12 +14,14 @@ enum Browser: String, Codable, CaseIterable, Sendable {
 
 enum Kind: String, Codable, Sendable {
     case app = "应用", folder = "目录", file = "文件", bookmark = "书签", project = "项目"
+    case website = "website"
     case command = "终端命令"
     case running = "运行中应用"
     case tab = "已开标签", address = "打开网址", entry = "范围", calculation = "计算结果"
 
     var displayName: String {
         switch self {
+        case .website: L.text("website.kind")
         case .app: L.text("kind.app")
         case .folder: L.text("items.folder")
         case .file: L.text("kind.file")
@@ -48,9 +50,9 @@ enum Mode: String, CaseIterable, Codable, Sendable {
 
     func priority(_ kind: Kind) -> Int {
         let order: [Kind] = switch self {
-        case .mixed: [.entry, .tab, .bookmark, .app, .folder, .file]
-        case .apps: [.entry, .app, .tab, .bookmark, .folder, .file]
-        case .files: [.entry, .folder, .file, .app, .tab, .bookmark]
+        case .mixed: [.entry, .tab, .bookmark, .website, .app, .folder, .file]
+        case .apps: [.entry, .app, .tab, .bookmark, .website, .folder, .file]
+        case .files: [.entry, .folder, .file, .app, .tab, .bookmark, .website]
         }
         return order.firstIndex(of: kind) ?? order.count
     }
@@ -98,6 +100,9 @@ enum Depth: String, Sendable {
 
 enum Scope: Equatable, Sendable {
     case root, category(Category), browser(Browser), directory(DiskObject, Depth), projects(DiskObject)
+    case website(WebsiteShortcut)
+
+    var website: WebsiteShortcut? { if case .website(let site) = self { site } else { nil } }
 
     var projectHost: DiskObject? {
         if case let .projects(app) = self { return app }
@@ -125,6 +130,7 @@ enum Scope: Equatable, Sendable {
 
     var name: String {
         switch self {
+        case .website(let site): site.name
         case .root: L.text("items.allSources")
         case let .category(category): category.displayName
         case let .browser(browser): browser.rawValue
@@ -146,7 +152,7 @@ enum Scope: Equatable, Sendable {
         case .root: .all
         case let .category(value): value
         case .directory: .files
-        case .browser, .projects: nil
+        case .browser, .projects, .website: nil
         }
     }
 }
@@ -181,6 +187,7 @@ enum Object: Hashable, Sendable {
     case running(RunningApp)
     case bookmark(Bookmark)
     case tab(Tab)
+    case website(WebsiteShortcut, WebAddress)
     case address(WebAddress, application: DiskObject)
     case utility(PowerCommand)
     case entry(Category)
@@ -205,6 +212,7 @@ enum Object: Hashable, Sendable {
         case .running: .running
         case .bookmark: .bookmark
         case .tab: .tab
+        case .website: .website
         case .address: .address
         case .entry, .plugin: .entry
         case .project: .project
@@ -223,6 +231,7 @@ enum Object: Hashable, Sendable {
         case let .calculation(answer): "calculation/" + answer.value
         case let .bookmark(mark): "bookmark/\(mark.sourceID)/\(mark.key)"
         case let .tab(tab): "tab/\(tab.browser)/\(tab.session)/\(tab.window)/\(tab.number)/\(tab.address.original)"
+        case let .website(site, _): site.resultID
         case let .address(address, app): "address/\(app.id)/\(address.original)"
         case let .plugin(command): "plugin/" + command.id
         case let .utility(command): "power/" + command.id
@@ -242,7 +251,7 @@ enum Object: Hashable, Sendable {
 
     var webAddress: WebAddress? {
         switch self {
-        case let .address(url, _): url
+        case let .address(url, _), let .website(_, url): url
         case let .bookmark(bookmark): bookmark.address
         case let .tab(tab): tab.address
         default: nil
@@ -255,6 +264,7 @@ enum Object: Hashable, Sendable {
         case let .local(app) where ProjectProvider.provider(for: app) != nil: .projects(app)
         case let .local(app) where app.kind == .app:
             Browser.allCases.first { $0.bundleID == app.bundleID }.map(Scope.browser)
+        case let .website(site, _) where site.hasSearch: .website(site)
         case let .entry(category): .category(category)
         default: nil
         }
@@ -275,7 +285,7 @@ final class Item: Sendable {
         self.id = object.id
         self.title = title
         self.subtitle = subtitle
-        self.index = SearchIndex(names: [title] + alternatives, extra: [subtitle] + keywords,
+        self.index = SearchIndex(names: [title] + alternatives, extra: object.kind == .website ? keywords : [subtitle] + keywords,
                                  splitWords: splitWords, fuzzyPinyin: object.kind == .app)
     }
 

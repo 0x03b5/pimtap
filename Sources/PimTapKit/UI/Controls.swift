@@ -309,12 +309,23 @@ final class Icons {
         return icon
     }
 
+    lazy var website: NSImage = {
+        let symbol = Style.icon("globe", size: 68, weight: .regular)?
+            .withSymbolConfiguration(.init(paletteColors: [.white]))
+        return NSImage(size: NSSize(width: 96, height: 96), flipped: false) { rect in
+            DialogBadge.drawBackground(in: rect, radius: rect.width / 4)
+            symbol?.draw(in: rect.insetBy(dx: 10, dy: 10))
+            return true
+        }
+    }()
+
     func image(for item: Item) -> NSImage? {
         switch item.object {
         case let .local(disk): return image(for: disk)
         case let .running(app): return fileIcon(at: app.url)
         case let .address(_, app): return image(for: app)
         case let .project(project): return image(for: project.editor.app)
+        case .website: return website
         case .bookmark: return Style.icon("bookmark.circle.fill", size: 44)
         case .tab(let tab): return browserIcon(tab.browser)
         case .command: return Style.icon("terminal.fill", size: 36)

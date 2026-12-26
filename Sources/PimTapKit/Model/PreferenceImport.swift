@@ -109,7 +109,7 @@ struct PreferenceImport {
         init(_ prefs: Preferences, _ items: [Item]) {
             apps = Dictionary(grouping: items.compactMap(\.object.local).filter { $0.kind == .app }, by: { $0.bundleID?.lowercased() ?? "" })
             policy = prefs.applicationPolicy.verified()
-            aliases = prefs.aliases
+            aliases = prefs.claimedAliases
         }
         func valid(_ disk: DiskObject) -> Bool {
             guard let key = disk.bundleID?.lowercased(), apps[key] == [disk],

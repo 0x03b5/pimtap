@@ -37,6 +37,15 @@ extension PimTapController {
         status.useTint = state == .timeout || state == .unavailable || state == .changed || state == .partial ||
             state == .noRoots || !session.results.added.isEmpty
         status.isEnabled = true
+        if session.scope.website != nil {
+            view.help.stringValue = L.text("website.back")
+            return
+        }
+        if selected?.kind == .website {
+            status.title = L.text("website.manage")
+            view.help.stringValue = ""
+            return
+        }
         if session.inTerminal {
             let settings = preferences.terminal
             status.title = L.text("navigation.terminalSettings")
@@ -167,6 +176,7 @@ extension PimTapController {
     }
 
     func statusAction() {
+        if selected?.kind == .website { showSettings(.websites); return }
         if session.inTerminal { showSettings(.terminal); return }
         if [.timeout, .unavailable, .partial, .changed].contains(session.fileState) { session.retryFiles() }
         else if session.fileState == .noRoots { showSettings(.files) }
@@ -178,6 +188,13 @@ extension PimTapController {
     }
 
     func enterSelection() {
+        if session.scope.website != nil { return }
+        if case let .website(site, _) = selected?.object {
+            guard site.hasSearch, preferences.websites.contains(site) else { return }
+            view.notice("")
+            navigate { session.enter(.website(site)) }
+            return
+        }
         if case .plugin(let command) = selected?.object {
             openPlugin(command)
             return
@@ -200,6 +217,7 @@ extension PimTapController {
     }
 
     func chooseScope() {
+        if session.scope.website != nil { showSettings(.websites); return }
         if session.inTerminal { showSettings(.terminal); return }
         if session.calculating { showSettings(.features); return }
         if session.scope.inProjects || session.scope.inQuitApps { refreshFromKeyboard(); panel.focus(); return }

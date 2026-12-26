@@ -27,6 +27,7 @@ On 0.6.x, choose Check for Updates… to upgrade to 0.7.0. If your build has no 
 | `pdf 报告`, `,项目`, `'预算` | Find files by extension and name, limit the search to folders, or search file contents. Results depend on Spotlight indexing and permissions. |
 | `/`, `~/`, `~/Doc` | Browse the local root or your home folder, or filter this level by a partial name. A trailing `/` is optional. Press Return or → to enter a selected folder, ⌘↑ to go up, or Esc to go back. |
 | `prj` or `tool` | Press Tab to search recent projects. `prj` covers JetBrains IDEs, Zed, VS Code, and Cursor. `tool` limits results to Toolbox. |
+| `gh` | Press Return to open GitHub. Press Tab, type a query, then press Return to search repositories. |
 | `bmk` or `tabs` | Press Tab to search bookmarks or open tabs. Select a tab and press Return to switch to its window. |
 | `calc` | Press Return to open the calculator, enter `128 × 3.5`, and press Return again to copy `448`. |
 | `clip` or `snippet` | Press ⌥V in a text field to open Clipboard & Snippets. Double-click an entry or select it and press Return to paste text or an image. Press ⌘C to copy only, ⌘N to create a snippet, or ⌘S to save a history entry as a snippet. |
@@ -36,6 +37,8 @@ On 0.6.x, choose Check for Updates… to upgrade to 0.7.0. If your build has no 
 **Settings → Files → Search home folder** is on by default and includes Desktop, Documents, Downloads, Pictures, Music and Movies. Add Library separately. macOS may request access. Review permissions in **System Settings → Privacy & Security → Files & Folders**.
 
 Type a path to browse local folders outside your search scope. Exclusions and macOS permissions still apply. If a path is unavailable, you can browse the nearest accessible parent. Direct browsing leaves your search folders, recent items and ranking history unchanged.
+
+**Website shortcuts.** In **Settings → Web Sources → Website Shortcuts**, add, edit, or delete sites. Enter a name, an alias, and an HTTPS URL. To enable search, add a template such as `https://github.com/search?q={{query}}&type=repositories`. Use `{{query}}` exactly once as the entire value of a named query parameter. With keyboard navigation enabled, press ⌃Tab to enter. Press Esc to return. Shortcuts stay on this Mac and require no bookmark or tab access. URLs are previewed locally. Your browser may record submitted URLs in its history. [Usage and limitations](docs/WebsiteShortcuts.md)
 
 Open **Settings → Web Sources**, choose a browser from the list, and enable bookmarks and tabs independently. Press ⌘F to filter browsers and Esc to return to the same row. Both start off. Choose **Global Search** to find matches by title or part of a domain such as `gitlab.` in the main search field. Press Return on an open tab to switch to it. With **Command Only**, use `bmk` or `sq` followed by Tab for bookmarks, or `tabs` followed by Tab for tabs. With keyboard navigation enabled, press ⌃Tab instead. You can also use the sources menu. Chrome and Edge support tabs in regular windows. Safari supports bookmarks only. Select `Bookmarks.plist` manually.
 
