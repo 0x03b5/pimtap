@@ -5,32 +5,32 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>PimTap</title>
         <sparkle:bundleIdentifier>org.pimtap.app</sparkle:bundleIdentifier>
         <item>
-            <title>0.8.0-beta.2</title>
-            <pubDate>Sat, 26 Dec 2026 21:50:01 +0800</pubDate>
-            <link>https://github.com/0x03b5/pimtap/releases/tag/v0.8.0-beta.2</link>
+            <title>0.8.0-beta.3</title>
+            <pubDate>Sun, 27 Dec 2026 00:21:50 +0800</pubDate>
+            <link>https://github.com/0x03b5/pimtap/releases/tag/v0.8.0-beta.3</link>
             <sparkle:channel>beta</sparkle:channel>
-            <sparkle:version>35</sparkle:version>
-            <sparkle:shortVersionString>0.8.0-beta.2</sparkle:shortVersionString>
+            <sparkle:version>36</sparkle:version>
+            <sparkle:shortVersionString>0.8.0-beta.3</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[## PimTap 0.8.0 Beta 2 · 构建 35
+            <description sparkle:format="markdown"><![CDATA[## PimTap 0.8.0 Beta 3 · 构建 36
 
-- **从菜单栏打开设置。** 展开 PimTap 菜单后按 ⌘,，菜单会收起并打开「设置 → 通用」。无需点击，直接按方向键即可切换设置页。
-- **统一更新入口。** 菜单栏在稳定版和测试版通道下都显示「检查更新…」。检查范围仍由「设置 → 关于 → 软件更新」中的通道决定。
+- **截取“打开方式”弹窗。** 选中文件按 ⌘O 后，可以直接按 PimTap 截图快捷键。展开的应用列表也能一起截取。退出截图后，已选应用和勾选状态会保留。
+- **设置同类文件的默认应用。** 在“打开方式”中勾选“同时设为默认打开方式”，文件成功打开后，PimTap 会请求 macOS 将所选应用用于这台 Mac 上的所有同类型文件。系统可能要求确认。默认只打开这一次。
 
-本版沿用 0.7.0 的固定自签名证书。选择「测试版」即可收到本次更新。
+在“设置 → 关于 → 软件更新”中选择“测试版”，即可检查本次更新。
 
-## PimTap 0.8.0 Beta 2 · Build 35
+## PimTap 0.8.0 Beta 3 · Build 36
 
-- **Open Settings from the menu bar.** Press Command-comma while the PimTap menu is open. The menu closes and Settings opens to General. Use the arrow keys to switch pages without clicking first.
-- **One update command.** The menu bar shows “Check for Updates…” on both Stable and Beta. Your selection in Settings → About → Software Update still determines which releases you receive.
+- **Capture the Open With dialog.** Select a file, press Command-O, then use your PimTap screenshot shortcut. You can include the expanded app menu. Your app selection and checkbox state are preserved when you return.
+- **Set the default app for a file type.** Select “Also set as the default app” in Open With. After the file opens, PimTap asks macOS to use the selected app for all files of that type on this Mac. macOS may ask for confirmation. The checkbox starts off for each new selection.
 
-This build uses the same fixed self-signed certificate as 0.7.0. Choose Beta to receive this update.
+Choose Beta in Settings → About → Software Update to check for this release.
 ]]></description>
-            <enclosure url="https://github.com/0x03b5/pimtap/releases/download/v0.8.0-beta.2/PimTap-0.8.0-beta.2-arm64-update.zip" length="5221713" type="application/octet-stream" sparkle:edSignature="cO2aDwFlYN4lVYS8UALYuWmf/hRuPXnoS95WRg39+NVldMzmycf2Ol4W82X8jKueS5cwgW30GHhB0bdqZNZFBA=="></enclosure>
+            <enclosure url="https://github.com/0x03b5/pimtap/releases/download/v0.8.0-beta.3/PimTap-0.8.0-beta.3-arm64-update.zip" length="5234415" type="application/octet-stream" sparkle:edSignature="I0p89uumF/9PGGkyV7B3728F9Afr9X8M3pYoFcT1pL8ENb4GKh8eKfbcC1mPsXyHgBd8tqFiiZgeLhJ9R4U5Dw=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: HF42e9j8QaQeI9u1XQaZMpR0nBlE/iCVK2+J/ohTuRdPXd0XUgdpaMm0meePEdSDu6Q0x/LYPoKrv2dlc5uhBw==
-length: 2471
+edSignature: Cza1051PemRUhaQRpbbYyX2z7HGSytaLsVgU6eOCIWhMLqXq/s6/ST4tkm9HiLD9U//lVPB3hNjbjwf1fQ8QAQ==
+length: 2684
 -->
