@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 extension PimTapController {
     func runDefault() {
@@ -117,7 +118,7 @@ extension PimTapController {
         }
     }
 
-    func execute(_ item: Item, action: Action, chosen: DiskObject? = nil, direct: Bool = false) {
+    func execute(_ item: Item, action: Action, chosen: DiskObject? = nil, defaultFor type: UTType? = nil, direct: Bool = false) {
         guard !executing, !suspended, openDialog == nil else { return }
         let isCopy = [.copyURL, .copyPath, .copyFile].contains(action)
         // A bookmark's browser identifies its source only. A one-time choice
@@ -170,6 +171,21 @@ extension PimTapController {
                     store.update { $0.remember(disk) }
                 }
                 if direct || !session.browsingPath { onOpen?(item, direct ? nil : query) }
+            }
+            if let type, action == .open, let chosen, let file = item.object.local, file.kind == .file {
+                do {
+                    // Opening can yield to another app. Recheck both endpoints before changing the association.
+                    guard isCurrent(file), chosen.refreshed() != nil,
+                          try file.url.resourceValues(forKeys: [.contentTypeKey]).contentType == type else {
+                        throw CocoaError(.fileReadUnknown)
+                    }
+                    try await setDefaultApplication(chosen.url, type)
+                } catch {
+                    guard !Task.isCancelled, sessionID == id else { return }
+                    failure(L.text("execution.defaultAppFailed"), direct: false)
+                    return
+                }
+                guard !Task.isCancelled, sessionID == id else { return }
             }
             if opensLauncher {
                 // Reuse the current launcher instead of reopening and then dismissing it.
@@ -275,13 +291,13 @@ extension PimTapController {
         _ = try await NSWorkspace.shared.open([location], withApplicationAt: editor, configuration: config)
     }
 
-    static func openInBrowser(_ url: URL, _ browser: URL?) async throws {
+    static func openURL(_ url: URL, _ application: URL?) async throws {
         let config = NSWorkspace.OpenConfiguration()
         config.activates = true
         config.createsNewApplicationInstance = false
         config.promptsUserIfNeeded = false
-        if let browser {
-            _ = try await NSWorkspace.shared.open([url], withApplicationAt: browser, configuration: config)
+        if let application {
+            _ = try await NSWorkspace.shared.open([url], withApplicationAt: application, configuration: config)
         } else {
             _ = try await NSWorkspace.shared.open(url, configuration: config)
         }
@@ -292,10 +308,6 @@ extension PimTapController {
             if !Task.isCancelled { store.diagnostics.record(.openFailed, kind: item.kind, code: code) }
             return false
         }
-        let config = NSWorkspace.OpenConfiguration()
-        config.activates = true
-        config.createsNewApplicationInstance = false
-        config.promptsUserIfNeeded = false
         do {
             if let editor = handler, let folder = item.object.project?.target ?? item.object.local, folder.kind == .folder {
                 guard session.applications.contains(where: { $0.object.local == editor }),
@@ -312,12 +324,14 @@ extension PimTapController {
                 if disk.kind == .app {
                     // Opening an existing instance sends a reopen event. Activation alone
                     // can switch the menu bar while leaving the window in the Dock.
+                    let config = NSWorkspace.OpenConfiguration()
+                    config.activates = true
+                    config.createsNewApplicationInstance = false
+                    config.promptsUserIfNeeded = false
                     let launched = try await NSWorkspace.shared.openApplication(at: disk.url, configuration: config)
                     didLaunch?(launched)
-                } else if let handler {
-                    _ = try await NSWorkspace.shared.open([disk.url], withApplicationAt: handler.url, configuration: config)
                 } else {
-                    _ = try await NSWorkspace.shared.open(disk.url, configuration: config)
+                    try await openFile(disk.url, handler?.url)
                 }
             } else if let address = item.object.webAddress {
                 // Requery after validation so an uninstalled browser cannot be

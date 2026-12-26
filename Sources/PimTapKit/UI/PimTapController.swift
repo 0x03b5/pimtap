@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 enum SettingsPage: String, CaseIterable {
     case general = "通用", keys = "快捷键", files = "文件", browsers = "书签与标签页", features = "功能", plugins = "插件", privacy = "排序与隐私", backup = "备份与诊断"
@@ -47,7 +48,12 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     var didLaunch: ((NSRunningApplication) -> Void)?
     var runTerminal: (TerminalApp, String) async throws -> Void = { try await $0.run($1) }
     var openProject: (URL, URL) async throws -> Void = PimTapController.openInIDE
-    var openWebPage: (URL, URL?) async throws -> Void = PimTapController.openInBrowser
+    var openWebPage: (URL, URL?) async throws -> Void = PimTapController.openURL
+    var openFile: (URL, URL?) async throws -> Void = PimTapController.openURL
+    var setDefaultApplication: (URL, UTType) async throws -> Void = { app, type in
+        try await NSWorkspace.shared.setDefaultApplication(at: app, toOpen: type)
+    }
+    var onAppMenuTracking: ((Bool) -> Void)?
     var onEnd: (() -> Void)?
     var openClips: (() -> Void)?
     var contextSettings: SettingsPage {
@@ -204,7 +210,13 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         field.editor?.setSelectedRange(NSRange(location: 0, length: 0))
     }
 
+    var allowsScreenshot: Bool {
+        guard let openDialog else { return true }
+        return openDialog is FileOpenDialog && CaptureWindows.activePanel(openDialog) != nil
+    }
+
     func prepareForScreenshot(keepVisible: Bool = false) -> NSWindow? {
+        if let dialog = openDialog as? FileOpenDialog { return CaptureWindows.activePanel(dialog) }
         guard hasSession, !suspended else { return nil }
         if pinned || keepVisible { return panel.isVisible ? panel : nil }
         dismiss(restore: true)

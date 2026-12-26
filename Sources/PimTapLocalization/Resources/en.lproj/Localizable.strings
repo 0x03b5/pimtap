@@ -400,7 +400,10 @@
 "dialogs.appliesOnlyThisTimeYour" = "Applies only this time. Your default app won’t change.";
 "dialogs.cancel" = "Cancel";
 "dialogs.chooseALocalProjectFolder" = "Choose a local project folder to open in {1}.";
-"dialogs.continue" = "Continue";
+"dialogs.defaultScope" = "This applies to all files of this type on this Mac.";
+"dialogs.makeDefault" = "Also set as the default app";
+"dialogs.openWith" = "Open With";
+"dialogs.unknownFileType" = "Unknown file type. You can choose an app for this time only.";
 "dialogs.noOtherCompatibleEditorsFound" = "No other compatible editors found.";
 "dialogs.noSuitableAppsFound" = "No suitable apps found.";
 "dialogs.ok" = "OK";
@@ -413,6 +416,7 @@
 "dialogs.recentlyUsed" = "Recently Used";
 "dialogs.selectReturnOpensOnceWith" = "↑ ↓ select, Return opens once with this editor.";
 "dialogs.targetChangedSelectAgain" = "Target changed. Select again.";
+"execution.defaultAppFailed" = "File opened. The default app didn’t change. Try Open With again.";
 "execution.actionFailedCheckPermissionsOr" = "Action failed. Check permissions or choose Open With.";
 "execution.canTCopyTheCommand" = "Can’t copy the command. Try again.";
 "execution.canTCopyTheResult" = "Can’t copy the result. Try again.";

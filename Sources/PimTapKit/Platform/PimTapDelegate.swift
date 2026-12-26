@@ -250,10 +250,12 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = main
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let status { menuRabbit = MenuRabbit(item: status, image: Style.menuIcon()) }
-        menuRabbit?.onTracking = { [weak self] open in
+        let trackScreenshotMenu: (Bool) -> Void = { [weak self] open in
             self?.keys.trackStatusMenu(open)
             if !open { self?.capture.menuDidClose() }
         }
+        menuRabbit?.onTracking = trackScreenshotMenu
+        launcher.onAppMenuTracking = trackScreenshotMenu
         status?.button?.setAccessibilityLabel(AppLocations.current.name)
     }
 
@@ -466,10 +468,11 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
     private func beginCapture(shortcut: Bool = false) {
         guard store.value.enabled(.capture) else { return }
         if capture.active { capture.focusDialog(resumeCapture: true); return }
-        guard !utilities.blockingKeys, !settings.handlesShortcut(.capture), launcher.openDialog == nil,
+        guard !utilities.blockingKeys, !settings.handlesShortcut(.capture), launcher.allowsScreenshot,
               !launcher.field.isComposing, launcher.pluginProcess == nil, releaseClips() else { return }
         let source = settings.isOpen ? settings.panel : launcher.prepareForScreenshot(keepVisible: shortcut)
-        capture.start(autoSnap: store.value.autoSnapEnabled, including: source, menu: shortcut ? menuRabbit?.trackingMenu : nil)
+        let menu = menuRabbit?.trackingMenu ?? (source as? FileOpenDialog)?.trackingMenu
+        capture.start(autoSnap: store.value.autoSnapEnabled, including: source, menu: shortcut ? menu : nil)
     }
 
     private func trigger(_ target: HotTarget) {
@@ -480,7 +483,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
             return
         }
         if let plugin = launcher.pluginProcess { plugin.focus(); return }
-        guard launcher.openDialog == nil, !launcher.field.isComposing else { return }
+        guard target == .capture || launcher.openDialog == nil, !launcher.field.isComposing else { return }
         if target != .clipboard, !releaseClips() { return }
         switch target {
         case .clipboard: toggleClips()

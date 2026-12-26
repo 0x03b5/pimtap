@@ -1,5 +1,6 @@
 import AppKit
 import Quartz
+import UniformTypeIdentifiers
 
 final class DialogBadge: Canvas {
     init(image: NSImage?) {
@@ -72,7 +73,7 @@ final class DialogButton: Button {
     }
 }
 
-final class Dialog: KeyPanel, NSWindowDelegate {
+class Dialog: KeyPanel, NSWindowDelegate {
     let surface: Canvas
     let ok = DialogButton(L.text("dialogs.ok"))
     let cancel = DialogButton(L.text("dialogs.cancel"))
@@ -196,6 +197,61 @@ final class Dialog: KeyPanel, NSWindowDelegate {
 }
 
 #if !PIMTAP_PLUGIN
+final class FileOpenDialog: Dialog, NSMenuDelegate {
+    let makeDefault = Check(L.text("dialogs.makeDefault"), value: false) { _ in }
+    private let fileType: UTType?
+    var requestedDefault: UTType? { makeDefault.state == .on ? fileType : nil }
+    private(set) weak var trackingMenu: NSMenu?
+    private let onTracking: ((Bool) -> Void)?
+
+    init(file: URL, chooser: NSPopUpButton, onTracking: ((Bool) -> Void)?) {
+        self.onTracking = onTracking
+        let type = try? file.resourceValues(forKeys: [.contentTypeKey]).contentType
+        fileType = type == .data || type == .item || type == .content ? nil : type
+        let path = Style.paragraph(file.path)
+        let measured = path.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: 436, height: 1000))
+        let pathHeight = min(80, max(20, ceil(measured?.height ?? 20)))
+        let pickerY = 62 + pathHeight
+        super.init(L.text("dialogs.openWith"), size: NSSize(width: 480, height: pickerY + 165), confirm: L.text("actions.open"))
+        defaultOK = true
+        path.toolTip = file.path
+        path.place(22, 48, 436, pathHeight)
+        chooser.place(20, pickerY, 440, 34)
+        chooser.menu?.delegate = self
+        makeDefault.isEnabled = fileType != nil
+        makeDefault.place(22, pickerY + 46, 436, 23)
+        let detail = fileType == nil ? L.text("dialogs.unknownFileType") : L.text("dialogs.defaultScope")
+        makeDefault.setAccessibilityHelp(detail)
+        let hint = Style.paragraph(detail, size: 12)
+        hint.place(42, pickerY + 72, 416, 36)
+        surface.install(path, makeDefault, hint)
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        trackingMenu = menu
+        onTracking?(true)
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        trackingMenu = nil
+        onTracking?(false)
+    }
+
+    func routeChoice(_ event: NSEvent, chooser: NSPopUpButton) -> Bool {
+        let flags = event.modifierFlags.intersection([.command, .shift, .control, .option])
+        if firstResponder === makeDefault, flags.isEmpty, [36, 76, 49].contains(event.keyCode) {
+            if !event.isARepeat { makeDefault.performClick(nil) }
+            return true
+        }
+        guard event.keyCode == 48, flags.isEmpty || flags == .shift else { return false }
+        let controls = [chooser, makeDefault, ok, cancel].filter { $0.isEnabled }
+        let index = controls.firstIndex { $0 === firstResponder } ?? 0
+        let offset = flags == .shift ? -1 : 1
+        makeFirstResponder(controls[(index + offset + controls.count) % controls.count])
+        return true
+    }
+}
+
 extension PimTapController {
     func chooseProjectFolder(using picker: NSOpenPanel = NSOpenPanel()) {
         guard hasSession, !suspended, !executing, !field.isComposing, openDialog == nil,
@@ -372,19 +428,26 @@ extension PimTapController {
             }
             return
         }
-        let dialog = Dialog(L.text("dialogs.openOnce"), size: NSSize(width: 480, height: 280), confirm: item.object.webAddress == nil ? L.text("dialogs.continue") : L.text("actions.open"))
-        _ = dialog.note(item.title, y: 17, height: 25, size: 17, title: true)
-        _ = dialog.note(item.object.local?.url.path ?? item.object.webAddress?.original ?? "", y: 48, height: 62)
         let chooser = NSPopUpButton(frame: NSRect(x: 20, y: 115, width: 440, height: 34))
         for handler in list {
             let entry = NSMenuItem(title: handler.title + "  ·  " + handler.url.path, action: nil, keyEquivalent: "")
             chooser.menu?.addItem(entry)
         }
         chooser.selectItem(at: 0)
+        let dialog: Dialog
+        if item.kind == .file {
+            dialog = FileOpenDialog(file: url, chooser: chooser, onTracking: onAppMenuTracking)
+        } else {
+            dialog = Dialog(L.text("dialogs.openOnce"), size: NSSize(width: 480, height: 280), confirm: L.text("actions.open"))
+            _ = dialog.note(item.object.webAddress?.original ?? "", y: 48, height: 62)
+            _ = dialog.note(L.text("dialogs.appliesOnlyThisTimeYour"), y: 165, height: 44)
+        }
+        let name = dialog.note(item.title, y: 17, height: 25, size: 17, title: true)
+        name.lineBreakMode = .byTruncatingMiddle
+        chooser.setAccessibilityLabel(dialog.title)
         dialog.surface.addSubview(chooser)
-        _ = dialog.note(L.text("dialogs.appliesOnlyThisTimeYour"), y: 165, height: 44)
-        dialog.defaultOK = item.object.webAddress == nil
         dialog.handleKey = { [weak dialog] event in
+            if let file = dialog as? FileOpenDialog, file.routeChoice(event, chooser: chooser) { return true }
             guard event.keyCode == 125 || event.keyCode == 126 else { return false }
             guard event.modifierFlags.intersection([.command, .shift, .control, .option]).isEmpty else { return true }
             let next = chooser.indexOfSelectedItem + (event.keyCode == 125 ? 1 : -1)
@@ -393,8 +456,9 @@ extension PimTapController {
             dialog?.makeFirstResponder(chooser)
             return true
         }
-        present(dialog, responder: dialog.defaultOK ? chooser : dialog.cancel) { [weak self] ok in
-            if ok, let app = list[safe: chooser.indexOfSelectedItem] { self?.execute(item, action: .open, chosen: app) }
+        present(dialog, responder: dialog.defaultOK ? chooser : dialog.cancel) { [weak self, weak dialog] ok in
+            guard ok, let app = list[safe: chooser.indexOfSelectedItem] else { return }
+            self?.execute(item, action: .open, chosen: app, defaultFor: (dialog as? FileOpenDialog)?.requestedDefault)
         }
     }
 

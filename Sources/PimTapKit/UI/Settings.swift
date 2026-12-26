@@ -40,7 +40,7 @@ final class Settings: NSObject, NSWindowDelegate {
     var didChangeSource: (() -> Void)?
     var didChangeFeature: ((Builtin) -> Void)?
     var openClips: ((Builtin) -> Void)?
-    var openWebPage: (URL, URL?) async throws -> Void = PimTapController.openInBrowser
+    var openWebPage: (URL, URL?) async throws -> Void = PimTapController.openURL
     var showInstalledPlugins = false
     var pluginStatus: PluginStatus?
     var marketTask: Task<Void, Never>?

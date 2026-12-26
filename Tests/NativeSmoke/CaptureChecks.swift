@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+import UniformTypeIdentifiers
 @preconcurrency import ScreenCaptureKit
 @testable import PimTapKit
 
@@ -26,6 +27,18 @@ extension NativeChecks {
             panel.intercept = { _ in true }
         }
         defer { overlay.orderOut(nil); settings.close(); launcher.dismiss(restore: false); board.releaseGlobally() }
+        if CommandLine.arguments.contains("--offscreen") {
+            try await openWithChecks(launcher) { window, name in
+                guard let view = window.contentView else { throw SmokeFailure("Missing app picker view") }
+                try self.capture(view, name + "-" + L.language)
+                try await Task.sleep(for: .milliseconds(220))
+                let content = try await SCShareableContent.currentProcess
+                let windows = try CaptureWindows(content, including: window)
+                try self.check(windows.included.map { $0.windowID } == [CGWindowID(window.windowNumber)],
+                               "ScreenCaptureKit includes only the dialog, excluding the launcher")
+            }
+            return
+        }
         func verify(_ window: NSWindow, _ name: String) async throws {
             try await eventually("Fixture panel is key") { window.isVisible && window.isKeyWindow }
             overlay.setFrameOrigin(CGPoint(x: window.frame.midX, y: window.frame.midY))
@@ -92,6 +105,95 @@ extension NativeChecks {
         launcher.takingScreenshot = { false }
         try check(launcher.hasSession && launcher.session.text == "128 * 3", "Unpinned search survives screenshot focus")
         try check(launcher.prepareForScreenshot() == nil && !launcher.hasSession && !launcher.panel.isVisible, "Ordinary launcher still hides")
+        try await openWithChecks(launcher, verify: verify)
+    }
+
+    private func openWithChecks(_ launcher: PimTapController, verify: (NSWindow, String) async throws -> Void) async throws {
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let folder = URL(fileURLWithPath: "/private/tmp/PimTap-" + UUID().uuidString.prefix(8), isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent(L.language == "en" ? "Review notes.txt" : "评审纪要.txt")
+        try "Sample".write(to: url, atomically: true, encoding: .utf8)
+        guard let file = DiskObject.read(url) else { throw SmokeFailure("Missing test file") }
+        try check(launcher.store.update { $0.fileRoots = [folder]; $0.pins = [file] }, "Isolated Open With target")
+        var opened: [URL] = []
+        var defaults: [URL] = []
+        launcher.openFile = { target, app in
+            guard target == url, let app else { throw SmokeFailure("Unexpected open request") }
+            opened.append(app)
+        }
+        launcher.setDefaultApplication = { app, type in
+            guard app == opened.last, type == .plainText else { throw SmokeFailure("Wrong app or type") }
+            defaults.append(app)
+        }
+        func present() throws -> FileOpenDialog {
+            launcher.show()
+            launcher.session.quick(true)
+            try check(launcher.handle(event(31, flags: .command, chars: "o")), "Command-O opens the app picker")
+            guard let dialog = launcher.openDialog as? FileOpenDialog else { throw SmokeFailure("Missing Open With dialog") }
+            try check(dialog.makeDefault.isEnabled && dialog.requestedDefault == nil, "Open With starts in one-time mode")
+            return dialog
+        }
+        var tracking: [Bool] = []
+        launcher.onAppMenuTracking = { tracking.append($0) }
+        let dialog = try present()
+        guard let chooser = dialog.firstResponder as? NSPopUpButton else { throw SmokeFailure("Missing app picker focus") }
+        dialog.appearance = NSAppearance(named: .aqua)
+        print("Open With on \(ProcessInfo.processInfo.operatingSystemVersionString), scale \(dialog.backingScaleFactor)")
+        try check(launcher.allowsScreenshot && launcher.prepareForScreenshot(keepVisible: true) === dialog, "Screenshot targets the file dialog")
+        try await verify(dialog, "open-with-light")
+        var popupVisible = false
+        let closePopup: @MainActor @Sendable () -> Void = {
+            popupVisible = dialog.trackingMenu === chooser.menu && !CaptureStill.menuFrames().isEmpty
+            chooser.menu?.cancelTrackingWithoutAnimation()
+        }
+        let timer = Timer(timeInterval: 0.35, repeats: false) { _ in
+            MainActor.assumeIsolated { closePopup() }
+        }
+        RunLoop.main.add(timer, forMode: .eventTracking)
+        chooser.performClick(nil)
+        timer.invalidate()
+        try check(popupVisible && tracking == [true, false] && dialog.trackingMenu == nil, "App popup participates in screenshot tracking")
+        dialog.sendEvent(event(125))
+        let choice = chooser.indexOfSelectedItem
+        dialog.sendEvent(event(48))
+        dialog.sendEvent(event(36))
+        try check(dialog.firstResponder === dialog.makeDefault && dialog.requestedDefault == .plainText && opened.isEmpty,
+                  "Return on the checkbox only toggles it")
+        dialog.appearance = NSAppearance(named: .darkAqua)
+        try await verify(dialog, "open-with-dark")
+        try check(chooser.indexOfSelectedItem == choice && dialog.makeDefault.state == .on && dialog.firstResponder === dialog.makeDefault,
+                  "Screenshot preserves app selection, checkbox and focus")
+        dialog.sendEvent(event(53))
+        try check(opened.isEmpty && defaults.isEmpty && launcher.selected?.id == file.id, "Cancel preserves the original file")
+        let once = try present()
+        once.sendEvent(event(36))
+        await launcher.executionTask?.value
+        try check(opened.count == 1 && defaults.isEmpty, "One-time open leaves system associations alone")
+        let always = try present()
+        always.sendEvent(event(125))
+        always.sendEvent(event(48))
+        always.sendEvent(event(49))
+        always.sendEvent(event(48))
+        always.sendEvent(event(36))
+        await launcher.executionTask?.value
+        try check(opened.count == 2 && defaults == [opened[1]], "Checked open applies the chosen app after opening")
+        launcher.setDefaultApplication = { _, _ in throw CocoaError(.userCancelled) }
+        let denied = try present()
+        denied.makeDefault.performClick(nil)
+        denied.ok.performClick(nil)
+        await launcher.executionTask?.value
+        try check(opened.count == 3 && launcher.view.toast.stringValue == L.text("execution.defaultAppFailed"), "Partial success is reported without reopening")
+        launcher.openFile = { _, _ in throw CocoaError(.fileReadNoPermission) }
+        launcher.setDefaultApplication = { app, _ in defaults.append(app) }
+        let failed = try present()
+        failed.makeDefault.performClick(nil)
+        failed.ok.performClick(nil)
+        await launcher.executionTask?.value
+        try check(defaults.count == 1 && launcher.view.toast.stringValue == L.text("execution.actionFailedCheckPermissionsOr"), "Failed open cannot change defaults")
+        launcher.confirm("Test", detail: "Test", button: "Test") {}
+        try check(launcher.openDialog != nil && !launcher.allowsScreenshot, "Other dialogs keep shortcut priority")
     }
 
     /// Supply only a generated background. Limit the screenshot filter to our own test window.
