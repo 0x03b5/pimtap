@@ -12,7 +12,11 @@ precondition(updates.responds(to: NSSelectorFromString("standardUserDriverShould
 precondition(updates.responds(to: NSSelectorFromString("standardUserDriverWillHandleShowingUpdate:forUpdate:state:")))
 precondition(updates.responds(to: NSSelectorFromString("feedURLStringForUpdater:")))
 precondition(updates.responds(to: NSSelectorFromString("allowedChannelsForUpdater:")))
-let updater = updates.controller!.updater
+precondition(updates.responds(to: NSSelectorFromString("updater:didFinishLoadingAppcast:")))
+precondition(updates.responds(to: NSSelectorFromString("updater:didFinishUpdateCycleForUpdateCheck:error:")))
+precondition(updates.responds(to: NSSelectorFromString("standardUserDriverWillShowModalAlert")))
+precondition(updates.responds(to: NSSelectorFromString("standardUserDriverDidShowModalAlert")))
+let updater = updates.updater!
 let stableFeed = Bundle.main.infoDictionary!["SUFeedURL"] as! String
 let betaFeed = stableFeed.replacingOccurrences(of: "github.com/", with: "raw.githubusercontent.com/")
     .replacingOccurrences(of: "/releases/latest/download/", with: "/updates-beta/")
@@ -22,6 +26,11 @@ if isBeta { precondition(preferences.string(forKey: "PimTapUpdateChannel") == "b
 precondition(updater.feedURL?.absoluteString == (isBeta ? betaFeed : stableFeed))
 for channel in [UpdateChannel.stable, .beta, .stable] {
     precondition(updates.setChannel(channel))
+    let download = NSError(domain: SUSparkleErrorDomain, code: Int(SUError.downloadError.rawValue))
+    precondition(updates.canRetryFeed(download) == (channel == .beta))
+    let signature = NSError(domain: SUSparkleErrorDomain, code: Int(SUError.signatureError.rawValue))
+    precondition(!updates.canRetryFeed(signature))
+    precondition(!updates.canRetryFeed(URLError(.cancelled)))
     precondition(updates.allowedChannels(for: updater) == (channel == .beta ? ["beta"] : []))
     precondition(updater.feedURL?.absoluteString == (channel == .beta ? betaFeed : stableFeed))
     precondition(AppUpdates(defaults: preferences).channel == channel)

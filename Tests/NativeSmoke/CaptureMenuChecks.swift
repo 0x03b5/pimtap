@@ -36,7 +36,7 @@ extension NativeChecks {
             controller.freezeMenu(tracking, autoSnap: true) { screens, _, menus in
                 let content = try await SCShareableContent.currentProcess
                 let windows = try CaptureWindows(content, panelID: nil, menuIDs: Set(menus.keys), requireHost: true)
-                let targets = CaptureController.windowFrames(windows.included, menus: menus)
+                let targets = CaptureController.windowFrames(windows.included, bounds: menus)
                 guard targets.count == 2, let first = targets.first,
                       let display = content.displays.first(where: { $0.frame.intersects(first) }),
                       let screen = screens.first(where: { $0.id == display.displayID }) else { throw SmokeFailure("Missing popup windows: \(targets.count)") }

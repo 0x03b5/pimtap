@@ -23,6 +23,7 @@
 
 - 稳定版从 `https://github.com/OWNER/REPOSITORY/releases/latest/download/清单文件名` 读取。测试版不会替换 Latest 或修改现有正式版附件。
 - 测试版从 `https://raw.githubusercontent.com/OWNER/REPOSITORY/updates-beta/清单文件名` 读取。独立分支只存两份已签名清单，每次正式版或测试版发布后一起更新。刚发布时缓存刷新可能需要几分钟。测试包的清单带 `sparkle:channel` 标记 `beta`，仅测试通道允许。稳定包不带通道标记。
+- 测试版清单下载失败时，PimTap 通过 GitHub API 读取同一分支的版本号，再从该版本的 Release 附件重试一次。签名验证失败、取消检查或下载更新包失败时均不会触发此重试。
 - 两个通道都校验清单签名、应用标识和 ZIP 签名。安装架构决定清单文件名。应用只接受打包配置指定的仓库，不允许从偏好导入任意更新地址。
 
 - 运行 `PIMTAP_UPDATE_REPOSITORY=off ./scripts/package.sh --release` 可打包不含更新组件的版本。单独运行 `swift build` 也不嵌入 Sparkle。

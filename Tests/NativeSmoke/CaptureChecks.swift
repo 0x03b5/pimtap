@@ -5,6 +5,33 @@ import UniformTypeIdentifiers
 @testable import PimTapKit
 
 extension NativeChecks {
+    // Leave the updater unstarted so this exercises a real modal alert offline.
+    @available(macOS 14.4, *)
+    private func captureUpdateAlert() async throws {
+        let updates = AppUpdates()
+        let timeout = Timer(timeInterval: 5, repeats: false) { _ in
+            MainActor.assumeIsolated { NSApp.abortModal() }
+        }
+        RunLoop.main.add(timeout, forMode: .modalPanel)
+        defer {
+            timeout.invalidate()
+            if NSApp.modalWindow != nil { NSApp.abortModal() }
+        }
+        updates.check()
+        try await eventually("Screenshot task runs while the update alert is open") { updates.screenshotWindow != nil }
+        guard let window = updates.screenshotWindow, window === NSApp.modalWindow else { throw SmokeFailure("Missing update alert") }
+        try await Task.sleep(for: .milliseconds(300))
+        let content = try await SCShareableContent.currentProcess
+        let windows = try CaptureWindows(content, including: window)
+        let backing = CaptureWindows.ModalBacking(window)
+        let bounds = backing.map { [$0.id: $0.bounds] } ?? [:]
+        let frames = CaptureController.windowFrames(windows.included, bounds: bounds)
+        try check(windows.included.count == 1 && frames.first?.size == window.frame.size,
+                  "Snap to the update alert without glass padding or other host windows")
+        NSApp.abortModal()
+        try await eventually("Dismissal releases the alert capture target") { updates.screenshotWindow == nil }
+    }
+
     /// Inspect only the fixture process. No display images or user data are read.
     @available(macOS 14.4, *)
     private func captureHostChecks(_ folder: URL) async throws {
@@ -199,6 +226,10 @@ extension NativeChecks {
     /// Supply only a generated background. Limit the screenshot filter to our own test window.
     func captureChecks() async throws {
         guard #available(macOS 14.4, *) else { throw SmokeFailure("requires macOS 14.4") }
+        if CommandLine.arguments.contains("--capture-update") {
+            try await captureUpdateAlert()
+            return
+        }
         guard let path = ProcessInfo.processInfo.environment["PIMTAP_CAPTURE_FIXTURE"],
               let image = NSImage(contentsOfFile: path)?.cgImage(forProposedRect:nil,context:nil,hints:nil)
         else { throw SmokeFailure("Missing synthetic fixture") }

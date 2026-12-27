@@ -15,6 +15,15 @@ import Testing
     let feeds = AppUpdates.Feeds(info)
     #expect(feeds?[.stable] == source)
     #expect(feeds?[.beta] == "https://raw.githubusercontent.com/example/PimTap/updates-beta/" + AppUpdates.feedName)
+    for version in ["0.8.0-beta.3", "1.0.0"] {
+        let body = "<sparkle:shortVersionString>\(version)</sparkle:shortVersionString>"
+        let asset = "https://github.com/example/PimTap/releases/download/v\(version)/" + AppUpdates.feedName
+        #expect(feeds?.releaseURL(for: Data(body.utf8)) == asset)
+    }
+    for version in ["", "0.8", "0.8.0-beta.0", "0.8.0-beta.2/other", "0.8.0?x", "https://example.org"] {
+        let body = "<sparkle:shortVersionString>\(version)</sparkle:shortVersionString>"
+        #expect(feeds?.releaseURL(for: Data(body.utf8)) == nil)
+    }
     for key in info.keys {
         var missing = info
         missing[key] = nil

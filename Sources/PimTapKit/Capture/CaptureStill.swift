@@ -37,12 +37,14 @@ struct CaptureStill: Sendable {
         return frames
     }
 
-    static func freeze(_ screens: [Screen], panelID: CGWindowID?, menus: [CGWindowID: CGRect],
-                       requireHost: Bool) async throws -> [Self] {
+    static func freeze(_ screens: [Screen], panelID: CGWindowID?, backing: CaptureWindows.ModalBacking? = nil,
+                       menus: [CGWindowID: CGRect], requireHost: Bool) async throws -> [Self] {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         try Task.checkCancellation()
-        let windows = try CaptureWindows(content, panelID: panelID, menuIDs: Set(menus.keys), requireHost: requireHost)
-        let ordered = CaptureController.windowFrames(windows.candidates, menus: menus)
+        let windows = try CaptureWindows(content, panelID: panelID, backing: backing, menuIDs: Set(menus.keys), requireHost: requireHost)
+        var bounds = menus
+        if let backing { bounds[backing.id] = backing.bounds }
+        let ordered = CaptureController.windowFrames(windows.candidates, bounds: bounds)
         var frames: [Self] = []
         for screen in screens {
             guard let display = content.displays.first(where: { $0.displayID == screen.id }) else { continue }

@@ -86,6 +86,8 @@
 "appUpdates.canTStartUpdatesCheck" = "Can’t start updates. Check the installation path and app integrity.";
 "appUpdates.channel" = "Update Channel";
 "appUpdates.checkBeta" = "Check for Beta Updates…";
+"appUpdates.feedUnavailable" = "Couldn’t get beta update information from GitHub. Check your connection and try again later.";
+"appUpdates.retrying" = "Trying Alternate Source…";
 "appUpdates.onlineUpdatesAreOffBecause" = "Online updates are off because the update URL or signing configuration is invalid.";
 "appUpdates.pimtapSoftwareUpdate" = "PimTap Software Update";
 "appUpdates.stable" = "Stable";

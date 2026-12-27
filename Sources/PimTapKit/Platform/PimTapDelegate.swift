@@ -470,7 +470,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         if capture.active { capture.focusDialog(resumeCapture: true); return }
         guard !utilities.blockingKeys, !settings.handlesShortcut(.capture), launcher.allowsScreenshot,
               !launcher.field.isComposing, launcher.pluginProcess == nil, releaseClips() else { return }
-        let source = settings.isOpen ? settings.panel : launcher.prepareForScreenshot(keepVisible: shortcut)
+        let source = settings.updates.screenshotWindow ?? (settings.isOpen ? settings.panel : launcher.prepareForScreenshot(keepVisible: shortcut))
         let menu = menuRabbit?.trackingMenu ?? (source as? FileOpenDialog)?.trackingMenu
         capture.start(autoSnap: store.value.autoSnapEnabled, including: source, menu: shortcut ? menu : nil)
     }

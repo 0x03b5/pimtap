@@ -8,6 +8,24 @@ struct CaptureWindows {
     let included: [SCWindow]
     let candidates: [SCWindow]
 
+    // AppKit can composite a modal alert into an oversized glass child. Only
+    // substitute that direct child if the alert itself is absent on screen.
+    struct ModalBacking: Sendable {
+        let id: CGWindowID
+        let bounds: CGRect
+
+        @MainActor init?(_ panel: NSWindow?) {
+            guard let panel, panel === NSApp.modalWindow, let top = NSScreen.screens.first?.frame.maxY,
+                  let child = panel.childWindows?.first(where: {
+                      $0.level == panel.level && $0.frame.contains(panel.frame) && activePanel($0) != nil
+                  }), let id = CGWindowID(exactly: child.windowNumber) else { return nil }
+            self.id = id
+            var frame = panel.frame
+            frame.origin.y = top - frame.maxY
+            bounds = frame
+        }
+    }
+
     // An ordered window can still be on another Space. Only the current
     // desktop may contribute a panel to an on-screen capture.
     @MainActor static func activePanel(_ panel: NSWindow?) -> NSWindow? {
@@ -20,15 +38,21 @@ struct CaptureWindows {
     }
 
     @MainActor init(_ content: SCShareableContent, including panel: NSWindow?, streaming: Bool = false) throws {
-        let id = Self.activePanel(panel).flatMap { CGWindowID(exactly: $0.windowNumber) }
-        try self.init(content, panelID: id, menuIDs: [], requireHost: streaming || Self.hasVisiblePanel)
+        let source = Self.activePanel(panel)
+        let id = source.flatMap { CGWindowID(exactly: $0.windowNumber) }
+        try self.init(content, panelID: id, backing: ModalBacking(source), menuIDs: [], requireHost: streaming || Self.hasVisiblePanel)
     }
 
     @MainActor static var hasVisiblePanel: Bool {
         NSApp.windows.contains { $0 is KeyPanel && activePanel($0) != nil }
     }
 
-    init(_ content: SCShareableContent, panelID id: CGWindowID?, menuIDs: Set<CGWindowID>, requireHost: Bool) throws {
+    init(_ content: SCShareableContent, panelID: CGWindowID?, backing: ModalBacking? = nil,
+         menuIDs: Set<CGWindowID>, requireHost: Bool) throws {
+        var id = panelID
+        if let panelID, let backing, !content.windows.contains(where: { $0.windowID == panelID && $0.isOnScreen }) {
+            id = backing.id
+        }
         let pid = ProcessInfo.processInfo.processIdentifier
         let host = content.applications.first { $0.processID == pid } ??
             content.windows.lazy.compactMap(\.owningApplication).first { $0.processID == pid }
@@ -135,12 +159,12 @@ struct CaptureWindows {
 
     // ScreenCaptureKit makes no stacking-order guarantee. Match only the
     // eligible windows by ID against the system's front-to-back ordering.
-    nonisolated static func windowFrames(_ windows: [SCWindow], menus: [CGWindowID: CGRect] = [:]) -> [CGRect] {
+    nonisolated static func windowFrames(_ windows: [SCWindow], bounds: [CGWindowID: CGRect] = [:]) -> [CGRect] {
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
                                                     kCGNullWindowID) as? [[String: Any]] else {
-            return windows.map { menus[$0.windowID] ?? $0.frame }
+            return windows.map { bounds[$0.windowID] ?? $0.frame }
         }
-        let frames = Dictionary(uniqueKeysWithValues: windows.map { ($0.windowID, menus[$0.windowID] ?? $0.frame) })
+        let frames = Dictionary(uniqueKeysWithValues: windows.map { ($0.windowID, bounds[$0.windowID] ?? $0.frame) })
         return list.compactMap { info in
             guard let id = info[kCGWindowNumber as String] as? CGWindowID,
                   (info[kCGWindowAlpha as String] as? NSNumber)?.doubleValue != 0 else { return nil }
@@ -164,7 +188,7 @@ struct CaptureWindows {
         if !CGPreflightScreenCaptureAccess() {
             menu?.cancelTrackingWithoutAnimation()
             let token = session
-            RunLoop.main.perform(inModes: [.default]) { [weak self] in
+            RunLoop.main.perform(inModes: [.default, .modalPanel]) { [weak self] in
                 MainActor.assumeIsolated {
                     guard let self, self.session == token, !self.active else { return }
                     let key = "PimTapRequestedScreenAccess"
@@ -193,7 +217,8 @@ struct CaptureWindows {
                 sourcePanel = CaptureWindows.activePanel(sourcePanel)
                 let screens = NSScreen.screens.compactMap { CaptureStill.Screen($0) }
                 let id = sourcePanel.flatMap { CGWindowID(exactly: $0.windowNumber) }
-                let stills = try await CaptureStill.freeze(screens, panelID: id, menus: [:], requireHost: CaptureWindows.hasVisiblePanel)
+                let stills = try await CaptureStill.freeze(screens, panelID: id, backing: CaptureWindows.ModalBacking(sourcePanel),
+                                                           menus: [:], requireHost: CaptureWindows.hasVisiblePanel)
                 present(.success(stills), token: token, autoSnap: autoSnap)
             } catch { present(.failure(error), token: token, autoSnap: autoSnap) }
         }
