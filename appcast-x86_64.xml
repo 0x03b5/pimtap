@@ -5,35 +5,29 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>PimTap</title>
         <sparkle:bundleIdentifier>org.pimtap.app</sparkle:bundleIdentifier>
         <item>
-            <title>0.9.0-beta.1</title>
-            <pubDate>Mon, 28 Dec 2026 19:09:53 +0800</pubDate>
-            <link>https://github.com/0x03b5/pimtap/releases/tag/v0.9.0-beta.1</link>
+            <title>0.9.0-beta.2</title>
+            <pubDate>Mon, 28 Dec 2026 22:44:33 +0800</pubDate>
+            <link>https://github.com/0x03b5/pimtap/releases/tag/v0.9.0-beta.2</link>
             <sparkle:channel>beta</sparkle:channel>
-            <sparkle:version>39</sparkle:version>
-            <sparkle:shortVersionString>0.9.0-beta.1</sparkle:shortVersionString>
+            <sparkle:version>40</sparkle:version>
+            <sparkle:shortVersionString>0.9.0-beta.2</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[## PimTap 0.9.0 Beta 1 · 构建 39
+            <description sparkle:format="markdown"><![CDATA[## PimTap 0.9.0 Beta 2 · 构建 40
 
-- **截图识字与翻译。** 使用「截图翻译」框选文字，松手后自动在本机识字并展示译文。只想提取文字时选「截图识字」。普通截图的工具栏和选区右键菜单也新增了这两项操作，可以先打码再识别。
-- **输入和选字翻译。** 在其他应用选中文字，按自定义快捷键查看译文。中英文自动判断方向，可在「设置 → 功能 → 翻译」启用 Apple 翻译、Google Cloud Translation 和自定义模型并排比较结果。Apple 翻译需要 macOS 15 或更高版本及相应语言包。
-- **AI 对话。** 在「设置 → 模型」添加 OpenAI 兼容或 Responses 连接，可使用本地模型。选择对话模型后即可连续提问，超过 30 分钟未继续时，下一条消息会开启新会话。可选本机加密历史及 Tavily、Brave Search 或 SearXNG 联网搜索。
-- **菜单与权限。** 五项操作可从菜单栏打开或分别设快捷键。新增「退出并重新打开」。截图需要录屏权限，选字翻译需要辅助功能权限，在 macOS 27 中称为「系统与 App 保护覆盖」。
+- **朗读原文和译文**。输入文字、选中文字或截图翻译后，点原文右侧或任一译文旁的扬声器，即可听取对应语言的发音。可以在不同来源的译文之间切换试听。
+- 再次点击或按 Esc 停止。修改原文或切换语言时也会停止朗读。
+- 朗读使用 macOS 系统语音，无需配置模型，也不会额外请求翻译服务。缺少对应语音时，可在系统设置中添加。
 
-测试版和正式版共用本机设置，建议先备份。截图图片留在本机，已启用的翻译服务会自动收到识别出的文字。使用外部服务可能产生费用，请按需开启。
+## PimTap 0.9.0 Beta 2 · Build 40
 
-## PimTap 0.9.0 Beta 1 · Build 39
-
-- **Screen OCR and translation.** Select a region and release to recognize text locally and translate it. Choose Screen OCR for text alone. Regular screenshots now offer OCR and Translate on the toolbar and in the selection’s context menu, so you can redact first.
-- **Translate typed or selected text.** Select text in another app and press your shortcut. PimTap detects the direction for Chinese and English. Compare results from Apple Translation, Google Cloud Translation and a custom model in Settings → Features → Translate. Apple Translation requires macOS 15 or later and the relevant languages.
-- **AI Chat.** Add an OpenAI-compatible or Responses connection in Settings → Models, including a local model. Choose a chat model to ask follow-up questions. After 30 minutes of inactivity, the next message starts a new conversation. Encrypted local history and web search with Tavily, Brave Search or SearXNG are optional.
-- **Menu and permissions.** Run each action from the menu bar or assign individual shortcuts. Use Quit and Reopen after changing permissions. Screen capture requires Screen Recording. Translate Selection requires Accessibility, called System & App Protection Override on macOS 27.
-
-Beta and Stable share local settings. Back up before testing. Screenshots stay on your Mac. Enabled translation services automatically receive recognized text. External services may charge fees.
+- **Read the original and translations aloud**. After typing, selecting text or translating a screenshot, click the speaker beside the original or any translation to hear it in its language. Switch between providers to compare pronunciations.
+- Click again or press Esc to stop. Editing the original or changing languages also stops playback.
+- Playback uses macOS voices. It requires no model setup and sends no extra requests to translation providers. Add missing voices in System Settings.
 ]]></description>
-            <enclosure url="https://github.com/0x03b5/pimtap/releases/download/v0.9.0-beta.1/PimTap-0.9.0-beta.1-x86_64-update.zip" length="6228800" type="application/octet-stream" sparkle:edSignature="aDGXWNDFLOmuAHAyhIBDThnwAvf2MxxIG0K0C2sCrMio5bvhCucFzeCIPESOCgOBMu8K6400Axs7D4CDQf76BQ=="></enclosure>
+            <enclosure url="https://github.com/0x03b5/pimtap/releases/download/v0.9.0-beta.2/PimTap-0.9.0-beta.2-x86_64-update.zip" length="6249120" type="application/octet-stream" sparkle:edSignature="F4LBsJOO0l4p7v60L71ZdRVj2loK9Sqigu3OovKm/7se+xu2KKXVuvwVorijYJ5QbFxY9vST5t76jMJFNRI4DA=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: jWvoqx7ycEmiJs1i/3t81L99D3Dj1zYsJP13mOIoE5wXZLUcNPKbvhXlc55hHTufXnBqATJZQ/DfRBd5cqVwBQ==
-length: 4186
+edSignature: p4kfTrK/ikcr+oGYNSdVbVbij9jh9UIq0ozrrYJbhcTvI5rkD99sIV/SAB8PiqfCS5WdMEeFZICUFcGMYrJ7CA==
+length: 2382
 -->
