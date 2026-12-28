@@ -1560,6 +1560,11 @@
 "language.copyResult" = "Copy Translation";
 "language.copyReturn" = "Copy Translation ↩";
 "language.copySource" = "Copy translation from {1}";
+"language.speakOriginal" = "Read original aloud";
+"language.stopOriginal" = "Stop reading original";
+"language.speakResult" = "Read translation from {1} aloud";
+"language.stopResult" = "Stop reading translation from {1}";
+"language.voiceUnavailable" = "No voice is available for {1}. Add a voice for this language in System Settings under Accessibility.";
 "language.download" = "Download Languages…";
 "language.retry" = "Retry";
 "language.waiting" = "Waiting…";

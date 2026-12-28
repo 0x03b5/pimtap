@@ -3,6 +3,84 @@ import Testing
 import CryptoKit
 @testable import PimTapKit
 
+@MainActor private final class SpeechRecorder: TranslationSpeaking {
+    var requests: [String] = []
+    var available = true
+    private var finish: (() -> Void)?
+    func speak(_ text: String, language: String, completion: @escaping () -> Void) -> Bool {
+        stop()
+        guard available else { return false }
+        requests.append(language + ":" + text)
+        finish = completion
+        return true
+    }
+    func stop() { finish?(); finish = nil }
+}
+
+@MainActor @Test func pronunciationUsesEachRowsTextAndLanguage() throws {
+    let f = try Fixture(); defer { f.remove() }
+    let session = LanguageSession(store: PreferenceStore(directory: f.root), command: .translate)
+    let audio = SpeechRecorder()
+    session.speaker = audio
+    session.original = "Hi"; session.refreshTranslation()
+    let inputID = session.input?.id
+    session.config.googleCredential = UUID(); session.config.googleEnabled = true
+    session.results = [.apple: "嗨", .google: "你好"]
+    #expect(audio.requests.isEmpty)
+    session.toggleSpeech(.original)
+    session.toggleSpeech(.result(.apple))
+    session.toggleSpeech(.result(.google))
+    #expect(audio.requests == ["en:Hi", "zh-Hans:嗨", "zh-Hans:你好"])
+    #expect(session.speaking == .result(.google))
+    session.toggleSpeech(.result(.google))
+    #expect(session.speaking == nil && audio.requests.count == 3)
+    #expect(session.input?.id == inputID && session.jobs.isEmpty && !session.sent)
+    session.config.googleEnabled = false
+    session.original = "您好"; session.refreshTranslation()
+    session.results[.apple] = "Hello"
+    session.toggleSpeech(.result(.apple))
+    #expect(audio.requests.last == "en:Hello")
+    session.original = "Salut"; session.from = "fr"; session.refreshTranslation()
+    #expect(session.speaking == nil)
+    session.toggleSpeech(.original)
+    #expect(audio.requests.last == "fr:Salut")
+    session.page = .settings
+    #expect(session.speaking == nil)
+    #expect(TranslationSpeech.locale(for: "en") == "en-US")
+    #expect(TranslationSpeech.locale(for: "zh-Hans") == "zh-CN")
+    #expect(TranslationSpeech.locale(for: "zh-Hant") == "zh-TW")
+    #expect(TranslationSpeech.locale(for: "ja") == "ja")
+}
+
+@MainActor @Test func pronunciationHandlesUnavailableTextAndSharedPlayback() throws {
+    let f = try Fixture(); defer { f.remove() }
+    let store = PreferenceStore(directory: f.root)
+    let first = LanguageSession(store: store, command: .translate)
+    let second = LanguageSession(store: store, command: .translate)
+    let audio = SpeechRecorder()
+    first.speaker = audio; second.speaker = audio
+    first.toggleSpeech(.original)
+    first.toggleSpeech(.result(.apple))
+    first.original = "Hello"; first.isComposing = { true }
+    first.toggleSpeech(.original)
+    #expect(audio.requests.isEmpty)
+    first.isComposing = { false }; first.config.appleEnabled = false
+    first.refreshTranslation()
+    first.toggleSpeech(.original)
+    #expect(first.input == nil && audio.requests == ["en:Hello"])
+    second.original = "你好"; second.toggleSpeech(.original)
+    #expect(first.speaking == nil && second.speaking == .original)
+    first.stopAll()
+    #expect(second.speaking == .original)
+    audio.stop()
+    #expect(second.speaking == nil)
+    audio.available = false; second.toggleSpeech(.original)
+    #expect(second.note == L.text("language.voiceUnavailable", TranslationInput.name("zh-Hans")))
+    #expect(second.speaking == nil)
+    audio.available = true; second.toggleSpeech(.original); second.stopAll()
+    #expect(second.speaking == nil)
+}
+
 @MainActor @Test func languageRoutesAndFeatureSwitches() throws {
     let f = try Fixture(); defer { f.remove() }
     let store = PreferenceStore(directory: f.root)

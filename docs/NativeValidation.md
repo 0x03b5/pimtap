@@ -4,7 +4,7 @@
 
 ## 翻译、识字与连续对话
 
-0.9.0 Beta 1 · macOS 27.3 · 2×。中英文均使用独立偏好、合成登机场景与原生内容视图。拖选过程中不翻译，松手后 Vision 只识别选中的第一行，Apple 自动返回中文。普通截图可从工具栏和选区右键菜单识字或翻译。窄屏的三个主要操作保持在同一行。合成对话与多来源结果用于核对布局，截图翻译使用本机实际译文。
+0.9.0 Beta 2 · macOS 27.3 · 2×。中英文均使用独立偏好、合成登机场景与原生内容视图。拖选过程中不翻译，松手后 Vision 只识别选中的第一行，Apple 自动返回中文。普通截图可从工具栏和选区右键菜单识字或翻译。窄屏的三个主要操作保持在同一行。合成对话与多来源结果用于核对布局，截图翻译使用本机实际译文。
 
 | 场景 | 简体中文 | English |
 | --- | --- | --- |
@@ -12,7 +12,11 @@
 | 窄屏截图 | [浅色](screenshots/language/zh-Hans-capture-compact.png) | [Dark](screenshots/language/en-capture-compact.png) |
 | 自动翻译 | [浅色](screenshots/language/zh-Hans-capture-translated.png) | [Dark](screenshots/language/en-capture-translated.png) |
 | 多来源翻译 | [浅色](screenshots/language/zh-Hans-translate.png) | [Dark](screenshots/language/en-translate.png) |
+| 朗读原文 · 854 × 550 pt | [原文播放中](screenshots/language/zh-Hans-speak-original.png) | [Reading original](screenshots/language/en-speak-original.png) |
+| 朗读译文 · 538 × 475 pt | [译文播放中](screenshots/language/zh-Hans-speak-result.png) | [Reading translation](screenshots/language/en-speak-result.png) |
 | 连续对话 | [浅色](screenshots/language/zh-Hans-chat.png) | [Dark](screenshots/language/en-chat.png) |
+
+**翻译朗读**　以 854 × 550 pt 三来源窗口为基准，核对原文输入区、语言选择、结果行分隔和底部回车目标。原文右侧和各条译文的复制按钮旁增加扬声器。切换为停止图标时按钮位置固定。538 × 475 pt 下核对长来源名与操作按钮，末行仍可滚动到达。播放态截图用演示播放器保持状态。中英文均执行 `swift run NativeSmoke --language-tools --speech-checks`，另用系统语音将固定例句渲染到内存，验证 en-US、zh-CN、zh-TW 有非静音音频。系统播放器使用零音量例句检查快速切换、迟到回调、自动复位和再次点击停止。按 Esc 只停止当前朗读。未试听实际扬声器音质，未在 macOS 14、26 或 VoiceOver、真实中文组字下复测。
 
 用 [NativeSmoke](../Tests/NativeSmoke/LanguageChecks.swift) 的 --language-tools 模式检查菜单、独立快捷键录制、失焦与截图期间的草稿。未覆盖所有编辑器、系统权限组合、VoiceOver 和中文输入法。详见[功能与限制](LanguageTools.md)。
 

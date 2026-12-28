@@ -1,7 +1,43 @@
 #if DEBUG
 import AppKit
+import AVFoundation
 @preconcurrency import ScreenCaptureKit
 @testable import PimTapKit
+
+// Render only the synthetic phrases, never play through the user's speakers.
+@MainActor private final class SpeechFixture: TranslationSpeaking {
+    private var completion: (() -> Void)?
+    func speak(_ text: String, language: String, completion: @escaping () -> Void) -> Bool {
+        stop()
+        self.completion = completion
+        return true
+    }
+    func stop() { completion?(); completion = nil }
+
+    func render(_ text: String, language: String, expected: String) async throws {
+        guard let utterance = TranslationSpeech.utterance(text, language: language), utterance.voice?.language == expected else {
+            throw SmokeFailure("missing voice " + expected)
+        }
+        let player = AVSpeechSynthesizer()
+        let (samples, sink) = AsyncStream<Bool>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let timeout = Task {
+            try await Task.sleep(for: .seconds(15))
+            sink.finish()
+        }
+        defer { timeout.cancel(); player.stopSpeaking(at: .immediate) }
+        player.write(utterance) { @Sendable audio in
+            guard let pcm = audio as? AVAudioPCMBuffer, pcm.frameLength > 1 else { sink.finish(); return }
+            if let data = pcm.floatChannelData, UnsafeBufferPointer(start: data[0], count: Int(pcm.frameLength)).contains(where: { abs($0) > 0.0001 }) {
+                sink.yield(true)
+                sink.finish()
+            }
+        }
+        var audible = false
+        for await sample in samples { audible = audible || sample }
+        guard audible else { throw SmokeFailure("empty audio " + expected) }
+        print("PASS · synthesized non-silent speech", expected)
+    }
+}
 
 extension NativeChecks {
     // Use only fixture windows for the frozen background, including on a personal desktop.
@@ -279,6 +315,33 @@ extension NativeChecks {
         }
         try await snapshot("translate")
         try await verifyCapture("screen")
+        let speaker = SpeechFixture()
+        model.speaker = speaker
+        model.toggleSpeech(.original)
+        try check(model.speaking == .original, "original speech is active")
+        try await snapshot("speak-original")
+        model.toggleSpeech(.result(.apple))
+        try check(model.speaking == .result(.apple), "result speech replaces the original")
+        let full = panel.contentView!.bounds.size
+        panel.setContentSize(NSSize(width: 538, height: 475))
+        try await snapshot("speak-result")
+        panel.setContentSize(full)
+        try check(editor.handle(event(53)) && model.speaking == nil && model.page == .translate, "Escape stops only speech")
+        if CommandLine.arguments.contains("--speech-checks") {
+            try await speaker.render("Now boarding at Gate B8.", language: "en", expected: "en-US")
+            try await speaker.render("你好，欢迎登机。", language: "zh-Hans", expected: "zh-CN")
+            try await speaker.render("你好，歡迎登機。", language: "zh-Hant", expected: "zh-TW")
+            model.speaker = TranslationSpeech(volume: 0)
+            model.toggleSpeech(.original)
+            try await Task.sleep(for: .milliseconds(240))
+            model.toggleSpeech(.result(.apple))
+            try await Task.sleep(for: .milliseconds(400))
+            try check(model.speaking == .result(.apple), "late speech callbacks cannot clear a new utterance")
+            try await eventually("system speech ends and restores play button", ms: 15000) { model.speaking == nil }
+            model.toggleSpeech(.original)
+            model.toggleSpeech(.original)
+            try check(model.speaking == nil, "second press stops system speech immediately")
+        }
         model.settings(.translation)
         try await snapshot("providers")
         try await verifyCapture("providers-screen")

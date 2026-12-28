@@ -160,10 +160,13 @@ struct LanguageSurface: View {
                     .font(.callout).frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 20).padding(.vertical, 10).background(Color(nsColor: .controlBackgroundColor))
             }
-            TextEditor(text: SwiftUI.Binding(get: { model.original }, set: { value in
-                model.original = value; model.refreshTranslation()
-            })).focused($editing).font(.system(size: 19)).frame(height: 70).padding(.horizontal, 16).padding(.top, 12)
-                .accessibilityLabel(L.text("language.original"))
+            HStack(alignment: .top, spacing: 8) {
+                TextEditor(text: SwiftUI.Binding(get: { model.original }, set: { value in
+                    model.original = value; model.refreshTranslation()
+                })).focused($editing).font(.system(size: 19)).frame(height: 70)
+                    .accessibilityLabel(L.text("language.original"))
+                speechButton(.original).disabled(model.original.cleaned.isEmpty)
+            }.padding(.leading, 16).padding(.trailing, 28).padding(.top, 12)
             HStack {
                 languagePicker(true)
                 SwiftUI.Button { model.switchLanguages() } label: { Image(systemName: "arrow.left.arrow.right") }
@@ -195,6 +198,20 @@ struct LanguageSurface: View {
             if #available(macOS 15, *), model.sources.contains(.apple), let input = model.input, model.results[.apple] == nil { DeviceTranslation(input: input, session: model).id(input.id) }
         }
     }
+    private func speechButton(_ target: SpeechTarget) -> some View {
+        let playing = model.speaking == target
+        let label: String
+        switch target {
+        case .original:
+            label = L.text(playing ? "language.stopOriginal" : "language.speakOriginal")
+        case .result(let source):
+            label = L.text(playing ? "language.stopResult" : "language.speakResult", model.sourceLabel(source))
+        }
+        return SwiftUI.Button { model.toggleSpeech(target) } label: {
+            Image(systemName: playing ? "stop.circle.fill" : "speaker.wave.2")
+                .font(.system(size: 16, weight: .medium)).frame(width: 30, height: 28).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel(label).help(label)
+    }
     private func translationRow(_ source: TranslationSource) -> some View {
         let chosen = model.selected == source && !editing
         let ready = model.results[source]
@@ -207,8 +224,11 @@ struct LanguageSurface: View {
                 }.buttonStyle(.plain).help(model.sourceLabel(source))
                 Spacer()
                 if let ready {
-                    SwiftUI.Button { model.copy(ready) } label: { Image(systemName: "doc.on.doc") }
-                        .buttonStyle(.plain).accessibilityLabel(L.text("language.copySource", model.sourceLabel(source)))
+                    speechButton(.result(source)).disabled(ready.cleaned.isEmpty)
+                    SwiftUI.Button { model.copy(ready) } label: {
+                        Image(systemName: "doc.on.doc").font(.system(size: 15)).frame(width: 30, height: 28).contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityLabel(L.text("language.copySource", model.sourceLabel(source)))
+                        .help(L.text("language.copySource", model.sourceLabel(source)))
                 } else if source == .apple && model.needsPack {
                     SwiftUI.Button(L.text("language.download")) { model.retryApple(download: true) }.disabled(!model.jobs.isEmpty)
                 } else if model.problems[source] != nil {

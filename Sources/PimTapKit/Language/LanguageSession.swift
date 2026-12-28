@@ -25,7 +25,14 @@ final class LanguageSession: ObservableObject {
     var editProfile: ModelProfile?
     var servicesChanged: (() -> Void)?
     var pageChanged: (() -> Void)?
-    @Published var page: Page { didSet { pageChanged?() } }
+    @Published var page: Page {
+        didSet {
+            if page != .translate { stopSpeech() }
+            pageChanged?()
+        }
+    }
+    var speaker: any TranslationSpeaking = TranslationSpeech.shared
+    @Published private(set) var speaking: SpeechTarget?
     @Published var review: Review?
     @Published var note = ""
     @Published var config: LanguageServices
@@ -175,6 +182,7 @@ final class LanguageSession: ObservableObject {
         jobs.removeAll()
     }
     func invalidate() {
+        stopSpeech()
         stopTranslations(); input = nil; needsPack = false
         results.removeAll(); problems.removeAll(); review = nil
     }
@@ -251,6 +259,31 @@ final class LanguageSession: ObservableObject {
             }
         }
     }
+    func toggleSpeech(_ target: SpeechTarget) {
+        guard page == .translate, !closed, review == nil else { return }
+        if speaking == target { stopSpeech(); return }
+        guard !isComposing() else { return }
+        let text: String, language: String
+        switch target {
+        case .original:
+            text = original.cleaned
+            language = !from.isEmpty ? from : input?.source ?? TranslationInput.detect(String(text.prefix(1000)))
+        case .result(let source):
+            guard let input, let result = results[source], sources.contains(source) else { return }
+            text = result.cleaned
+            language = input.target
+        }
+        guard !text.isEmpty else { return }
+        guard !language.isEmpty else { note = L.text("language.pickSource"); return }
+        if speaker.speak(text, language: language, completion: { [weak self] in self?.speaking = nil }) {
+            speaking = target
+        } else {
+            note = L.text("language.voiceUnavailable", TranslationInput.name(language))
+        }
+    }
+    func stopSpeech() {
+        if speaking != nil { speaker.stop() }
+    }
     func copy(_ value: String) {
         guard !closed, !value.isEmpty else { return }
         note = L.text(ClipBoard.copy(value, to: .general) ? "language.copied" : "language.copyFailed")
@@ -283,6 +316,7 @@ final class LanguageSession: ObservableObject {
         }
     }
     func stopAll() {
+        stopSpeech()
         closed = true; stopSearch(); stopTranslations(); recognition?.cancel(); chatTask?.cancel(); review = nil
         focusEditor = nil; image = nil; lines.removeAll(); input = nil; history.removeAll()
     }

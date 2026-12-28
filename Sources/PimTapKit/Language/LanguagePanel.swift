@@ -90,7 +90,8 @@ final class LanguagePanel: NSObject, NSWindowDelegate {
         }
         if flags == .command && event.keyCode == 13 { requestClose(); return true }
         if escape {
-            if session.searching { session.stopSearch() }
+            if session.speaking != nil { session.stopSpeech() }
+            else if session.searching { session.stopSearch() }
             else if session.generating { session.stopChat() }
             else if !session.jobs.isEmpty { session.stopTranslations() }
             else if editor != nil && session.page != .chat { panel.makeFirstResponder(nil) }
