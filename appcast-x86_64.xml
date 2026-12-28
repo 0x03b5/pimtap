@@ -5,32 +5,35 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>PimTap</title>
         <sparkle:bundleIdentifier>org.pimtap.app</sparkle:bundleIdentifier>
         <item>
-            <title>0.8.0</title>
-            <pubDate>Mon, 28 Dec 2026 10:30:48 +0800</pubDate>
-            <link>https://github.com/0x03b5/pimtap/releases/tag/v0.8.0</link>
-            <sparkle:version>38</sparkle:version>
-            <sparkle:shortVersionString>0.8.0</sparkle:shortVersionString>
+            <title>0.9.0-beta.1</title>
+            <pubDate>Mon, 28 Dec 2026 19:09:53 +0800</pubDate>
+            <link>https://github.com/0x03b5/pimtap/releases/tag/v0.9.0-beta.1</link>
+            <sparkle:channel>beta</sparkle:channel>
+            <sparkle:version>39</sparkle:version>
+            <sparkle:shortVersionString>0.9.0-beta.1</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[## PimTap 0.8.0 · 构建 38
+            <description sparkle:format="markdown"><![CDATA[## PimTap 0.9.0 Beta 1 · 构建 39
 
-- **网页搜索。** 在主框输入关键词，按 ⌥↩ 用浏览器搜索。没有本地匹配时也可以点击搜索按钮。普通回车仍执行选中项的操作。只有主动发起网页搜索才会将关键词交给浏览器。
-- **浏览器与网址快捷方式。** 在「设置 → 浏览器」选择浏览器和搜索引擎，也可以关闭网页搜索或添加带搜索模板的网站。输入 gh 后按回车打开 GitHub，按 Tab 后输入关键词可以搜索仓库。
-- **快捷键设置。** 在「通用」更改启动器唤起键。在「功能」分别设置截图、剪贴板与片段、应用别名与快捷键。原有绑定继续保留。展开菜单栏菜单后按 ⌘, 即可打开设置。
-- **文件与截图。** 选中文件按 ⌘O，可将所选应用设为这类文件的默认打开方式。截图快捷键支持截取「打开方式」弹窗、展开的应用列表和软件更新窗口。
-- **软件更新。** 测试版清单下载失败时会自动从 GitHub 发布页重试。稳定版和测试版通道都可更新到本次正式版。
+- **截图识字与翻译。** 使用「截图翻译」框选文字，松手后自动在本机识字并展示译文。只想提取文字时选「截图识字」。普通截图的工具栏和选区右键菜单也新增了这两项操作，可以先打码再识别。
+- **输入和选字翻译。** 在其他应用选中文字，按自定义快捷键查看译文。中英文自动判断方向，可在「设置 → 功能 → 翻译」启用 Apple 翻译、Google Cloud Translation 和自定义模型并排比较结果。Apple 翻译需要 macOS 15 或更高版本及相应语言包。
+- **AI 对话。** 在「设置 → 模型」添加 OpenAI 兼容或 Responses 连接，可使用本地模型。选择对话模型后即可连续提问，超过 30 分钟未继续时，下一条消息会开启新会话。可选本机加密历史及 Tavily、Brave Search 或 SearXNG 联网搜索。
+- **菜单与权限。** 五项操作可从菜单栏打开或分别设快捷键。新增「退出并重新打开」。截图需要录屏权限，选字翻译需要辅助功能权限，在 macOS 27 中称为「系统与 App 保护覆盖」。
 
-## PimTap 0.8.0 · Build 38
+测试版和正式版共用本机设置，建议先备份。截图图片留在本机，已启用的翻译服务会自动收到识别出的文字。使用外部服务可能产生费用，请按需开启。
 
-- **Web search.** Type a query and press Option-Return to search in your browser. When there are no local matches, you can also click the search button. Return still runs the selected action. PimTap sends the query to your browser only when you request a web search.
-- **Browsers and website shortcuts.** In Settings → Browsers, choose your browser and search engine, turn off web search, or add a site with a search template. Type gh and press Return to open GitHub, or press Tab and enter a query to search repositories.
-- **Shortcut settings.** Change the launcher shortcut in General. Open Features to configure Screenshot, Clipboard & Snippets, or App Aliases & Shortcuts. Existing bindings are preserved. Press Command-comma while the menu bar menu is open to go to Settings.
-- **Files and screenshots.** Select a file and press Command-O to choose a default app for that file type. Use the screenshot shortcut to capture Open With, its expanded app list, and software update windows.
-- **Software updates.** If a Beta feed download fails, PimTap retries from the GitHub release. Both Stable and Beta receive this release.
+## PimTap 0.9.0 Beta 1 · Build 39
+
+- **Screen OCR and translation.** Select a region and release to recognize text locally and translate it. Choose Screen OCR for text alone. Regular screenshots now offer OCR and Translate on the toolbar and in the selection’s context menu, so you can redact first.
+- **Translate typed or selected text.** Select text in another app and press your shortcut. PimTap detects the direction for Chinese and English. Compare results from Apple Translation, Google Cloud Translation and a custom model in Settings → Features → Translate. Apple Translation requires macOS 15 or later and the relevant languages.
+- **AI Chat.** Add an OpenAI-compatible or Responses connection in Settings → Models, including a local model. Choose a chat model to ask follow-up questions. After 30 minutes of inactivity, the next message starts a new conversation. Encrypted local history and web search with Tavily, Brave Search or SearXNG are optional.
+- **Menu and permissions.** Run each action from the menu bar or assign individual shortcuts. Use Quit and Reopen after changing permissions. Screen capture requires Screen Recording. Translate Selection requires Accessibility, called System & App Protection Override on macOS 27.
+
+Beta and Stable share local settings. Back up before testing. Screenshots stay on your Mac. Enabled translation services automatically receive recognized text. External services may charge fees.
 ]]></description>
-            <enclosure url="https://github.com/0x03b5/pimtap/releases/download/v0.8.0/PimTap-0.8.0-x86_64-update.zip" length="5568967" type="application/octet-stream" sparkle:edSignature="iV0YR5ZXbRf++ra+5bXEnkgAXKkq95UpfRQOzGuvVM9V6iOzWkjmkWlFARpWceEXWjn41K++c7N2AT8NIPigDg=="></enclosure>
+            <enclosure url="https://github.com/0x03b5/pimtap/releases/download/v0.9.0-beta.1/PimTap-0.9.0-beta.1-x86_64-update.zip" length="6228800" type="application/octet-stream" sparkle:edSignature="aDGXWNDFLOmuAHAyhIBDThnwAvf2MxxIG0K0C2sCrMio5bvhCucFzeCIPESOCgOBMu8K6400Axs7D4CDQf76BQ=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 5IZp+ZKmXn7Vn6LgTmFWNTqE2u9IZmWRKmCDNPFPAkel+6msMqqCncGT7twR4zJXKh/q27GPfDinNdkMeGlGBQ==
-length: 3555
+edSignature: jWvoqx7ycEmiJs1i/3t81L99D3Dj1zYsJP13mOIoE5wXZLUcNPKbvhXlc55hHTufXnBqATJZQ/DfRBd5cqVwBQ==
+length: 4186
 -->
