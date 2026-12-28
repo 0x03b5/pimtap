@@ -5,31 +5,32 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>PimTap</title>
         <sparkle:bundleIdentifier>org.pimtap.app</sparkle:bundleIdentifier>
         <item>
-            <title>0.8.0-beta.4</title>
-            <pubDate>Sun, 27 Dec 2026 13:48:26 +0800</pubDate>
-            <link>https://github.com/0x03b5/pimtap/releases/tag/v0.8.0-beta.4</link>
-            <sparkle:channel>beta</sparkle:channel>
-            <sparkle:version>37</sparkle:version>
-            <sparkle:shortVersionString>0.8.0-beta.4</sparkle:shortVersionString>
+            <title>0.8.0</title>
+            <pubDate>Mon, 28 Dec 2026 10:30:48 +0800</pubDate>
+            <link>https://github.com/0x03b5/pimtap/releases/tag/v0.8.0</link>
+            <sparkle:version>38</sparkle:version>
+            <sparkle:shortVersionString>0.8.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[## PimTap 0.8.0 Beta 4 · 构建 37
+            <description sparkle:format="markdown"><![CDATA[## PimTap 0.8.0 · 构建 38
 
-- **测试版更新自动重试。** 下载测试版更新清单失败时，PimTap 会从对应的 GitHub 发布页重试一次。更新清单和安装包都会经过签名验证。
-- **截取软件更新窗口。** 在更新错误、已是最新版和发现新版窗口中，可以直接按 PimTap 截图快捷键。选区会吸附到弹窗边缘，退出截图后焦点回到原窗口。
+- **网页搜索。** 在主框输入关键词，按 ⌥↩ 用浏览器搜索。没有本地匹配时也可以点击搜索按钮。普通回车仍执行选中项的操作。只有主动发起网页搜索才会将关键词交给浏览器。
+- **浏览器与网址快捷方式。** 在「设置 → 浏览器」选择浏览器和搜索引擎，也可以关闭网页搜索或添加带搜索模板的网站。输入 gh 后按回车打开 GitHub，按 Tab 后输入关键词可以搜索仓库。
+- **快捷键设置。** 在「通用」更改启动器唤起键。在「功能」分别设置截图、剪贴板与片段、应用别名与快捷键。原有绑定继续保留。展开菜单栏菜单后按 ⌘, 即可打开设置。
+- **文件与截图。** 选中文件按 ⌘O，可将所选应用设为这类文件的默认打开方式。截图快捷键支持截取「打开方式」弹窗、展开的应用列表和软件更新窗口。
+- **软件更新。** 测试版清单下载失败时会自动从 GitHub 发布页重试。稳定版和测试版通道都可更新到本次正式版。
 
-在“设置 → 关于 → 软件更新”中选择“测试版”并检查更新。旧版若仍提示获取升级信息失败，可从本页下载适合你 Mac 的 DMG 安装 Beta 4。
+## PimTap 0.8.0 · Build 38
 
-## PimTap 0.8.0 Beta 4 · Build 37
-
-- **Automatic retry for Beta updates.** If the Beta feed fails to download, PimTap tries once more using the corresponding GitHub release. PimTap verifies the signatures of both the feed and the update package.
-- **Capture software update windows.** Use your PimTap screenshot shortcut when an update fails, when you’re up to date, or when a new version is available. The selection snaps to the window edges and focus returns to the window when you exit capture.
-
-Choose Beta in Settings → About → Software Update and check for updates. If an older build still can’t fetch update information, download the DMG for your Mac from this release to install Beta 4.
+- **Web search.** Type a query and press Option-Return to search in your browser. When there are no local matches, you can also click the search button. Return still runs the selected action. PimTap sends the query to your browser only when you request a web search.
+- **Browsers and website shortcuts.** In Settings → Browsers, choose your browser and search engine, turn off web search, or add a site with a search template. Type gh and press Return to open GitHub, or press Tab and enter a query to search repositories.
+- **Shortcut settings.** Change the launcher shortcut in General. Open Features to configure Screenshot, Clipboard & Snippets, or App Aliases & Shortcuts. Existing bindings are preserved. Press Command-comma while the menu bar menu is open to go to Settings.
+- **Files and screenshots.** Select a file and press Command-O to choose a default app for that file type. Use the screenshot shortcut to capture Open With, its expanded app list, and software update windows.
+- **Software updates.** If a Beta feed download fails, PimTap retries from the GitHub release. Both Stable and Beta receive this release.
 ]]></description>
-            <enclosure url="https://github.com/0x03b5/pimtap/releases/download/v0.8.0-beta.4/PimTap-0.8.0-beta.4-x86_64-update.zip" length="5547103" type="application/octet-stream" sparkle:edSignature="hwhd6xjpwGV/g9/1JK5XzR0CQzxzY4XfQKoqXNHEgSpmK3kJKcVH5WPoHI1vv+H9AMYMjgn6sFqdIoASz+viCQ=="></enclosure>
+            <enclosure url="https://github.com/0x03b5/pimtap/releases/download/v0.8.0/PimTap-0.8.0-x86_64-update.zip" length="5568967" type="application/octet-stream" sparkle:edSignature="iV0YR5ZXbRf++ra+5bXEnkgAXKkq95UpfRQOzGuvVM9V6iOzWkjmkWlFARpWceEXWjn41K++c7N2AT8NIPigDg=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: h++nvvhAYnEKGS2H/rnIbcj7pz+gSADtH/CEUjH7Kxr/jCdeZc8kgCFqfukLunYCByL2ibCLDWGlMFHoA9ChDw==
-length: 2687
+edSignature: 5IZp+ZKmXn7Vn6LgTmFWNTqE2u9IZmWRKmCDNPFPAkel+6msMqqCncGT7twR4zJXKh/q27GPfDinNdkMeGlGBQ==
+length: 3555
 -->
