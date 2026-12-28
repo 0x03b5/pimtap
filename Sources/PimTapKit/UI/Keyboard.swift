@@ -163,6 +163,10 @@ extension PimTapController {
             return true
         }
         if mods == [.command, .shift] && code == 31 && selected?.kind == .project { run(.chooseEditor); return true }
+        if mods == .option && (code == 36 || code == 76) {
+            searchWeb()
+            return true
+        }
         if mods == [.command, .shift] && code == 6 { field.editor?.undoManager?.redo(); return true }
         if mods == .control && (code == 36 || code == 76) && session.scope.folder != nil {
             navigate { session.toggleDepth() }

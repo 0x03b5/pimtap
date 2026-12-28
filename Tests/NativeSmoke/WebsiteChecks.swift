@@ -58,6 +58,99 @@ extension NativeChecks {
         settings.panel.appearance = panel.appearance
         launcher.show()
         try await eventually("Website search takes focus") { panel.isKeyWindow }
+        try input("tela studio")
+        press(36)
+        try check(!view.webSearch.isHidden && launcher.actions.isEmpty && !launcher.executing && delivered.isEmpty,
+                  "No automatic web search on typing or plain Return")
+        panel.appearance = NSAppearance(named: .darkAqua)
+        try await Task.sleep(for: .milliseconds(400))
+        try await snapshot(panel, "web-search")
+        guard let mainEditor = launcher.field.editor else { throw SmokeFailure("Missing search editor") }
+        mainEditor.setMarkedText("zhong", selectedRange: NSRange(location: 5, length: 0), replacementRange: mainEditor.selectedRange())
+        try check(!launcher.handle(event(36, flags: .option)) && !launcher.executing, "Composition owns Option Return")
+        mainEditor.unmarkText()
+        try input("tela studio")
+        let wide = panel.frame.size
+        panel.setContentSize(NSSize(width: 620, height: wide.height))
+        view.applyAppearance(solid: true, contrast: true, reduceMotion: true, scale: 1.4)
+        view.layoutSubtreeIfNeeded()
+        try check(!view.webSearch.isHidden && !view.webTarget.isHidden && !view.webSearch.frame.intersects(view.emptyButton.frame)
+                  && !view.webSearch.frame.intersects(view.webTarget.frame), "Web search fits narrow layout")
+        try await snapshot(panel, "web-narrow")
+        panel.setContentSize(wide)
+        view.applyAppearance(solid: false, contrast: false, reduceMotion: false, scale: 1)
+        panel.appearance = NSAppearance(named: .aqua)
+        view.status.performClick(nil)
+        func choose(_ key: String, _ index: Int) throws {
+            guard let picker = settings.form.subviews.first(where: { $0.identifier?.rawValue == key }) as? Picker else {
+                throw SmokeFailure("Missing picker " + key)
+            }
+            picker.selectItem(at: index)
+            picker.sendAction(picker.action, to: picker.target)
+        }
+        let apps = WebBrowsers.installed()
+        guard let app = apps.first else { throw SmokeFailure("No installed browsers") }
+        session.browserApps = apps
+        try choose("web.engine", 1)
+        try choose("web.open", 1)
+        try check(store.value.searchEngineID == "bing" && store.value.webBrowserID == app.bundleID, "Web settings save both choices")
+        try await snapshot(settings.panel, "web-settings")
+        let tabs = settings.tabs
+        let browserTab = tabs.options[tabs.selectedSegment]
+        let browserTitle = L.language == "en" ? "Browsers" : "浏览器"
+        try check(tabs.sidebar && browserTab.title == browserTitle && browserTab.accessibilityLabel() == browserTitle
+                  && browserTab.isAccessibilitySelected(), "Browser sidebar title and accessible selection agree")
+        settings.panel.makeFirstResponder(browserTab)
+        settings.panel.setContentSize(NSSize(width: 544, height: 510))
+        settings.panel.appearance = NSAppearance(named: .darkAqua)
+        settings.render(keepScroll: true)
+        try await snapshot(settings.panel, "web-settings-narrow")
+        try check(!tabs.sidebar && browserTab.title == browserTitle && settings.panel.firstResponder === browserTab
+                  && tabs.options.filter(\.currentlySelected) == [browserTab], "Narrow browser tab keeps selection and keyboard focus")
+        settings.panel.setContentSize(Settings.defaultSize)
+        settings.panel.appearance = NSAppearance(named: .aqua)
+        settings.render(keepScroll: true)
+        settings.close()
+        try await eventually("Settings return to the same search") { panel.isKeyWindow && session.text == "tela studio" }
+        try check(view.webSearch.title.contains("Bing") && view.webTarget.stringValue.contains(app.title), "Updated engine and browser are visible")
+        try await snapshot(panel, "web-light")
+        var chosenBrowser: URL?
+        launcher.openWebPage = { url, browser in delivered.append(url); chosenBrowser = browser }
+        view.webSearch.performClick(nil)
+        try await eventually("Web button sends search to the chosen browser") {
+            delivered.first?.absoluteString == "https://www.bing.com/search?q=tela%20studio" && chosenBrowser == app.url && !launcher.hasSession
+        }
+        launcher.show()
+        try await eventually("New search takes focus") { panel.isKeyWindow }
+        try input("gh")
+        try check(view.webSearch.isHidden && launcher.scopeMenu().item(withTitle: L.text("webSearch.menu", "Bing"))?.badge?.stringValue == "⌥↩",
+                  "Web search remains available alongside a local match")
+        press(36, .option)
+        try await eventually("Option Return searches the input instead of opening the selected result") {
+            delivered.last?.absoluteString == "https://www.bing.com/search?q=gh" && !launcher.hasSession
+        }
+        launcher.show()
+        try await eventually("Return to launcher for web review") { panel.isKeyWindow }
+        store.update { $0.searchEngineID = WebsiteShortcut.github.resultID }
+        try input("C++ & 中文")
+        press(36, .option)
+        guard let reviewSearch = launcher.openDialog as? Dialog else { throw SmokeFailure("Custom engine review") }
+        try check(reviewSearch.firstResponder === reviewSearch.cancel, "Custom engine review starts on Cancel")
+        store.update { $0.searchEngineID = SearchEngine.disabledID }
+        reviewSearch.end(true)
+        try await eventually("Changing the engine during review prevents delivery") { !launcher.executing && session.webSearch == nil }
+        press(36, .option)
+        try check(delivered.count == 2 && view.webSearch.isHidden, "Disabled web search is inert")
+        store.update { $0.searchEngineID = nil; $0.webBrowserID = nil }
+        launcher.openWebPage = { _, browser in chosenBrowser = browser; throw CocoaError(.fileNoSuchFile) }
+        try input("tela studio")
+        press(36, .option)
+        try await eventually("System browser failure leaves the web query available for retry") {
+            !launcher.executing && chosenBrowser == nil && view.toast.stringValue == L.text("website.openFailed")
+                && !view.webSearch.isHidden && session.text == "tela studio"
+        }
+        launcher.openWebPage = { url, _ in delivered.append(url) }
+        delivered.removeAll()
         print("Website checks on \(ProcessInfo.processInfo.operatingSystemVersionString), scale \(panel.backingScaleFactor)")
         try input("gh")
         try check(launcher.actions == [.openWebsite, .searchRepositories, .editWebsite], "Default website actions")

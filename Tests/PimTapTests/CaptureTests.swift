@@ -76,11 +76,10 @@ private func sample(_ start: Int = 0, flat: Bool = false) throws -> CGImage {
         let menu = PimTapDelegate.buildStatusMenu(title: "PimTap", launcherHint: "", missingShortcut: false,
             preferences: store.value, clipHint: "", clipState: "", utilities: PowerController(), updateTitle: "")
         #expect((menu.item(withTitle: L.text("capture.title")) != nil) == enabled)
-        settings.page = .keys
+        settings.page = .features
         settings.render()
-        let labels = settings.form.subviews.compactMap { ($0 as? NSTextField)?.stringValue }
-        let binding = L.text("capture.binding", L.text("featureSettings.unassigned"))
-        #expect(labels.contains(binding) == enabled)
+        let configure = settings.form.subviews.contains { ($0 as? Button)?.title == L.text("capture.configure") }
+        #expect(configure == enabled)
         #expect(!settings.form.subviews.contains { ($0 as? Button)?.title == L.text("capture.choose") })
         if !enabled {
             settings.page = .capture

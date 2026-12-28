@@ -2,14 +2,18 @@ import AppKit
 import UniformTypeIdentifiers
 
 enum SettingsPage: String, CaseIterable {
-    case general = "通用", keys = "快捷键", files = "文件", browsers = "书签与标签页", features = "功能", plugins = "插件", privacy = "排序与隐私", backup = "备份与诊断"
+    case general = "通用", files = "文件", browsers = "书签与标签页", features = "功能", plugins = "插件", privacy = "排序与隐私", backup = "备份与诊断"
     case about = "关于"
+    case launcherShortcut, clips, bindings, itemShortcut
     case terminal = "终端", capture = "capture", websites = "websites"
 
     var displayName: String {
         switch self {
         case .general: L.text("pimTapController.general")
-        case .keys: L.text("backupSettings.shortcuts")
+        case .launcherShortcut: L.text("appBindingEditor.globalShortcut")
+        case .clips: L.text("clipController.clipboardSnippets")
+        case .bindings: L.text("appBindingEditor.appAliasesShortcuts")
+        case .itemShortcut: L.text("settings.itemShortcut")
         case .files: L.text("items.files")
         case .websites: L.text("website.title")
         case .browsers: L.text("pimTapController.bookmarksAndTabs")
@@ -24,7 +28,16 @@ enum SettingsPage: String, CaseIterable {
     }
 
     static let tabs = allCases.filter { $0.tab == $0 }
-    var tab: SettingsPage { self == .websites ? .browsers : self == .terminal || self == .capture ? .features : self }
+    var parent: SettingsPage? {
+        switch self {
+        case .launcherShortcut: .general
+        case .websites: .browsers
+        case .terminal, .capture, .clips, .bindings: .features
+        case .itemShortcut: .bindings
+        default: nil
+        }
+    }
+    var tab: SettingsPage { parent?.tab ?? self }
 }
 
 @MainActor
@@ -144,7 +157,7 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
             showSettings(contextSettings)
         }
         view.preview.searchSite.handler = { [weak self] in self?.enterSelection() }
-        view.preview.shortcut.handler = { [weak self] in self?.showSettings(.keys, item: self?.selected) }
+        view.preview.shortcut.handler = { [weak self] in self?.showSettings(.itemShortcut, item: self?.selected) }
         view.projectPreview.shortcut.handler = view.preview.shortcut.handler
         view.projectPreview.expand.handler = { [weak self] in self?.enterSelection() }
         view.projectPreview.pick.handler = { [weak self] in
@@ -172,6 +185,7 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         }
         view.status.handler = { [weak self] in self?.statusAction() }
         view.emptyButton.handler = { [weak self] in self?.emptyAction() }
+        view.webSearch.handler = { [weak self] in self?.searchWeb() }
         view.calculation.sample.handler = { [weak self] in
             guard let self, session.calculating, session.text.isEmpty else { return }
             navigate { session.type("128 × 3.5") }
@@ -476,8 +490,17 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         view.emptyTitle.isHidden = !empty
         view.emptyButton.isHidden = !empty || session.pending || (session.isQuick && session.indexing)
         view.favorite.isHidden = true
-        view.blankPreview.isHidden = selected != nil || view.slim || session.scope.inProjects
+        view.webSearch.isHidden = !empty || session.pending || session.webSearch == nil
+        view.blankPreview.isHidden = selected != nil || view.slim || session.scope.inProjects || !view.webSearch.isHidden
         view.blankPreview.stringValue = empty ? L.text("pimTapController.selectAnItemToPreview") : L.text("pimTapController.useToSelectAnItem")
+        if !view.webSearch.isHidden, let search = session.webSearch {
+            let browser = session.preferredBrowser?.title ?? L.text("preview.defaultBrowser")
+            view.webTarget.stringValue = L.text("webSearch.target", search.address.host, browser)
+            view.webTarget.toolTip = view.webTarget.stringValue
+            view.webSearch.title = L.text("webSearch.button", search.engine.name)
+            view.webSearch.toolTip = L.text("webSearch.hint", search.engine.name, search.address.host, browser)
+            view.webSearch.setAccessibilityLabel(view.webSearch.toolTip)
+        }
         if let site = session.scope.website {
             view.projectPreview.clear()
             view.preview.showSearch(site, session: session)

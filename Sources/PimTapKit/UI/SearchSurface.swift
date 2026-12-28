@@ -35,6 +35,9 @@ final class SearchSurface: Canvas {
     let emptyTitle = Style.label(size: 17, weight: .medium)
     let emptyBody = Style.paragraph(size: 13)
     let emptyButton = Button()
+    let webSearch = Button(icon: "globe", size: 15)
+    private let webTitle = Style.label(L.text("webSearch.title"), size: 17, weight: .medium)
+    let webTarget = Style.paragraph(size: 13)
     let blankPreview = Style.paragraph(size: 14)
     let footer = Canvas()
     let help = Style.label(size: 13, color: Style.muted)
@@ -66,6 +69,11 @@ final class SearchSurface: Canvas {
         install(header, magnifier, back, input, quick, guide, chooseProject, clear, toolbar, border, indicator, body, footer, messageBackground)
         chooseProject.isHidden = true
         body.install(count, status, favorite, detail, list, emptyTitle, emptyBody, emptyButton, vertical, preview, projectPreview, blankPreview, calculation)
+        body.install(webTitle, webTarget, webSearch)
+        webSearch.isHidden = true
+        webSearch.imagePosition = .imageLeading
+        webSearch.soft = true
+        webSearch.useTint = true
         footer.install(footerLine, help, more)
         more.imagePosition = .imageAbove
         more.isDockAction = true
@@ -84,7 +92,7 @@ final class SearchSurface: Canvas {
         emptyButton.soft = true
         indicator.fill = Style.blue
         indicator.isHidden = true
-        for label in [emptyTitle, emptyBody, blankPreview, help, toast] { label.alignment = .center }
+        for label in [emptyTitle, emptyBody, blankPreview, webTitle, webTarget, help, toast] { label.alignment = .center }
         count.setAccessibilityLabel(L.text("searchSurface.resultCount"))
         footer.setAccessibilityLabel(L.text("searchSurface.availableActions"))
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(updateAppearance),
@@ -349,6 +357,22 @@ final class SearchSurface: Canvas {
         emptyBody.place(25, bodyHeight / 2 - 18, column - 50, 50)
         emptyButton.place(column / 2 - 81, bodyHeight / 2 + 37, 162, 32)
         blankPreview.place(right + 25, bodyHeight / 2 - 28, width - right - 50, 80)
+        webTitle.isHidden = webSearch.isHidden || slim
+        webTarget.isHidden = webSearch.isHidden
+        if !webSearch.isHidden {
+            let available = slim ? column - 174 : width - column - 36
+            let buttonWidth = min(available, max(190, webSearch.intrinsicContentSize.width + 32))
+            if slim {
+                let start = (column - buttonWidth - 134) / 2
+                webSearch.place(start, bodyHeight / 2 + 37, buttonWidth, 32)
+                emptyButton.place(start + buttonWidth + 8, bodyHeight / 2 + 37, 126, 32)
+                webTarget.place(18, bodyHeight / 2 + 78, width - 36, 36)
+            } else {
+                webTitle.place(right + 18, emptyTitle.frame.minY, available, 26)
+                webTarget.place(right + 18, emptyBody.frame.minY, available, 50)
+                webSearch.place((width + column - buttonWidth) / 2, emptyButton.frame.minY, buttonWidth, 32)
+            }
+        }
         let previewTop: CGFloat = slim && !inWebsite ? 29 : 0
         preview.place(right + 1, previewTop, width - right - 1, bodyHeight - previewTop)
         projectPreview.place(right + 1, slim ? 29 : 0, width - right - 1, bodyHeight - (slim ? 29 : 0))

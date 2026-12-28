@@ -29,6 +29,10 @@ struct WebsiteShortcut: Codable, Hashable, Sendable {
     // Match a complete named value before substitution. Rebuilding with URLQueryItem
     // would change existing escapes and can make literal plus signs ambiguous.
     func search(_ input: String) -> WebAddress? {
+        Self.search(input, template: template)
+    }
+
+    static func search(_ input: String, template: String) -> WebAddress? {
         let term = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !term.isEmpty, input.utf8.count <= 16384, template.utf8.count <= 16384,
               !input.unicodeScalars.contains(where: { $0.properties.isBidiControl || CharacterSet.controlCharacters.contains($0) }),

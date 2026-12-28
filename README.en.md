@@ -14,7 +14,7 @@ Requires **macOS 14 or later**. Drag **PimTap.app** to **Applications** and open
 
 1. Choose a shortcut such as **⌥⇧Space** and click **保存并试用** (Save & Try). For menu bar access only, choose **仅用菜单栏**, then click the rabbit and choose **显示启动器** (Show Launcher).
 2. Type `Calculator` or `jsq` to find Calculator and press Return to open it. Press ⌘/ for Quick Start.
-3. Click the rabbit in the menu bar and choose **设置…** (Settings), or press **⌘,** in the main launcher. Enable Launch at Login in **通用** (General) or change the launcher shortcut in **快捷键** (Shortcuts). PimTap starts in Simplified Chinese. Choose **English** under **界面语言** (Language), then quit and reopen PimTap. Plugins follow the app language.
+3. Click the rabbit in the menu bar and choose **设置…** (Settings), or press **⌘,** in the main launcher. In **通用** (General), enable Launch at Login or click the current **全局快捷键** (Global Shortcut) to change the launcher shortcut. PimTap starts in Simplified Chinese. Choose **English** under **界面语言** (Language), then quit and reopen PimTap. Plugins follow the app language.
 
 **Update PimTap** in **Settings → About → Software Update**. Choose **Stable** for stable releases only, or **Beta** for early builds and newer stable releases. Click **Check for Updates…** or **Check for Beta Updates…**, then confirm to download, install, and restart. Switching back to Stable won’t downgrade your copy. Daily checks are off by default. Checks contact GitHub and its download service. If the Beta feed fails to download, PimTap tries once more using the corresponding GitHub release.
 
@@ -38,13 +38,15 @@ On 0.6.x, choose Check for Updates… to upgrade to 0.7.0. If your build has no 
 
 Type a path to browse local folders outside your search scope. Exclusions and macOS permissions still apply. If a path is unavailable, you can browse the nearest accessible parent. Direct browsing leaves your search folders, recent items and ranking history unchanged.
 
-**Website shortcuts.** In **Settings → Web Sources → Website Shortcuts**, add, edit, or delete sites. Enter a name, an alias, and an HTTPS URL. To enable search, add a template such as `https://github.com/search?q={{query}}&type=repositories`. Use `{{query}}` exactly once as the entire value of a named query parameter. With keyboard navigation enabled, press ⌃Tab to enter. Press Esc to return. Shortcuts stay on this Mac and require no bookmark or tab access. URLs are previewed locally. Your browser may record submitted URLs in its history. [Usage and limitations](docs/WebsiteShortcuts.md)
+**Web search.** Type `tela studio` in the main field and press Option-Return or choose **Search with Google** from **All Sources**. When there are no matches, you can also click the search button in the window. Return still runs the selected action. Under **Settings → Browsers**, choose a browser and a web search engine. PimTap defaults to Google and the system browser. You can select Bing, Baidu, DuckDuckGo, a website shortcut with a search template, or Off. No bookmark or tab access is required. Only an explicit web search sends your query to the browser, which may record it in its history.
 
-Open **Settings → Web Sources**, choose a browser from the list, and enable bookmarks and tabs independently. Press ⌘F to filter browsers and Esc to return to the same row. Both start off. Choose **Global Search** to find matches by title or part of a domain such as `gitlab.` in the main search field. Press Return on an open tab to switch to it. With **Command Only**, use `bmk` or `sq` followed by Tab for bookmarks, or `tabs` followed by Tab for tabs. With keyboard navigation enabled, press ⌃Tab instead. You can also use the sources menu. Chrome and Edge support tabs in regular windows. Safari supports bookmarks only. Select `Bookmarks.plist` manually.
+**Website shortcuts.** In **Settings → Browsers → Website Shortcuts**, add, edit, or delete sites. Enter a name, an alias, and an HTTPS URL. To enable search, add a template such as `https://github.com/search?q={{query}}&type=repositories`. Use `{{query}}` exactly once as the entire value of a named query parameter. With keyboard navigation enabled, press ⌃Tab to enter. Press Esc to return. Shortcuts stay on this Mac and require no bookmark or tab access. URLs are previewed locally. Your browser may record submitted URLs in its history. [Usage and limitations](docs/WebsiteShortcuts.md)
+
+Open **Settings → Browsers**, choose a browser from the list, and enable bookmarks and tabs independently. Press ⌘F to filter browsers and Esc to return to the same row. Both start off. Choose **Global Search** to find matches by title or part of a domain such as `gitlab.` in the main search field. Press Return on an open tab to switch to it. With **Command Only**, use `bmk` or `sq` followed by Tab for bookmarks, or `tabs` followed by Tab for tabs. With keyboard navigation enabled, press ⌃Tab instead. You can also use the sources menu. Chrome and Edge support tabs in regular windows. Safari supports bookmarks only. Select `Bookmarks.plist` manually.
 
 Try this in the [offline demo](docs/prototype/index.html#daily).
 
-**Limit tab search.** Set Chrome tabs to **Command Only** in Web Sources. Search `atlas 评审` at the root to find work bookmarks. Enter Open Tabs from the source menu to find the original window. See [launching, pins, and sources](docs/Interaction.md#唤起固定与来源设置).
+**Limit tab search.** Set Chrome tabs to **Command Only** in Browsers. Search `atlas 评审` at the root to find work bookmarks. Enter Open Tabs from the source menu to find the original window. See [launching, pins, and sources](docs/Interaction.md#唤起固定与来源设置).
 
 ## Shortcuts
 
@@ -54,14 +56,15 @@ Try this in the [offline demo](docs/prototype/index.html#daily).
 | Tab / ⇧Tab | Enter or leave a search scope. With Tab keyboard navigation enabled, use ⌃Tab to enter and Esc to go back. |
 | ⌘D / ⌘Y | Pin or unpin a local item / preview a file with Quick Look. |
 | ⌘O | Choose an app to open the selected file once. Select **Also set as the default app** to use it for all files of this type after the file opens successfully. macOS may ask for confirmation. |
+| ⌥↩ | Search the web for the current query in the main field or All Sources. |
 | ⌘↩ / ⌘C | Reveal a file in Finder / copy a path or URL. Selected text takes priority when copying. |
 | ⌘R / Esc | Refresh results / go back or close the panel. |
 
-Assign aliases or global shortcuts to frequently used results and manage them in **Settings → Shortcuts**.
+Assign aliases or global shortcuts to frequently used results and manage them in **Settings → Features → App Aliases & Shortcuts**. File, folder, and bookmark bindings appear below the apps.
 
 ## Screenshots and pins
 
-Choose Screenshot in the menu bar or search for `shot` or `截图` and press Return. In Settings → Features, click Configure next to Screenshot to set a global shortcut such as ⌃⇧S and change or reset the save folder. Settings → Shortcuts also links to this page. Screenshot is enabled by default with no shortcut assigned. Turning it off hides the menu and search commands, releases the shortcut and closes the pinned image. Saved files and settings are preserved. Allow screen recording when prompted and reopen PimTap if needed.
+Choose Screenshot in the menu bar or search for `shot` or `截图` and press Return. In Settings → Features, click Configure next to Screenshot to set a global shortcut such as ⌃⇧S and change or reset the save folder. Screenshot is enabled by default with no shortcut assigned. Turning it off hides the menu and search commands, releases the shortcut and closes the pinned image. Saved files and settings are preserved. Allow screen recording when prompted and reopen PimTap if needed.
 
 - Press the screenshot shortcut while the PimTap menu or a submenu is open to capture it. Click a highlighted menu to select it, double-click to copy, or drag across both menus. The shortcut also captures Settings, the launcher, software update windows, and the Open With dialog, including its expanded app menu. You can use it without pinning the launcher. Choosing Screenshot from the menu or running `shot` still hides the menu and any unpinned launcher. Finish recording a shortcut, composing text or handling other settings dialogs first.
 - Click the highlighted window or drag on one display to select an area. Turn off **Automatically detect windows** in Screenshot settings to start with manual selection. Window and Screen remain available. The toolbar follows the selection and moves above it when space below is limited. Overlapping objects may appear in a window capture. Resize before adding rectangles, ellipses, arrows, pen strokes, text or solid redactions. ⌘Z undoes and Esc backs out one step.
@@ -82,7 +85,7 @@ The extension and its bundled service work locally. macOS may request access to 
 
 ## Features and Plugin Center
 
-Toggle Calculator, Terminal, Clipboard, Snippets, and Screenshot separately under **Settings → Features**. In **Plugin Center → Marketplace**, review permissions and install a plugin. Enable it under **Installed**, then type its command and press Return. You can also import signed `.pimtapplugin` files.
+Toggle Calculator, Terminal, and Screenshot under **Settings → Features**. Open **Clipboard & Snippets** to toggle each feature separately, set the shared panel shortcut, or manage history and snippets. In **Plugin Center → Marketplace**, review permissions and install a plugin. Enable it under **Installed**, then type its command and press Return. You can also import signed `.pimtapplugin` files.
 
 | Command | Plugin | Data use |
 | --- | --- | --- |

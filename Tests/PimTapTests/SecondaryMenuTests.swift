@@ -32,7 +32,7 @@ func statusMenuKeepsOneSettingsEntryAndOffersShortcutRecoveryOnlyWhenNeeded(_ mi
         let index = try #require(titles.firstIndex(of: repair))
         #expect(index == launcher + 1)
         menu.performActionForItem(at: index)
-        #expect(opened == [.general, .keys])
+        #expect(opened == [.general, .launcherShortcut])
     } else {
         #expect(!titles.contains(repair))
     }

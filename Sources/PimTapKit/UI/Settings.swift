@@ -77,12 +77,15 @@ final class Settings: NSObject, NSWindowDelegate {
     var recorder: Button?
     var saveButton: Button?
     var defaults: Preferences { store.value }
-    private var captureOrigin: SettingsPage = .features
-    private var parentPage: SettingsPage { editingCapture ? captureOrigin : page.tab }
-    var editingCapture: Bool { page == .capture }
-    var editingClips = false
-    var target: HotTarget { editingCapture ? .capture : editingClips ? .clipboard : object.map { .item($0.id) } ?? .launcher }
-    var effective: Shortcut? { keys.active(target) }
+    var target: HotTarget? {
+        switch page {
+        case .launcherShortcut: .launcher
+        case .capture where defaults.enabled(.capture): .capture
+        case .clips where defaults.hasClips: .clipboard
+        case .itemShortcut: object.map { .item($0.id) }
+        default: nil
+        }
+    }
     var isOpen: Bool { panel.isVisible }
     var takingScreenshot: () -> Bool = { false }
     var allowsScreenshot: Bool {
@@ -127,7 +130,7 @@ final class Settings: NSObject, NSWindowDelegate {
         back.handler = { [weak self] in
             guard let self else { return }
             if websiteEditor != nil { show(.websites) }
-            else if page == .browsers { returnToBrowsers() } else { show(parentPage) }
+            else if page == .browsers { returnToBrowsers() } else { returnToParent() }
         }
         back.soft = true
         surface.install(tabs, back, heading, closeButton, topRule, scroll, bottomRule, note, done)
@@ -154,26 +157,27 @@ final class Settings: NSObject, NSWindowDelegate {
     }
 
     func windowDidResignKey(_ notification: Notification) {
-        guard page == .keys || editingCapture, recording || hasCandidate else { return }
+        guard recording || hasCandidate else { return }
         // The selection overlay briefly takes key status. Keep an unsaved shortcut intact.
         if !recording && takingScreenshot() { return }
         resetCandidate()
         message(L.text("settings.recordingStoppedWhenFocusChanged"))
     }
 
-    func show(_ requestedPage: SettingsPage, object: Item? = nil, firstRun: Bool = false, clips: Bool = false, browser: Browser? = nil) {
+    func show(_ requestedPage: SettingsPage, object: Item? = nil, firstRun: Bool = false, browser: Browser? = nil) {
         guard presentedDialog == nil else { focus(); return }
         websiteEditor = nil
         selectedBrowser = browser
         browserDirectory.search.stringValue = ""
         browserDirectory.savedOffset = .zero
         showBrowserHelp = false
-        let page: SettingsPage = requestedPage == .capture && !defaults.enabled(.capture) ? .features : requestedPage
-        captureOrigin = page == .capture && self.page == .keys && panel.isVisible ? .keys : .features
-        editingClips = clips && defaults.hasClips
-        self.page = page
-        self.object = object
-        self.firstRun = firstRun
+        switch requestedPage {
+        case .capture where !defaults.enabled(.capture): page = .features
+        case .itemShortcut where object == nil: page = .bindings
+        default: page = requestedPage
+        }
+        self.object = page == .itemShortcut || page == .websites ? object : nil
+        self.firstRun = firstRun && page == .launcherShortcut
         resetCandidate()
         if !panel.isVisible {
             var size = Self.defaultSize
@@ -188,7 +192,22 @@ final class Settings: NSObject, NSWindowDelegate {
         panel.makeKeyAndOrderFront(nil)
         panel.makeFirstResponder(tabs.options[tabs.selectedSegment])
         if page == .websites, case .website(let site, _) = object?.object { editWebsite(site) }
-        if firstRun { select(.suggested) }
+        if self.firstRun { select(.suggested) }
+    }
+
+    private func returnToParent() {
+        guard let parent = page.parent else { return }
+        let source: String? = switch page {
+        case .itemShortcut: object.map { "binding.shortcut/" + $0.id }
+        case .terminal: Builtin.terminal.rawValue
+        case .websites: "web.sites"
+        default: page.rawValue
+        }
+        show(parent)
+        if let source, let button = form.subviews.first(where: { $0.identifier?.rawValue == source && $0.acceptsFirstResponder }) {
+            panel.makeFirstResponder(button)
+            button.scrollToVisible(button.bounds)
+        }
     }
 
     private func layoutPage() {
@@ -200,9 +219,8 @@ final class Settings: NSObject, NSWindowDelegate {
         if sidebar { tabs.place(10, 10, x - 32, bounds.height - 20) }
         else { tabs.place(24, 49, form.width, 36) }
         let detail = page == .browsers ? selectedBrowser : nil
-        back.isHidden = page == page.tab && detail == nil
-        let backLabel = parentPage == .keys ? "settings.allShortcuts" : "settings.backToFeatures"
-        back.toolTip = detail == nil && page != .websites ? L.text(backLabel) : L.text("browserDirectory.back")
+        back.isHidden = firstRun || (page == page.tab && detail == nil)
+        back.toolTip = L.text("settings.backToPage", (page.parent ?? page).heading)
         if websiteEditor != nil { back.toolTip = L.text("website.title") }
         back.setAccessibilityLabel(back.toolTip)
         back.place(x, 13, 32, 32)
@@ -235,7 +253,7 @@ final class Settings: NSObject, NSWindowDelegate {
         layoutPage()
         done.title = firstRun ? L.text("settings.setUpLater") : L.text("settings.done")
         if websiteEditor != nil { done.title = L.text("clipDialogs.save") }
-        done.currentlySelected = !firstRun && page != .files && page != .keys && !editingCapture
+        done.currentlySelected = !firstRun && page != .files && target == nil
         done.soft = !done.currentlySelected
         done.plainColor = .labelColor
         done.setAccessibilityLabel(done.title)
@@ -247,7 +265,20 @@ final class Settings: NSObject, NSWindowDelegate {
         message(store.readOnly ? L.text("settings.settingsUnreadableOriginalFileProtected") : status, error: store.readOnly)
         switch page {
         case .general: general()
-        case .keys, .capture: keyboard()
+        case .launcherShortcut:
+            keyboard()
+            form.rule()
+            commonActions()
+        case .capture:
+            keyboard()
+            form.rule()
+            captureSettings()
+        case .clips: clipSettings()
+        case .bindings:
+            applicationBindings()
+            otherBindings()
+        case .itemShortcut:
+            if object != nil { keyboard() }
         case .files: files()
         case .websites: websiteDirectory()
         case .browsers: browsers(browserApps)
@@ -278,7 +309,7 @@ final class Settings: NSObject, NSWindowDelegate {
         }
         guard let next = SettingsPage.tabs[safe: tabs.selectedSegment] else { return }
         websiteEditor = nil
-        editingClips = false
+        firstRun = false
         selectedBrowser = nil
         browserDirectory.search.stringValue = ""
         page = next
@@ -337,7 +368,7 @@ final class Settings: NSObject, NSWindowDelegate {
             if recording { resetCandidate(); message(L.text("settings.recordingCanceled")) }
             else if websiteEditor != nil { show(.websites) }
             else if page == .browsers && selectedBrowser != nil { returnToBrowsers() }
-            else if page != page.tab { show(parentPage) }
+            else if !firstRun && page != page.tab { returnToParent() }
             else { close() }
             return true
         }
@@ -354,7 +385,7 @@ final class Settings: NSObject, NSWindowDelegate {
             }
             if let button = panel.firstResponder as? NSButton { button.performClick(nil); return true }
             if websiteEditor != nil { if !event.isARepeat { saveWebsite() }; return true }
-            if (page == .keys || editingCapture) && hasCandidate { saveKey(); return true }
+            if target != nil && hasCandidate { saveKey(); return true }
         }
         if flags.isEmpty && tabs.sidebar && [125, 126].contains(code),
            (panel.firstResponder as? NSView)?.superview === tabs {
@@ -428,8 +459,17 @@ final class Settings: NSObject, NSWindowDelegate {
         language.setAccessibilityLabel(L.text("settings.language"))
         language.setAccessibilityHelp(L.text("settings.languageRestart"))
         language.toolTip = L.text("settings.languageRestart")
-        form.label(L.text("settings.language"), width: 260)
-        form.add(language, x: 278, width: 218, height: 29, advance: 36)
+        form.label(L.text("settings.language"), width: 84)
+        form.add(language, x: 88, width: 124, height: 30, advance: 0)
+        form.label(L.text("appBindingEditor.globalShortcut"), x: 232, width: 111)
+        let status = shortcutStatus(for: .launcher)
+        let launcher = form.button(status, icon: "keyboard", x: 346, width: 150, advance: 36) { [weak self] in
+            self?.show(.launcherShortcut)
+        }
+        launcher.soft = true
+        launcher.identifier = .init(SettingsPage.launcherShortcut.rawValue)
+        launcher.toolTip = L.text("settings.launcherHint", status)
+        launcher.setAccessibilityLabel(launcher.toolTip)
         if selection != L.language { message(L.text("settings.languageRestart")) }
 
         form.title(L.text("settings.onLaunch"), small: true)
@@ -474,27 +514,41 @@ final class Settings: NSObject, NSWindowDelegate {
             self?.store.update { $0.recentEnabled = value } ?? false
         }
         form.add(Line(), height: 1, advance: 5)
-        form.button(L.text("settings.setLauncherKey"), icon: "keyboard", width: 149, advance: 0) { [weak self] in self?.show(.keys) }
-        form.button(L.text("settings.addFolder"), icon: "folder.badge.plus", x: 160, width: 130, advance: 0) { [weak self] in self?.show(.files) }
-        form.button(L.text("settings.rankingLearning"), icon: "slider.horizontal.3", x: 300, width: 190) { [weak self] in self?.show(.privacy) }
+        form.button(L.text("settings.addFolder"), icon: "folder.badge.plus", x: 0, width: 220, advance: 0) { [weak self] in self?.show(.files) }
+        form.button(L.text("settings.rankingLearning"), icon: "slider.horizontal.3", x: 240, width: 256) { [weak self] in self?.show(.privacy) }
+    }
+
+    private func shortcutStatus(for target: HotTarget) -> String {
+        if let effective = keys.active(target) { return effective.display }
+        let saved: Shortcut?
+        switch target {
+        case .launcher: saved = defaults.shortcut
+        case .clipboard: saved = defaults.clips.shortcut
+        case .capture: saved = defaults.captureKey
+        case .item(let id): saved = defaults.bindings.first { $0.target.id == id }?.shortcut
+        }
+        if let saved { return L.text("settings.inactiveKey", saved.display) }
+        return L.text(target == .launcher ? "pimTapDelegate.menuBarOnly" : "featureSettings.unassigned")
     }
 
     func keyboard() {
-        form.title(editingClips ? defaults.clipTitle : object != nil ? L.text("settings.itemShortcut") : firstRun ? L.text("settings.chooseALauncherShortcut") : L.text("appBindingEditor.globalShortcut"))
+        guard let target else { return }
+        let editingCapture = target == .capture
+        let editingClips = target == .clipboard
+        let effective = keys.active(target)
         if let object {
-            form.paragraph(object.title + "\n" + (object.object.local?.url.path ?? object.object.webAddress?.original ?? ""))
+            form.title(object.title)
+            form.paragraph(object.object.local?.url.path ?? object.object.webAddress?.original ?? "")
         } else {
-            form.paragraph(L.text("settings.pickAPresetOrRecord"))
+            let title = firstRun ? L.text("settings.chooseALauncherShortcut") : page == .launcherShortcut
+                ? L.text("preferenceImport.launcherShortcut") : L.text("appBindingEditor.globalShortcut")
+            form.title(title)
+            form.paragraph(L.text(editingClips ? "settings.sharedClipKey" : "settings.pickAPresetOrRecord"))
         }
         if editingCapture, effective == nil {
-            if let shortcut = defaults.captureKey {
-                form.label(L.text("capture.shortcutInactive", shortcut.display), width: 292)
-            } else {
-                form.label(L.text("capture.unassigned"), width: 292)
-            }
+            form.label(defaults.captureKey.map { L.text("capture.shortcutInactive", $0.display) } ?? L.text("capture.unassigned"), width: 292)
         } else {
-            let current = effective?.display ?? (object == nil ? L.text("pimTapDelegate.menuBarOnly") : L.text("featureSettings.unassigned"))
-            form.label(L.text("settings.active", current), width: 292)
+            form.label(effective.map { L.text("settings.active", $0.display) } ?? shortcutStatus(for: target), width: 292)
         }
         let compactCapture = editingCapture && !tabs.sidebar
         recorder = form.button(L.text("appBindingEditor.recordShortcut"), icon: "keyboard", x: 301, width: 195, advance: compactCapture ? 37 : 44) { [weak self] in
@@ -512,69 +566,65 @@ final class Settings: NSObject, NSWindowDelegate {
             let label = choice == .commandGrave ? choice.display + L.text("settings.backtick") : choice.display
             form.button(label, x: CGFloat(i) * step, width: step - 8, advance: 0) { [weak self] in self?.select(choice) }
         }
-        form.button(clearShortcutTitle, x: editingCapture ? 350 : object == nil ? 378 : 0,
-                    width: editingCapture ? 146 : 118, advance: compactCapture ? 37 : 49) { [weak self] in self?.select(nil) }
-            .isEnabled = !editingCapture || defaults.captureKey != nil
+        form.button(clearShortcutTitle, x: object != nil ? 0 : page == .launcherShortcut ? 378 : 350,
+                    width: page == .launcherShortcut ? 118 : 146, advance: compactCapture ? 37 : 49) { [weak self] in self?.select(nil) }
+            .isEnabled = editingCapture ? defaults.captureKey != nil : !editingClips || defaults.clips.shortcut != nil
         form.button(L.text("settings.recordAgain"), icon: "pencil", advance: 0) { [weak self] in self?.recorder?.performClick(nil) }
         saveButton = form.button(firstRun ? L.text("settings.saveTry") : L.text("settings.saveShortcut"), icon: "checkmark.circle", x: 350, width: 146,
                                  emphasis: true) { [weak self] in self?.saveKey() }
         updateRecorder()
-        form.rule()
-        if editingCapture {
-            captureSettings()
-        } else if object != nil || editingClips {
-            form.button(L.text("settings.allShortcuts"), icon: "chevron.left", width: 156) { [weak self] in self?.show(.keys) }
-        } else {
-            if defaults.enabled(.capture) { captureShortcut() }
-            if defaults.hasClips { clipShortcut() }
-            applicationBindings()
-            let others = defaults.bindings.filter { $0.target.disk?.kind != .app }
-            if !others.isEmpty {
-                form.rule()
-                form.title(L.text("settings.filesFoldersBookmarks"), small: true)
-            }
-            for binding in others {
-                let item = resolve?(binding.target)
-                let status = keys.active(.item(binding.target.id)) == nil && binding.shortcut != nil ? L.text("appBindings.inactive") : ""
-                let summary = [binding.alias, binding.shortcut?.display].compactMap { $0 }.joined(separator: "  ·  ") + status
-                let name = item?.title ?? binding.target.title
-                form.label(name, width: 132)
-                let alias = form.button(binding.alias ?? L.text("appBindings.setAlias"), icon: "tag", x: 136, width: 116, advance: 0) { [weak self] in
-                    if let item { self?.editBindingAlias(item) }
-                }
-                alias.toolTip = L.text("settings.editAlias", name, binding.alias ?? L.text("preferenceTransfer.unset"))
-                alias.setAccessibilityLabel(alias.toolTip)
-                alias.isEnabled = item != nil && !store.readOnly
-                let key = form.button((binding.shortcut?.display ?? L.text("settings.change")) + status, icon: "keyboard", x: 257, width: 158, advance: 0) { [weak self] in
-                    if let item { self?.show(.keys, object: item) }
-                }
-                key.isEnabled = item != nil && !store.readOnly
-                key.toolTip = L.text("settings.changeShortcut", name, summary)
-                key.setAccessibilityLabel(key.toolTip)
-                let remove = form.button(L.text("appBindings.remove"), x: 420, width: 76, destructive: true) { [weak self] in self?.confirmRemoval(binding) }
-                remove.isEnabled = !store.readOnly
-                remove.setAccessibilityLabel(L.text("appBindings.removeBinding", name))
-            }
+    }
+
+    private func otherBindings() {
+        let others = defaults.bindings.filter { $0.target.disk?.kind != .app }
+        if !others.isEmpty {
             form.rule()
-            form.title(L.text("settings.commonActions"), small: true)
-            let shortcuts = [("↑ ↓", L.text("settings.selectItem")), ("← →", L.text("settings.switchAction")), ("↩", L.text("settings.runAction")), (L.text("settings.number"), L.text("settings.openVisibleItem")),
-                             (L.text("settings.numberLabel"), L.text("settings.selectAction")), (defaults.keyboardNavigation ? "⌃Tab" : "Tab", L.text("actions.enterScope")),
-                             (defaults.keyboardNavigation ? "Esc" : "⇧Tab", L.text("settings.goBack")), ("⌃↩", L.text("settings.searchDepth")),
-                             ("⌘D", L.text("settings.pinItem")), ("⌘/", L.text("settings.quickStart")), ("⌘C", L.text("settings.copyPathOrUrl")), ("⌘↩", L.text("settings.showInFinder")),
-                             ("⌘O", L.text("settings.openWithOrPickFolder")), ("⇧⌘O", L.text("settings.changeEditor")), ("⌘R", L.text("browserSettings.refresh")), ("⌘,", L.text("quickGuide.settings"))]
-            for (index, pair) in shortcuts.enumerated() {
-                let x = CGFloat(index % 2) * 249
-                form.label(pair.0, x: x, width: 69)
-                form.label(pair.1, x: x + 70, width: 177, detail: true)
-                if index % 2 == 1 || index == shortcuts.count - 1 { form.y += 26 }
+            form.title(L.text("settings.filesFoldersBookmarks"), small: true)
+        }
+        for binding in others {
+            let item = resolve?(binding.target)
+            let status = keys.active(.item(binding.target.id)) == nil && binding.shortcut != nil ? L.text("appBindings.inactive") : ""
+            let summary = [binding.alias, binding.shortcut?.display].compactMap { $0 }.joined(separator: "  ·  ") + status
+            let name = item?.title ?? binding.target.title
+            form.label(name, width: 132)
+            let alias = form.button(binding.alias ?? L.text("appBindings.setAlias"), icon: "tag", x: 136, width: 116, advance: 0) { [weak self] in
+                if let item { self?.editBindingAlias(item) }
             }
+            alias.toolTip = L.text("settings.editAlias", name, binding.alias ?? L.text("preferenceTransfer.unset"))
+            alias.setAccessibilityLabel(alias.toolTip)
+            alias.isEnabled = item != nil && !store.readOnly
+            let key = form.button((binding.shortcut?.display ?? L.text("settings.change")) + status, icon: "keyboard", x: 257, width: 158, advance: 0) { [weak self] in
+                if let item { self?.show(.itemShortcut, object: item) }
+            }
+            key.identifier = .init("binding.shortcut/" + binding.target.id)
+            key.isEnabled = item != nil && !store.readOnly
+            key.toolTip = L.text("settings.changeShortcut", name, summary)
+            key.setAccessibilityLabel(key.toolTip)
+            let remove = form.button(L.text("appBindings.remove"), x: 420, width: 76, destructive: true) { [weak self] in self?.confirmRemoval(binding) }
+            remove.isEnabled = !store.readOnly
+            remove.setAccessibilityLabel(L.text("appBindings.removeBinding", name))
+        }
+    }
+
+    private func commonActions() {
+        form.title(L.text("settings.commonActions"), small: true)
+        let shortcuts = [("↑ ↓", L.text("settings.selectItem")), ("← →", L.text("settings.switchAction")), ("↩", L.text("settings.runAction")), (L.text("settings.number"), L.text("settings.openVisibleItem")),
+                         (L.text("settings.numberLabel"), L.text("settings.selectAction")), (defaults.keyboardNavigation ? "⌃Tab" : "Tab", L.text("actions.enterScope")),
+                         (defaults.keyboardNavigation ? "Esc" : "⇧Tab", L.text("settings.goBack")), ("⌃↩", L.text("settings.searchDepth")),
+                         ("⌘D", L.text("settings.pinItem")), ("⌘/", L.text("settings.quickStart")), ("⌘C", L.text("settings.copyPathOrUrl")), ("⌘↩", L.text("settings.showInFinder")),
+                         ("⌘O", L.text("settings.openWithOrPickFolder")), ("⇧⌘O", L.text("settings.changeEditor")), ("⌘R", L.text("browserSettings.refresh")), ("⌘,", L.text("quickGuide.settings"))]
+        for (index, pair) in shortcuts.enumerated() {
+            let x = CGFloat(index % 2) * 249
+            form.label(pair.0, x: x, width: 69)
+            form.label(pair.1, x: x + 70, width: 177, detail: true)
+            if index % 2 == 1 || index == shortcuts.count - 1 { form.y += 26 }
         }
     }
 }
 
 extension Settings {
     private var clearShortcutTitle: String {
-        object == nil && !editingCapture ? L.text("pimTapDelegate.menuBarOnly") : L.text("settings.clearShortcut")
+        page == .launcherShortcut ? L.text("pimTapDelegate.menuBarOnly") : L.text("settings.clearShortcut")
     }
 
     func updateRecorder() {
@@ -606,7 +656,7 @@ extension Settings {
     }
 
     func saveKey() {
-        guard hasCandidate, !recording, !editingClips || defaults.hasClips, !editingCapture || defaults.enabled(.capture) else { return }
+        guard let target, hasCandidate, !recording else { return }
         if let object, candidate != nil {
             guard let current = resolve?(SavedTarget(object)), current.object == object.object,
                   current.object.local?.refreshed() != nil || current.kind == .bookmark else {
@@ -622,10 +672,13 @@ extension Settings {
         let candidate = candidate
         let error = keys.replace(target, with: candidate) {
             store.update { prefs in
-                if let object { prefs.editBinding(for: object) { $0.shortcut = candidate } }
-                else if editingCapture { prefs.captureKey = candidate }
-                else if editingClips { prefs.clips.shortcut = candidate }
-                else { prefs.configured = true; prefs.shortcut = candidate }
+                switch target {
+                case .launcher: prefs.configured = true; prefs.shortcut = candidate
+                case .capture: prefs.captureKey = candidate
+                case .clipboard: prefs.clips.shortcut = candidate
+                case .item:
+                    if let object { prefs.editBinding(for: object) { $0.shortcut = candidate } }
+                }
             }
         }
         if let error { message(error, error: true); return }

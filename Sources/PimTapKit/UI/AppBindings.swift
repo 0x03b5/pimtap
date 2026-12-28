@@ -3,8 +3,7 @@ import AppKit
 extension Settings {
     func applicationBindings() {
         let apps = defaults.bindings.filter { $0.target.disk?.kind == .app }
-        form.rule()
-        let heading = Style.label(L.text("appBindings.appAliasesShortcuts", apps.count), size: 14, weight: .semibold)
+        let heading = Style.label(L.text("settings.boundApps", apps.count), size: 14, weight: .semibold)
         heading.place(0, form.y + 5, 350, 21)
         form.addSubview(heading)
         let add = form.button(L.text("appBindingPicker.addApp"), icon: "plus", x: 382, width: 114) { [weak self] in self?.addApplication() }
@@ -44,6 +43,7 @@ extension Settings {
             let key = form.button((binding.shortcut?.display ?? L.text("appBindings.setShortcut")) + status, x: 278, width: 138, advance: 0) { [weak self] in
                 if let item { self?.editApplication(item, record: true) }
             }
+            key.identifier = .init("binding.shortcut/" + binding.target.id)
             for (control, label) in [(alias, L.text("aliasEditor.alias")), (key, L.text("appBindingEditor.globalShortcut"))] {
                 control.toolTip = name + " · " + label + " · " + control.title
                 control.setAccessibilityLabel(control.toolTip)

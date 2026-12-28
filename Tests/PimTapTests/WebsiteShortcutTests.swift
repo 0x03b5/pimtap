@@ -102,3 +102,48 @@ import Testing
     session.type("gh")
     #expect(session.results.rows.isEmpty)
 }
+
+@Test @MainActor func webSearchUsesLocalEngineAndPreservesOrdinaryResults() throws {
+    let fixture = try Fixture()
+    defer { fixture.remove() }
+    let store = PreferenceStore(directory: fixture.root)
+    store.update { $0.searchHome = false; $0.directCalculation = true }
+    let session = SearchSession(store: store)
+    defer { session.close() }
+    session.start()
+    session.type("tela studio")
+    #expect(session.results.rows.isEmpty && session.results.selected == nil)
+    #expect(session.webSearch?.address.original == "https://www.google.com/search?q=tela%20studio")
+    session.type("gh")
+    #expect(session.results.selectedID == WebsiteShortcut.github.resultID && session.webSearch != nil)
+    for input in ["", "  ", "https://example.org/", "https://user@example.org/", "file:///tmp",
+                  "~/private", ",folder", "'contents", "> pwd", "kill Test", "calc", "2+2", "clip", "tabs", "wake"] {
+        session.type(input)
+        #expect(session.webSearch == nil, "Unexpected web action for \(input)")
+    }
+    for scope in [Scope.category(.files), .category(.bookmarks), .browser(.safari), .website(.github)] {
+        session.enter(scope)
+        session.type("private")
+        #expect(session.webSearch == nil)
+        _ = session.back()
+    }
+    session.enter(.category(.all))
+    session.type("C++ & 中文")
+    for (id, prefix) in [("google", "https://www.google.com/search?q="), ("baidu", "https://www.baidu.com/s?wd="),
+                         ("bing", "https://www.bing.com/search?q="), ("duckduckgo", "https://duckduckgo.com/?q=")] {
+        #expect(store.update { $0.searchEngineID = id; $0.webBrowserID = Browser.safari.bundleID })
+        session.refresh()
+        #expect(session.webSearch?.address.original == prefix + "C%2B%2B%20%26%20%E4%B8%AD%E6%96%87")
+        #expect(session.webSearch?.browserID == Browser.safari.bundleID)
+        #expect(PreferenceStore(directory: fixture.root).value.searchEngine?.id == id)
+    }
+    store.update { $0.searchEngineID = WebsiteShortcut.github.resultID }
+    session.refresh()
+    #expect(session.webSearch?.address == WebsiteShortcut.github.search(session.text))
+    store.update { $0.websites = [] }
+    session.refresh()
+    #expect(session.webSearch == nil)
+    store.update { $0.searchEngineID = SearchEngine.disabledID }
+    session.type("tela studio")
+    #expect(session.webSearch == nil && PreferenceStore(directory: fixture.root).value.searchEngine == nil)
+}

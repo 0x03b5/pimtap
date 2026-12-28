@@ -172,7 +172,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
             center.addObserver(self, selector: #selector(sleep), name: name, object: nil)
         }
         // A cold start stays in the menu bar. Only the first interactive launch offers setup.
-        if presentSetup { settings.show(.keys, firstRun: true) }
+        if presentSetup { settings.show(.launcherShortcut, firstRun: true) }
     }
 
     public func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -321,7 +321,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(MenuItem(L.text("pimTapDelegate.showLauncher"), icon: "magnifyingglass", hint: launcherHint, action: showLauncher))
         if missingShortcut {
             menu.addItem(MenuItem(L.text("pimTapDelegate.launcherShortcutUnavailableSetAnother"), icon: "exclamationmark.triangle") {
-                openSettings(.keys)
+                openSettings(.launcherShortcut)
             })
         }
         if preferences.enabled(.capture) {
@@ -363,7 +363,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
                     clipMonitor = nil
                 }
             }
-            if fromSettings && resume { settings.show(.features) }
+            if fromSettings && resume { settings.show(.clips) }
             else if launcher.suspended {
                 if resume { launcher.resume() } else { launcher.dismiss(restore: false) }
             }
@@ -494,7 +494,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
                   let item = resolve(binding.target), canDirect(item) else {
                 _ = keys.replace(target, with: nil)
                 store.diagnostics.record(.shortcutTargetUnavailable)
-                openSettings(.keys)
+                openSettings(.bindings)
                 settings.message(L.text("pimTapDelegate.targetUnavailableShortcutPaused"), error: true)
                 return
             }

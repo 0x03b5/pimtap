@@ -6,7 +6,6 @@ extension SettingsPage {
         case .browsers: L.text("tab.browsers")
         case .privacy: L.text("tab.privacy")
         case .backup: L.text("tab.backup")
-        case .keys: L.text("tab.keys")
         case .features: L.text("tab.features")
         default: displayName
         }
@@ -25,10 +24,11 @@ extension SettingsPage {
     var symbol: String {
         switch self {
         case .general: "gearshape"
-        case .keys: "keyboard"
+        case .launcherShortcut, .itemShortcut, .bindings: "keyboard"
+        case .clips: "doc.on.clipboard"
         case .files: "folder"
         case .websites: "globe"
-        case .browsers: "book"
+        case .browsers: "safari"
         case .features: "switch.2"
         case .plugins: "puzzlepiece.extension"
         case .privacy: "hand.raised"

@@ -55,6 +55,7 @@ final class SearchSession {
     private(set) var filePending = false
     private(set) var fileState: FileBatch.State = .ready
     private(set) var issue = ""
+    private(set) var webSearch: WebSearch?
     private(set) var calculating = false
     private var fillOrigin: (text: String, enteredScope: Bool)?
     var expressionBeforeFill: String? { fillOrigin?.text }
@@ -109,6 +110,7 @@ final class SearchSession {
 
     func suspend() {
         cancel()
+        webSearch = nil
         clearShellHistory()
         runningItems = nil
         localQuitSearch = false
@@ -434,6 +436,7 @@ final class SearchSession {
         if !inTerminal || !terminal.searchHistory { clearShellHistory() }
         let token = results.begin(commandInput?.isEmpty == true && select == .first ? .none : select)
         issue = ""
+        webSearch = nil
         fileState = .ready
         pathParent = nil
         pathFolder = nil
@@ -587,6 +590,7 @@ final class SearchSession {
         base += websiteMatches(q, preferences: prefs, aliases: aliases)
         // A bare “json” can offer the command alongside the file extension filter.
         if let command = store.plugins.match(q) { base.append(command) }
+        else { webSearch = WebSearch(q, preferences: prefs) }
         if q.wantsFiles {
             if !q.isPath && scope.folder == nil {
                 base += prefs.knownFiles.compactMap { q.match(Item($0), aliases: aliases) }

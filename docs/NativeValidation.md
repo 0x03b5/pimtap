@@ -1,6 +1,40 @@
 # PimTap · 原生验收记录
 
-2026-12-22 · [启动与配置](../README.md) · [原型试验](Validation.md) · [产品验收条件](PRD.md)
+2026-12-25 · [启动与配置](../README.md) · [原型试验](Validation.md) · [产品验收条件](PRD.md)
+
+## 快捷键设置分组
+
+2026-12-28 · macOS 27.3（26C62）· 2×。以原生设置窗口和用户提供的菜单截图为基准。[测试程序](../Tests/NativeSmoke/SettingsImages.swift)使用隔离偏好、示例别名和保存目录。检查简体中文与英文的 738 × 650 pt 浅色侧栏、544 × 510 pt 深色顶部页签。下列截图选取两种布局各一组。测试程序没有打包访达扩展，因此其管理按钮显示为禁用。
+
+| 页面 | 简体中文 · 浅色 | English · 深色窄屏 |
+| --- | --- | --- |
+| 通用 | [侧栏](screenshots/shortcuts/zh-Hans-general.png) | [顶部页签](screenshots/shortcuts/en-general-narrow-dark.png) |
+| 全局快捷键 | [侧栏](screenshots/shortcuts/zh-Hans-launcherShortcut.png) | [顶部页签](screenshots/shortcuts/en-launcherShortcut-narrow-dark.png) |
+| 功能管理 | [侧栏](screenshots/shortcuts/zh-Hans-features.png) | [顶部页签](screenshots/shortcuts/en-features-narrow-dark.png) |
+| 截图 | [侧栏](screenshots/shortcuts/zh-Hans-capture.png) | [顶部页签](screenshots/shortcuts/en-capture-narrow-dark.png) |
+| 剪贴板与片段 | [侧栏](screenshots/shortcuts/zh-Hans-clips.png) | [顶部页签](screenshots/shortcuts/en-clips-narrow-dark.png) |
+| 应用别名与快捷键 | [侧栏](screenshots/shortcuts/zh-Hans-bindings.png) | [顶部页签](screenshots/shortcuts/en-bindings-narrow-dark.png) |
+
+**外观复验**　侧栏保留八个入口，详情页高亮所属分类。首轮复核后收紧通用页第一行的下方间距，让末行在默认高度完整显示。应用绑定入口改用键盘图标。重新构建后核对了标题、按钮、返回入口、选中与禁用状态。
+
+**功能复验**　运行中英文原生测试的 `--capture-features`、`--offscreen` 和 `--websites --website-images`。核对首次设键和取消、截图与面板快捷键分别保存及清除、冲突保留原键、停用后丢弃草稿、别名编辑和逐层返回时恢复焦点。浏览器设置截图已按八项导航更新。未实测 VoiceOver 朗读、真实中文候选窗、大字设置、复杂桌面背景及 macOS 14、26。
+
+## 浏览器设置导航
+
+2026-12-28 · macOS 27.3（26C62）· 2×。对照用户提供的选中行截图，「浏览器」使用系统指南针图标，保留原字号、强调色和圆角底色，移除设置侧栏所有选中行右侧的勾。页面标题与导航统一使用「浏览器」和 Browsers。实窗检查中英文的 738 pt 浅色侧栏和 544 pt 深色顶部页签，文字完整显示。[自动化检查](../Tests/NativeSmoke/WebsiteChecks.swift)验证切换布局后仍选中原页、保留键盘焦点，辅助功能名称和选中状态正确。尚未实测 VoiceOver 朗读和 macOS 14、26。
+
+[中文侧栏](screenshots/websites/zh-Hans-web-settings.png) · [中文窄屏](screenshots/websites/zh-Hans-web-settings-narrow.png) · [English sidebar](screenshots/websites/en-web-settings.png) · [English narrow layout](screenshots/websites/en-web-settings-narrow.png)
+
+## 网页搜索
+
+2026-12-27 · macOS 27.3（26C62）· 2×。以用户提供的 `tela studio` 深色空结果截图为基准，使用[隔离测试窗口](../Tests/NativeSmoke/WebsiteChecks.swift)复核。854 × 550 pt 主窗保留原输入基线、分栏、清词和底部提示。右栏新增接收主机、浏览器和搜索按钮，空结果的排序入口改为网页搜索设置。首轮复核后对齐了两栏标题、说明与按钮，并在 620 pt 窄窗补上接收方。系统材质亮度随窗口背景变化。
+
+| 语言 | 深色空结果 | 更改引擎和浏览器 | 浅色结果 | 窄屏与增强对比度 |
+| --- | --- | --- | --- | --- |
+| 简体中文 | [默认](screenshots/websites/zh-Hans-web-search.png) | [设置](screenshots/websites/zh-Hans-web-settings.png) | [更改后](screenshots/websites/zh-Hans-web-light.png) | [窄屏](screenshots/websites/zh-Hans-web-narrow.png) |
+| English | [Default](screenshots/websites/en-web-search.png) | [Settings](screenshots/websites/en-web-settings.png) | [Updated](screenshots/websites/en-web-light.png) | [Narrow](screenshots/websites/en-web-narrow.png) |
+
+复用下方网址快捷方式的双语测试命令。模拟接收器核对 URL 和指定浏览器路径，覆盖本地命中、空结果、普通回车、⌥回车、模拟组字、关闭、确认时更改配置和失败重试。未向真实搜索服务发送查询。真实输入法候选、VoiceOver、复杂桌面背景和 macOS 14、26 尚未实测。
 
 ## 网址快捷方式
 

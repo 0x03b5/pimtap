@@ -12,7 +12,7 @@ extension NativeChecks {
         defer { settings.close(); keys.stop() }
         settings.applicationIndex = { [finder] }
         settings.resolve = { $0.id == finder.id ? finder : nil }
-        settings.show(.keys)
+        settings.show(.bindings)
         func click(_ title: String, forApp name: String? = nil) throws {
             let buttons = settings.form.subviews.compactMap { $0 as? Button }
             guard let button = buttons.first(where: { button in
@@ -57,7 +57,7 @@ extension NativeChecks {
         let apps = [finder, calculator]
         settings.applicationIndex = { apps }
         settings.resolve = { target in apps.first { $0.id == target.id } }
-        settings.page = .keys
+        settings.page = .bindings
         settings.render()
         func buttons() -> [Button] { settings.form.subviews.compactMap { $0 as? Button } }
         guard let add = buttons().first(where: { $0.title == L.text("appBindingPicker.addApp") }) else { throw SmokeFailure("missing add application button") }

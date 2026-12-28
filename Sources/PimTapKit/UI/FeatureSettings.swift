@@ -34,21 +34,17 @@ extension Settings {
     func features() {
         form.paragraph(L.text("featureSettings.builtInFeaturesComeWith"))
         let terminal = defaults.terminal
-        let recording = defaults.clips.recording ? L.text("featureSettings.recordingStopsWhenDisabled") : L.text("featureSettings.pausedResumeInHistorySettings")
         feature(.calculator, L.text("featureSettings.calculator"), "plus.forwardslash.minus", L.text("featureSettings.calcOfflineReturnCopiesThe"))
         feature(.terminal, L.text("featureSettings.terminal"), "terminal", "\(terminal.trigger.rawValue) pwd  ·  \(terminal.application.displayName)", action: L.text("featureSettings.terminalMenu")) { [weak self] in
             self?.show(.terminal)
         }
-        feature(.clipboard, L.text("clipLibrary.clipboard"), "doc.on.clipboard", "clip  ·  \(recording)", action: L.text("featureSettings.history")) { [weak self] in
-            self?.openClips?(.clipboard)
-        }
-        feature(.snippets, L.text("clipController.snippets"), "text.quote", L.text("featureSettings.snippetSaveAndFindGrouped"), action: L.text("featureSettings.snippets")) { [weak self] in
-            self?.openClips?(.snippets)
-        }
+        let clipKey = keys.active(.clipboard)?.display ?? L.text(defaults.clips.shortcut == nil ? "featureSettings.unassigned" : "featureSettings.inactive")
+        detailRow(.clips, detail: defaults.hasClips ? L.text("featureSettings.sharedShortcut", clipKey) : L.text("preferences.off"))
         feature(.capture, L.text("capture.title"), "camera.viewfinder", L.text("capture.featureDetail"),
                 action: L.text("capture.configure")) { [weak self] in
             self?.show(.capture)
         }
+        detailRow(.bindings, detail: L.text("featureSettings.bindingDetail"))
         finderFeature()
         if defaults.enabled(.calculator) {
             form.toggle(L.text("preferenceImport.calculateInTheSearchField"), detail: L.text("featureSettings.typeAnExpressionToCalculate"), value: defaults.directCalculation == true) { [weak self] value in
@@ -56,17 +52,35 @@ extension Settings {
             }
         }
         form.rule()
-        if defaults.hasClips { clipShortcut() }
         form.button(L.text("featureSettings.browsePlugins"), icon: "puzzlepiece.extension", width: 138) { [weak self] in self?.show(.plugins) }
     }
 
-    func clipShortcut() {
-        let key = keys.active(.clipboard)?.display ?? (defaults.clips.shortcut == nil ? L.text("featureSettings.unassigned") : L.text("featureSettings.inactive"))
-        form.label(defaults.clipTitle + "    " + key, width: 291)
-        form.button(L.text("featureSettings.setShortcut"), icon: "keyboard", x: 356, width: 140) { [weak self] in
-            guard let self else { return }
-            show(.keys, clips: true)
+    func clipSettings() {
+        let recording = defaults.clips.recording ? L.text("featureSettings.recordingStopsWhenDisabled") : L.text("featureSettings.pausedResumeInHistorySettings")
+        feature(.clipboard, L.text("clipLibrary.clipboard"), "doc.on.clipboard", "clip  ·  \(recording)", action: L.text("featureSettings.history")) { [weak self] in
+            self?.openClips?(.clipboard)
         }
+        feature(.snippets, L.text("clipController.snippets"), "text.quote", L.text("featureSettings.snippetSaveAndFindGrouped"), action: L.text("featureSettings.snippets")) { [weak self] in
+            self?.openClips?(.snippets)
+        }
+        form.rule()
+        if defaults.hasClips { keyboard() }
+        else { form.paragraph(L.text("featureSettings.enableClips")) }
+    }
+
+    private func detailRow(_ page: SettingsPage, detail: String) {
+        let y = form.y
+        row(page.displayName, page.symbol, detail, height: 63)
+        let button = SettingsAction(L.text("featureSettings.configure"), icon: "chevron.right", size: 11) { [weak self] in
+            self?.show(page)
+        }
+        button.imagePosition = .imageTrailing
+        button.identifier = .init(page.rawValue)
+        button.setAccessibilityLabel(page.displayName)
+        button.soft = true
+        button.plainColor = .labelColor
+        form.addSubview(button)
+        button.place(form.width - 106, y + 16, 106, 31)
     }
 
     private func feature(_ feature: Builtin, _ title: String, _ symbol: String, _ detail: String,
@@ -76,6 +90,7 @@ extension Settings {
         row(title, symbol, detail, height: 63)
         if let action, enabled {
             let button = SettingsAction(action, handler: handler)
+            button.identifier = .init(feature.rawValue)
             button.soft = true
             button.plainColor = .labelColor
             form.addSubview(button)
@@ -83,6 +98,7 @@ extension Settings {
         }
         toggle(title, id: "feature." + feature.rawValue, enabled: enabled, y: y + 18) { [weak self] value in
             guard let self, store.update({ $0.setEnabled(value, for: feature) }) else { return false }
+            if page == .clips && !defaults.hasClips { resetCandidate() }
             didChangeFeature?(feature)
             render(keepScroll: true)
             if feature == .capture, value, let shortcut = defaults.captureKey, keys.active(.capture) == nil {

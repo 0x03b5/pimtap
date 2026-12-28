@@ -67,14 +67,6 @@ enum CaptureFiles {
 }
 
 extension Settings {
-    func captureShortcut() {
-        let key = keys.active(.capture)?.display ?? L.text(defaults.captureKey == nil ? "featureSettings.unassigned" : "featureSettings.inactive")
-        form.label(L.text("capture.binding", key), width: 335)
-        form.button(L.text("featureSettings.setShortcut"), icon: "keyboard", x: 350, width: 146) { [weak self] in
-            self?.show(.capture)
-        }.identifier = .init("capture.shortcut")
-    }
-
     func captureSettings() {
         form.title(L.text("capture.saveFolder"))
         form.paragraph(L.text("capture.location", (defaults.captureDirectory ?? CaptureFiles.defaultDirectory).path))

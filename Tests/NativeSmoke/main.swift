@@ -84,7 +84,7 @@ final class NativeChecks {
         let settings = Settings(store: prefs, keys: manager, loginItem: login)
         defer { settings.close(); manager.stop() }
         settings.panel.intercept = { _ in true }
-        settings.show(.keys, firstRun: true)
+        settings.show(.launcherShortcut, firstRun: true)
         try check(settings.candidate == .suggested, "initial candidate set before event loop")
         try await eventually("first-run settings accepts focus") { settings.panel.isKeyWindow }
         try check(settings.candidate == .suggested && manager.active(.launcher) == nil, "preview does not claim hotkey")
@@ -92,14 +92,14 @@ final class NativeChecks {
         settings.select(nil)
         settings.saveKey()
         try check(!settings.isOpen && prefs.value.configured && prefs.value.shortcut == nil, "menu only saved")
-        settings.show(.keys)
+        settings.show(.launcherShortcut)
         settings.recorder?.handler?()
         try check(settings.recording && !settings.hasCandidate, "recording waits for all modifiers")
         _ = settings.key(event(38, flags: [.control, .option, .shift], chars: "j"))
         try check(settings.candidate?.display == "⌃⌥⇧J" && !settings.recording, "physical key recording")
         settings.panel.resignKey()
         try check(!settings.hasCandidate && settings.candidate == nil, "resigning invalidates candidate")
-        settings.show(.keys)
+        settings.show(.launcherShortcut)
         let candidate = Shortcut(code: 38, modifiers: UInt32(controlKey | optionKey | shiftKey))
         settings.select(candidate)
         settings.saveKey()
@@ -887,7 +887,7 @@ final class NativeChecks {
         settings.panel.appearance = NSAppearance(named: .aqua)
         try check(settings.tabs.options.allSatisfy { $0.focusRingType == .none },
                   "settings tabs use their own selection highlight without a system focus ring")
-        for page in SettingsPage.allCases {
+        for page in SettingsPage.allCases where page != .itemShortcut {
             settings.page = page
             settings.render()
             let groups = form.subviews.compactMap { $0 as? SettingsChoices }
@@ -922,7 +922,7 @@ final class NativeChecks {
             }
         }
         try exercisePluginSettings(settings)
-        settings.page = .keys
+        settings.page = .launcherShortcut
         settings.render()
         guard let grave = form.subviews.compactMap({ $0 as? Button }).first(where: { $0.title.contains(L.text("settings.backtick")) }) else {
             throw SmokeFailure("missing Command-Grave launcher preset")
@@ -1269,7 +1269,7 @@ final class NativeChecks {
             settings.preferencePicker = picker
             settings.undoImport()
             try check(settings.lastImport != nil && local.value.expanded, "a pending file panel blocks undo")
-            settings.show(.keys)
+            settings.show(.launcherShortcut)
             settings.focus()
             try check(settings.page == .privacy && !settings.panel.isVisible && !picker.isVisible,
                       "menu and shortcut keep the pending file panel in control")
@@ -1291,7 +1291,7 @@ final class NativeChecks {
                   "stale undo expires without overwriting the latest choices")
         settings.resolve = { target in target.id == finder.id ? finder : nil }
         local.update { $0.editBinding(for: finder) { $0.shortcut = .suggested } }
-        settings.page = .keys
+        settings.page = .bindings
         settings.render()
         try capture(settings.surface, "binding-settings")
         let pending = settings.removalDialog(local.value.bindings[0])
@@ -2316,6 +2316,7 @@ Task { @MainActor in
         else if CommandLine.arguments.contains("--websites") { try await checks.websites() }
         else if CommandLine.arguments.contains("--appearance") { try await checks.appearance() }
         else if CommandLine.arguments.contains("--finder-checks") { try await checks.finderChecks() }
+        else if CommandLine.arguments.contains("--capture-features") { try await checks.captureFeatureSettings() }
         else if CommandLine.arguments.contains("--menu-shortcut-only") { try await checks.statusMenuShortcut() }
         else if CommandLine.arguments.contains("--update-checks") { try await checks.updateChecks() }
         else if CommandLine.arguments.contains("--finder-service") { try await checks.finderService() }

@@ -145,12 +145,19 @@ extension NativeChecks {
         try toggle(L.text("capture.title"))
         try check(settings.defaults.enabled(.capture) && form.subviews.contains { ($0 as? Button)?.title == L.text("capture.configure") },
                   "Re-enabling screenshots restores its settings action")
+        settings.page = .clips
+        settings.render()
         try toggle(L.text("clipLibrary.clipboard"))
         try check(!settings.defaults.enabled(.clipboard) && settings.defaults.hasClips, "snippet panel survives disabling history")
+        settings.select(.clipboard)
         try toggle(L.text("clipController.snippets"))
-        try check(!settings.defaults.hasClips, "both shared panel commands disabled")
+        try check(!settings.defaults.hasClips && !settings.hasCandidate && settings.recorder == nil,
+                  "disabling both panel commands discards the shortcut draft and hides recording")
         try toggle(L.text("clipController.snippets"))
+        try check(settings.recorder != nil && settings.target == .clipboard, "either command restores shared shortcut recording")
         try toggle(L.text("clipLibrary.clipboard"))
+        settings.page = .features
+        settings.render()
         try toggle(L.text("featureSettings.calculator"))
         try check(!form.subviews.contains { $0.accessibilityLabel() == L.text("preferenceImport.calculateInTheSearchField") }, "calculator controls disappear when disabled")
         try toggle(L.text("featureSettings.calculator"))

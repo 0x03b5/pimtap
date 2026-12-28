@@ -157,7 +157,7 @@
 "browserAutomation.someBookmarksCouldnTBe" = "Some bookmarks couldn’t be read. Press ⌘R to retry.";
 "browserAutomation.someTabsOnly" = "Connected tab profiles: {1} · Some tabs only";
 "browserAutomation.tabs" = "Tabs";
-"browserDirectory.back" = "Back to Web Sources";
+"browserDirectory.back" = "Back to Browsers";
 "browserDirectory.bookmarks" = "Bookmarks · {1}";
 "browserDirectory.configured" = "On";
 "browserDirectory.description" = "Bookmarks and tabs in regular windows";
@@ -170,7 +170,7 @@
 "browserDirectory.title" = "Search in browsers";
 "browserSettings.accessRestrictedAllowAccessTo" = "Access restricted. Allow access to the {1} bookmark folder first.";
 "browserSettings.allowFolder" = "Allow Folder…";
-"browserSettings.appliesToBookmarksAndUrls" = "Applies to bookmarks and URLs opened in PimTap. Open tabs return to their original windows.";
+"browserSettings.appliesToBookmarksAndUrls" = "Opens web searches, bookmarks, and URLs. Open tabs return to their original windows.";
 "browserSettings.automaticByDefaultPickingA" = "Choosing a file turns on Command Only.";
 "browserSettings.automationAccess" = "Automation";
 "browserSettings.bindingsChangedOrSettingsCouldn" = "Bindings changed or settings couldn’t be saved. Cancel and retry.";
@@ -484,7 +484,7 @@
 "finder.missingTemplate" = "The blank template is unavailable. Reinstall the complete PimTap app.";
 "finder.new" = "New File";
 "finder.newBeside" = "New File in Same Folder";
-"finder.notIncluded" = "Use the packaged app to enable Finder actions.";
+"finder.notIncluded" = "Enable Finder actions in the packaged app.";
 "finder.numbered" = "Untitled {1}";
 "finder.occupied" = "That name is taken. Create the file again with a different name.";
 "finder.openFailed" = "The app couldn’t open the selection. Check access permissions or choose another app in Finder.";
@@ -594,7 +594,7 @@
 "navigation.browseHere" = "Browse Here  ⌃↩";
 "navigation.builtInFeatures" = "Built-in Features";
 "navigation.calculatedLocallyExpressionsArenT" = "Calculated locally. Expressions aren’t saved    ·    Esc back";
-"navigation.checkSearchSettingsAndPermissions" = "Check search settings and permissions under Web Sources.";
+"navigation.checkSearchSettingsAndPermissions" = "Check search settings and permissions in Settings → Browsers.";
 "navigation.checkTheCommand" = "Check the command";
 "navigation.checkYourInput" = "Check your input";
 "navigation.chooseAnAvailableLocalApp" = "Choose an available local app, file or folder.";
@@ -678,7 +678,7 @@
 "panel.pimtapSearch" = "PimTap Search";
 "panel.searchAppsFilesOrThe" = "Search apps, files or the web";
 "pimTapController.backupAndDiagnostics" = "Backup & Logs";
-"pimTapController.bookmarksAndTabs" = "Web Sources";
+"pimTapController.bookmarksAndTabs" = "Browsers";
 "pimTapController.features" = "Features";
 "pimTapController.general" = "General";
 "pimTapController.history" = "History";
@@ -1045,7 +1045,6 @@
 "settings.addLabel" = "Add {1}";
 "settings.addLabelHint" = "Add";
 "settings.additionalAppFolders" = "Additional App Folders";
-"settings.allShortcuts" = "All Shortcuts";
 "settings.allowAccess" = "Allow Access";
 "settings.allowPimtapInSystemSettings" = "Allow PimTap in System Settings → Login Items & Extensions.";
 "settings.appsMatchingNamesOrPinyin" = "Apps matching names or pinyin come first. Each group is ranked by opens.";
@@ -1202,9 +1201,8 @@
 "snippetBackup.importedSnippets.one" = "Imported {1} snippet";
 "snippetBackup.mergeGroupsAndSnippetsExisting" = "Merge groups and snippets. Existing snippets will be kept.";
 "tab.backup" = "Backup";
-"tab.browsers" = "Web";
+"tab.browsers" = "Browsers";
 "tab.features" = "Tools";
-"tab.keys" = "Keys";
 "tab.privacy" = "Privacy";
 "tabBridge.localProfile" = "Local profile";
 "tabBridge.windowSubtitle" = "{1} · {2} · Window {3}";
@@ -1389,7 +1387,7 @@
 "website.review" = "Review URL";
 "website.confirm" = "Check the destination host {1} and the full URL before opening.\n\n{2}";
 "website.changed" = "This site changed or was removed. Go back and select it again.";
-"website.openFailed" = "Could not open the URL. Retry or check the browser in Web Sources.";
+"website.openFailed" = "Could not open the URL. Retry or check your browser in Settings → Browsers.";
 "website.invalidQuery" = "Shorten your search or remove control characters.";
 "website.invalidHome" = "Enter a full HTTPS URL without credentials or placeholders.";
 "website.invalidTemplate" = "Use {{query}} once as an HTTPS query parameter value, e.g. ?q={{query}}.";
@@ -1410,3 +1408,26 @@
 "website.try" = "Try alias “{1}”";
 "website.addButton" = "+ Add Site";
 "website.url" = "Website URL";
+
+"webSearch.engine" = "Web search engine";
+"webSearch.title" = "Search in your browser";
+"webSearch.baidu" = "Baidu";
+"webSearch.custom" = "{1} ({2}) · {3}";
+"webSearch.privacy" = "Press Option-Return or choose web search to send your query to the browser. You can also select a website shortcut with a search template.";
+"webSearch.missing" = "The search template was removed. Choose another engine to resume web search.";
+"webSearch.changed" = "Web search settings changed. Check the destination and try again.";
+"webSearch.settings" = "Web Search Settings…";
+"webSearch.button" = "Search with {1}  ⌥↩";
+"webSearch.menu" = "Search with {1}";
+"webSearch.hint" = "Press Option-Return to search with {1}. Your query will go to {2} using {3}.";
+"webSearch.target" = "{1}  ·  {2}";
+
+"settings.backToPage" = "Back to {1}";
+"settings.launcherHint" = "Change launcher shortcut, currently {1}";
+"settings.inactiveKey" = "{1} · Inactive";
+"settings.sharedClipKey" = "One shortcut opens the panel for both clipboard history and snippets. Only enabled sections appear.";
+"featureSettings.sharedShortcut" = "Panel shortcut  ·  {1}";
+"featureSettings.bindingDetail" = "Manage apps, files, folders, and bookmarks";
+"featureSettings.enableClips" = "Enable Clipboard or Snippets to set the shared shortcut.";
+"featureSettings.configure" = "Settings";
+"settings.boundApps" = "Apps with bindings  ·  {1}";

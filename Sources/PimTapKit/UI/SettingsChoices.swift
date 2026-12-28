@@ -151,14 +151,11 @@ final class SettingsChoices: Canvas {
                 symbol.draw(in: box, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
                 drawText(title, at: NSPoint(x: 43, y: rect.midY - 9), size: 13.5,
                          weight: selected ? .semibold : .regular, color: .labelColor)
-                if selected {
-                    drawText("✓", at: NSPoint(x: rect.width - 23, y: rect.midY - 9), size: 13, weight: .bold, color: color)
-                    if NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast {
-                        NSColor.labelColor.setStroke()
-                        let ring = NSBezierPath(roundedRect: rect.insetBy(dx: 1, dy: 1), xRadius: radius, yRadius: radius)
-                        ring.lineWidth = 2
-                        ring.stroke()
-                    }
+                if selected && NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast {
+                    NSColor.labelColor.setStroke()
+                    let ring = NSBezierPath(roundedRect: rect.insetBy(dx: 1, dy: 1), xRadius: radius, yRadius: radius)
+                    ring.lineWidth = 2
+                    ring.stroke()
                 }
             } else if let detail {
                 (selected ? Style.tint : hover || isHighlighted ? Style.soft : .clear).setFill()

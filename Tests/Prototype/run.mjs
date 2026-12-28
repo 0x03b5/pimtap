@@ -46,6 +46,13 @@ try {
   await key('ArrowLeft');
   await click('demoBackup');
   await click('prefTab:search');
+  await click('keyEdit:launcher');
+  await key('Escape');
+  assert.equal(await find('[data-do="prefTab:search"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(await find('[data-do="keyEdit:launcher"]').evaluate(el => el === document.activeElement), true);
+  await click('prefTab:features');
+  assert.equal(await find('[data-do="keyEdit:launcher"]').count(), 0);
+  await click('prefTab:search');
   await click('startSize:0');
   await key('ArrowRight');
   await click('setMode:mixed');
@@ -269,7 +276,7 @@ try {
   await click('prefTab:privacy');
   await click('shareImport');
   await click('shareApply');
-  await click('prefTab:keys');
+  await click('prefTab:features');
   const zedAlias = find('[data-do^="aliasEdit:"]').filter({hasText:'Zed'});
   await zedAlias.click();
   assert.equal(await find('#alias').inputValue(), 'zz');
@@ -292,7 +299,7 @@ try {
   await type('写代码');
   assert.match(await selected(), /Zed/);
   await click('settings');
-  await click('prefTab:keys');
+  await click('prefTab:features');
   await zedAlias.click();
   await find('#alias').fill('');
   await key('Enter');

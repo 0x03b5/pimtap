@@ -61,6 +61,7 @@ extension Settings {
     func browsers(_ apps: [DiskObject]) {
         guard let current = selectedBrowser else {
             browserPicker(apps)
+            searchEnginePicker()
             form.button(L.text("website.title"), icon: "globe", width: form.width) { [weak self] in
                 self?.show(.websites)
             }.identifier = .init("web.sites")
@@ -235,6 +236,25 @@ extension Settings {
         }
     }
 
+    private func searchEnginePicker() {
+        let custom = defaults.websites.filter(\.hasSearch)
+        let ids = SearchEngine.presets.map(\.id) + custom.map(\.resultID) + [SearchEngine.disabledID]
+        let titles = SearchEngine.presets.map(\.name) + custom.map {
+            L.text("webSearch.custom", $0.name, $0.alias, $0.sample?.host ?? "")
+        } + [L.text("preferences.off")]
+        let selected = ids.firstIndex(of: defaults.searchEngineID ?? SearchEngine.google.id)
+        let picker = Picker(titles, selected: selected ?? ids.count - 1) { [weak self] index in
+            guard let self, let id = ids[safe: index] else { return }
+            let saved = store.update { $0.searchEngineID = id }
+            render(keepScroll: true)
+            if !saved { message(L.text("aliasEditor.canTSaveCheckLocal"), error: true) }
+        }
+        picker.identifier = .init("web.engine")
+        picker.setAccessibilityLabel(L.text("webSearch.engine"))
+        addWebPicker(picker, title: L.text("webSearch.engine"))
+        form.paragraph(L.text(selected == nil ? "webSearch.missing" : "webSearch.privacy"))
+    }
+
     private func browserPicker(_ apps: [DiskObject]) {
         let selected = apps.firstIndex { $0.bundleID == defaults.webBrowserID }.map { $0 + 1 } ?? 0
         let picker = Picker([L.text("browserSettings.useSystemDefaultBrowser")] + apps.map(\.title), selected: selected) { [weak self] index in
@@ -257,15 +277,19 @@ extension Settings {
             picker.item(at: index + 1)?.toolTip = app.url.path
         }
         picker.identifier = .init("web.open")
-        form.y += 6
-        form.add(Style.label(L.text("browserSettings.openWebpagesWith"), size: 14, weight: .semibold), width: 180, height: 22, advance: 0)
-        form.y -= 6
-        form.add(picker, x: 216, width: 280, height: 32, advance: 39)
+        addWebPicker(picker, title: L.text("browserSettings.openWebpagesWith"))
         if defaults.webBrowserID != nil && selected == 0 {
             form.paragraph(L.text("browserSettings.selectedBrowserMissingUsingThe"))
         } else {
             form.paragraph(L.text("browserSettings.appliesToBookmarksAndUrls"))
         }
+    }
+
+    private func addWebPicker(_ picker: Picker, title: String) {
+        form.y += 6
+        form.add(Style.label(title, size: 14, weight: .semibold), width: 180, height: 22, advance: 0)
+        form.y -= 6
+        form.add(picker, x: 216, width: 280, height: 32, advance: 39)
     }
 
     private func bookmarkBindings(_ browser: Browser) -> [Binding] {

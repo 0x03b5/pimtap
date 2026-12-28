@@ -64,10 +64,49 @@ extension PimTapController {
             guard let self, generation == session.results.generation, selected?.object == item.object else { return }
             execute(item, action: .openWebsite)
         }
-        if address.needsConfirmation {
+        reviewWebsite(address, send: send)
+    }
+
+    private func reviewWebsite(_ address: WebAddress, customEngine: Bool = false, send: @escaping () -> Void) {
+        if address.needsConfirmation || customEngine {
             confirm(L.text("website.review"), detail: L.text("website.confirm", address.host, address.original),
                     button: L.text("website.open"), completion: send)
         } else { send() }
+    }
+
+    func searchWeb() {
+        guard hasSession, !suspended, !executing, openDialog == nil, !field.isComposing,
+              let search = session.webSearch, (field.editor?.string ?? field.stringValue) == session.text else { return }
+        let generation = session.results.generation
+        let id = sessionID
+        reviewWebsite(search.address, customEngine: !SearchEngine.presets.contains(search.engine)) { [weak self] in
+            guard let self, hasSession, sessionID == id, !suspended, !executing, openDialog == nil else { return }
+            executing = true
+            executionTask = Task { [weak self] in
+                guard let self, sessionID == id else { return }
+                defer { if sessionID == id { executing = false; executionTask = nil } }
+                guard !Task.isCancelled, generation == session.results.generation, !field.isComposing,
+                      (field.editor?.string ?? field.stringValue) == session.text else { return }
+                guard search == WebSearch(session.query, preferences: preferences) else {
+                    session.refresh()
+                    view.notice(L.text("webSearch.changed"))
+                    return
+                }
+                do {
+                    try await openPreferredBrowser(search.address.url)
+                    guard !Task.isCancelled, sessionID == id else { return }
+                    finish(restore: false)
+                } catch {
+                    guard !Task.isCancelled, sessionID == id else { return }
+                    failure(L.text("website.openFailed"), direct: false)
+                }
+            }
+        }
+    }
+
+    private func openPreferredBrowser(_ url: URL) async throws {
+        let browser = preferences.webBrowserID.flatMap { id in WebBrowsers.installed().first { $0.bundleID == id } }
+        try await openWebPage(url, browser?.url)
     }
 
     private func runCommand(_ command: TerminalCommand) {
@@ -340,8 +379,7 @@ extension PimTapController {
                     guard WebBrowsers.installed().contains(where: { $0.id == handler.id && $0.identity == handler.identity }) else { return failed() }
                     try await openWebPage(address.url, handler.url)
                 } else {
-                    let browser = preferences.webBrowserID.flatMap { id in WebBrowsers.installed().first { $0.bundleID == id } }
-                    try await openWebPage(address.url, browser?.url)
+                    try await openPreferredBrowser(address.url)
                 }
             } else { return failed() }
             return true

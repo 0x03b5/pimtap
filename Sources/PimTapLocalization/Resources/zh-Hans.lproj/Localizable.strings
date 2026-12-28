@@ -157,7 +157,7 @@
 "browserAutomation.someBookmarksCouldnTBe" = "未能完整读取书签，请按 ⌘R 重试。";
 "browserAutomation.someTabsOnly" = "标签已连接 {1} 份配置 · 仅部分标签";
 "browserAutomation.tabs" = "标签";
-"browserDirectory.back" = "返回书签与标签页";
+"browserDirectory.back" = "返回浏览器设置";
 "browserDirectory.bookmarks" = "书签 · {1}";
 "browserDirectory.configured" = "已开启";
 "browserDirectory.description" = "可搜索书签和普通窗口的标签页";
@@ -170,7 +170,7 @@
 "browserDirectory.title" = "搜索范围";
 "browserSettings.accessRestrictedAllowAccessTo" = "书签目录访问受限。请先授权读取 {1} 的书签目录。";
 "browserSettings.allowFolder" = "授权书签目录…";
-"browserSettings.appliesToBookmarksAndUrls" = "只影响在 PimTap 中打开的书签和网址。已打开的标签页会切回原窗口。";
+"browserSettings.appliesToBookmarksAndUrls" = "用于网页搜索、书签和网址。已打开的标签页会切回原窗口。";
 "browserSettings.automaticByDefaultPickingA" = "默认自动查找。选择文件后会开启“仅命令搜索”。";
 "browserSettings.automationAccess" = "自动化权限";
 "browserSettings.bindingsChangedOrSettingsCouldn" = "绑定已变化或无法保存设置。请取消后重试。";
@@ -594,7 +594,7 @@
 "navigation.browseHere" = "浏览本层  ⌃↩";
 "navigation.builtInFeatures" = "内置功能";
 "navigation.calculatedLocallyExpressionsArenT" = "本机计算，不保存算式    ·    Esc 返回";
-"navigation.checkSearchSettingsAndPermissions" = "在“书签与标签页”中检查搜索设置和访问权限。";
+"navigation.checkSearchSettingsAndPermissions" = "在“设置 → 浏览器”中检查搜索设置和访问权限。";
 "navigation.checkTheCommand" = "请检查命令";
 "navigation.checkYourInput" = "请检查输入";
 "navigation.chooseAnAvailableLocalApp" = "请选择可用的本地应用、文件或目录。";
@@ -678,7 +678,7 @@
 "panel.pimtapSearch" = "PimTap 搜索";
 "panel.searchAppsFilesOrThe" = "搜索应用、文件或网页";
 "pimTapController.backupAndDiagnostics" = "备份与诊断";
-"pimTapController.bookmarksAndTabs" = "书签与标签页";
+"pimTapController.bookmarksAndTabs" = "浏览器";
 "pimTapController.features" = "功能";
 "pimTapController.general" = "通用";
 "pimTapController.history" = "历史";
@@ -1045,7 +1045,6 @@
 "settings.addLabel" = "添加{1}";
 "settings.addLabelHint" = "添加";
 "settings.additionalAppFolders" = "其他应用目录";
-"settings.allShortcuts" = "返回全部快捷键";
 "settings.allowAccess" = "允许读取";
 "settings.allowPimtapInSystemSettings" = "请在系统设置的“登录项与扩展”中允许 PimTap。";
 "settings.appsMatchingNamesOrPinyin" = "先显示名称或拼音匹配的应用，再显示其他结果。各组按打开次数排序。";
@@ -1202,9 +1201,8 @@
 "snippetBackup.importedSnippets.one" = "已导入 {1} 条片段";
 "snippetBackup.mergeGroupsAndSnippetsExisting" = "合并分组和片段，已有的片段不会被覆盖。";
 "tab.backup" = "备份与诊断";
-"tab.browsers" = "书签与标签页";
+"tab.browsers" = "浏览器";
 "tab.features" = "功能";
-"tab.keys" = "快捷键";
 "tab.privacy" = "排序与隐私";
 "tabBridge.localProfile" = "本机配置";
 "tabBridge.windowSubtitle" = "{1} · {2} · 窗口 {3}";
@@ -1389,7 +1387,7 @@
 "website.review" = "核对网址";
 "website.confirm" = "请核对实际主机 {1} 和将要打开的完整网址。\n\n{2}";
 "website.changed" = "网址已更改或删除，请返回重新选择。";
-"website.openFailed" = "未能打开网址，请重试或检查“书签与标签页”中的浏览器设置。";
+"website.openFailed" = "未能打开网址，请重试或在“设置 → 浏览器”中检查打开方式。";
 "website.invalidQuery" = "请缩短关键词或移除控制字符。";
 "website.invalidHome" = "请填写完整的 HTTPS 网址，不含账号或占位符。";
 "website.invalidTemplate" = "请在 HTTPS 网址中用一次 {{query}} 作为参数值，例如 ?q={{query}}。";
@@ -1410,3 +1408,26 @@
 "website.try" = "试用别名“{1}”";
 "website.addButton" = "＋ 添加网址";
 "website.url" = "打开网址";
+
+"webSearch.engine" = "网页搜索引擎";
+"webSearch.title" = "在浏览器中搜索";
+"webSearch.baidu" = "百度";
+"webSearch.custom" = "{1}（{2}） · {3}";
+"webSearch.privacy" = "在主框按 ⌥回车或点网页搜索按钮后，才会将关键词交给浏览器。可选用带搜索模板的网址快捷方式。";
+"webSearch.missing" = "原搜索模板已移除，网页搜索已关闭。请选择其他搜索引擎。";
+"webSearch.changed" = "网页搜索设置已更改，请核对后重试。";
+"webSearch.settings" = "网页搜索设置…";
+"webSearch.button" = "用 {1} 搜索  ⌥↩";
+"webSearch.menu" = "用 {1} 搜索";
+"webSearch.hint" = "按 ⌥回车用 {1} 搜索。关键词将通过{3}发送到 {2}。";
+"webSearch.target" = "{1}  ·  {2}";
+
+"settings.backToPage" = "返回{1}";
+"settings.launcherHint" = "设置唤起键，当前为{1}";
+"settings.inactiveKey" = "{1} · 未生效";
+"settings.sharedClipKey" = "剪贴板和片段共用一个快捷键。按下后打开面板，只显示已启用的内容。";
+"featureSettings.sharedShortcut" = "面板快捷键  ·  {1}";
+"featureSettings.bindingDetail" = "管理应用、文件、文件夹和书签的绑定";
+"featureSettings.enableClips" = "启用剪贴板或片段后，即可设置共用快捷键。";
+"featureSettings.configure" = "设置";
+"settings.boundApps" = "已绑定的应用  ·  {1}";

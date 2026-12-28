@@ -94,6 +94,8 @@ extension PimTapController {
             status.title = L.text("navigation.chooseFolderMenu")
         } else if !session.results.added.isEmpty {
             status.title = L.text("navigation.new", session.results.added.count)
+        } else if !view.webSearch.isHidden {
+            status.title = L.text("webSearch.settings")
         } else if quick {
             status.title = preferences.pins.isEmpty ? L.text("navigation.allSources") : L.text("navigation.organizePins")
         } else if isWebScope {
@@ -181,6 +183,7 @@ extension PimTapController {
         if [.timeout, .unavailable, .partial, .changed].contains(session.fileState) { session.retryFiles() }
         else if session.fileState == .noRoots { showSettings(.files) }
         else if !session.results.added.isEmpty { session.results.jumpToNew(); render() }
+        else if !view.webSearch.isHidden { showSettings(.browsers) }
         else if session.isQuick && preferences.pins.isEmpty { emptyAction() }
         else if session.isQuick { organize() }
         else if isWebScope { showSettings(.browsers) }
@@ -249,6 +252,12 @@ extension PimTapController {
         let allowed = Category.allCases.filter { preferences.allows($0) }
         menu.addItem(.sectionHeader(title: L.text("navigation.searchScope")))
         for category in allowed where !tools.contains(category) { addCategory(category) }
+        if let search = session.webSearch {
+            menu.addItem(MenuItem(L.text("webSearch.menu", search.engine.name), icon: "globe", hint: "⌥↩") { [weak self] in
+                guard let self, session.webSearch == search else { return }
+                searchWeb()
+            })
+        }
         let sources = WebBrowsers.searchSources(in: browserApps)
         if !sources.isEmpty { menu.addItem(.sectionHeader(title: L.text("navigation.filterByBrowser"))) }
         for (browser, app) in sources {
