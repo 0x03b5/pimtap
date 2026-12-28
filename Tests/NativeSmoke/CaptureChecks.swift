@@ -112,14 +112,16 @@ extension NativeChecks {
         try check(launcher.hasSession && launcher.session.text == "128 * 3", "Pinned query survives selection")
         launcher.suspendPanel()
         settings.show(.capture)
-        try check(!settings.handlesShortcut(.capture) && settings.handlesShortcut(.launcher), "Only the capture shortcut passes through settings")
+        let captureKeys: [HotTarget] = [.capture, .language(.scan), .language(.jtfy)]
+        try check(captureKeys.allSatisfy { !settings.handlesShortcut($0) } && settings.handlesShortcut(.launcher)
+                  && settings.handlesShortcut(.language(.chat)), "Only screenshot shortcuts pass through settings")
         settings.takingScreenshot = { overlay.isVisible }
         settings.select(.capture)
         try await verify(settings.panel, "settings")
         try check(settings.hasCandidate && launcher.suspended, "Unsaved shortcut and suspended search survive")
         settings.resetCandidate()
         settings.recorder?.performClick(nil)
-        try check(settings.recording && settings.handlesShortcut(.capture), "Shortcut recording has priority")
+        try check(settings.recording && captureKeys.allSatisfy { settings.handlesShortcut($0) }, "Shortcut recording has priority")
         settings.handleRegisteredShortcut(.capture)
         try check(settings.candidate == .capture && !settings.recording, "Shortcut recorder receives the key")
         settings.close()

@@ -10,7 +10,7 @@ import CryptoKit
     let store = PreferenceStore(directory: f.root)
     #expect(store.update { $0.searchHome = false; $0.directCalculation = true; $0.clips.recording = true })
     let legacy = try Preferences.read(from: store.file)
-    #expect(Builtin.allCases.allSatisfy { legacy.enabled($0) })
+    #expect(Builtin.allCases.filter { !legacy.enabled($0) } == [.conversation])
     #expect(store.plugins.active.isEmpty)
     let session = SearchSession(store: store)
     session.type("2+2")

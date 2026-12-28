@@ -2,9 +2,9 @@ import AppKit
 import UniformTypeIdentifiers
 
 enum SettingsPage: String, CaseIterable {
-    case general = "通用", files = "文件", browsers = "书签与标签页", features = "功能", plugins = "插件", privacy = "排序与隐私", backup = "备份与诊断"
+    case general = "通用", files = "文件", browsers = "书签与标签页", features = "功能", models, plugins = "插件", privacy = "排序与隐私", backup = "备份与诊断"
     case about = "关于"
-    case launcherShortcut, clips, bindings, itemShortcut
+    case recognition, translation, conversation, launcherShortcut, clips, bindings, itemShortcut
     case terminal = "终端", capture = "capture", websites = "websites"
 
     var displayName: String {
@@ -23,16 +23,28 @@ enum SettingsPage: String, CaseIterable {
         case .backup: L.text("pimTapController.backupAndDiagnostics")
         case .about: L.text("about.title")
         case .terminal: L.text("featureSettings.terminal")
+        case .models: L.text("language.models")
+        case .recognition: LanguageCommand.scan.title
+        case .translation: LanguageCommand.translate.title
+        case .conversation: LanguageCommand.chat.title
         case .capture: L.text("capture.title")
         }
     }
 
+    var languageFeature: Builtin? {
+        switch self {
+        case .recognition: .recognition
+        case .translation: .translation
+        case .conversation: .conversation
+        default: nil
+        }
+    }
     static let tabs = allCases.filter { $0.tab == $0 }
     var parent: SettingsPage? {
         switch self {
         case .launcherShortcut: .general
         case .websites: .browsers
-        case .terminal, .capture, .clips, .bindings: .features
+        case .recognition, .translation, .conversation, .terminal, .capture, .clips, .bindings: .features
         case .itemShortcut: .bindings
         default: nil
         }
@@ -285,11 +297,8 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         commandHeld = false
         optionHeld = false
         view.list.removeNumbers()
-        let id = sessionID
-        Task { @MainActor [weak self] in
-            guard let self, sessionID == id, !panel.isKeyWindow else { return }
-            dismissOnBlur()
-        }
+        // System screenshot overlays can take key status without an outside click.
+        // The outside-click monitor handles dismissal when the user actually clicks away.
     }
 
     func dismissOnBlur() {

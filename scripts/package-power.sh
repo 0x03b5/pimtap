@@ -28,5 +28,5 @@ if [[ -n ${PIMTAP_LID_HOST:-} ]]; then
     /usr/bin/codesign --force --identifier "$service" --options runtime --timestamp --sign "$PIMTAP_SIGN_IDENTITY" "$tool"
     /usr/bin/codesign --force --options runtime --timestamp --sign "$PIMTAP_SIGN_IDENTITY" "$app"
 else
-    /usr/bin/codesign --force --sign - --timestamp=none "$app"
+    sign_local_component "$app" "$identifier"
 fi

@@ -54,8 +54,8 @@ package_finder_extension() {
         codesign --force --options runtime --timestamp --sign "$PIMTAP_SIGN_IDENTITY" "$worker"
         codesign --force --options runtime --timestamp --entitlements "$entitlement" --sign "$PIMTAP_SIGN_IDENTITY" "$plugin"
     else
-        codesign --force --options runtime --timestamp=none --sign - "$worker"
-        codesign --force --options runtime --timestamp=none --entitlements "$entitlement" --sign - "$plugin"
+        sign_local_component "$worker" "$identifier.finder.actions" --options runtime
+        sign_local_component "$plugin" "$identifier.finder" --options runtime --entitlements "$entitlement"
     fi
     codesign --verify --strict --deep "$plugin"
     /bin/unlink "$entitlement"

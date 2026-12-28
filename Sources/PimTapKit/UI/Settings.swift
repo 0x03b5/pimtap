@@ -39,6 +39,9 @@ final class Settings: NSObject, NSWindowDelegate {
     var onRefresh: (() -> Void)?
     var didChangeSource: (() -> Void)?
     var didChangeFeature: ((Builtin) -> Void)?
+    var languageTarget: LanguageCommand?
+    var launchLanguage: ((LanguageCommand) -> Void)?
+    var manageServices: ((ServiceSection, ModelProfile?) -> Void)?
     var openClips: ((Builtin) -> Void)?
     var openWebPage: (URL, URL?) async throws -> Void = PimTapController.openURL
     var showInstalledPlugins = false
@@ -79,6 +82,7 @@ final class Settings: NSObject, NSWindowDelegate {
     var defaults: Preferences { store.value }
     var target: HotTarget? {
         switch page {
+        case .recognition, .translation, .conversation: languageTarget.flatMap { $0.allowed(defaults) ? .language($0) : nil }
         case .launcherShortcut: .launcher
         case .capture where defaults.enabled(.capture): .capture
         case .clips where defaults.hasClips: .clipboard
@@ -89,12 +93,12 @@ final class Settings: NSObject, NSWindowDelegate {
     var isOpen: Bool { panel.isVisible }
     var takingScreenshot: () -> Bool = { false }
     var allowsScreenshot: Bool {
-        !recording && presentedDialog == nil && appEditor == nil &&
+        !recording && appEditor?.recording != true && (presentedDialog == nil || presentedDialog is Dialog) &&
             (panel.firstResponder as? NSTextView)?.hasMarkedText() != true
     }
 
     func handlesShortcut(_ target: HotTarget) -> Bool {
-        isOpen && (target != .capture || !allowsScreenshot)
+        isOpen && (!target.takesScreenshot || !allowsScreenshot)
     }
     // AppKit attaches the system sheet asynchronously. Its parent must not
     // switch pages or close during the gap before the picker becomes visible.
@@ -161,6 +165,7 @@ final class Settings: NSObject, NSWindowDelegate {
         // The selection overlay briefly takes key status. Keep an unsaved shortcut intact.
         if !recording && takingScreenshot() { return }
         resetCandidate()
+        if page.languageFeature != nil { render(keepScroll: true) }
         message(L.text("settings.recordingStoppedWhenFocusChanged"))
     }
 
@@ -273,6 +278,8 @@ final class Settings: NSObject, NSWindowDelegate {
             keyboard()
             form.rule()
             captureSettings()
+        case .models: modelSettings()
+        case .recognition, .translation, .conversation: languageSettings()
         case .clips: clipSettings()
         case .bindings:
             applicationBindings()
@@ -365,7 +372,11 @@ final class Settings: NSObject, NSWindowDelegate {
         let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
         if page == .browsers, selectedBrowser == nil, browserDirectory.handle(code, flags: flags) { return true }
         if code == 53 && flags.isEmpty {
-            if recording { resetCandidate(); message(L.text("settings.recordingCanceled")) }
+            if recording || (page.languageFeature != nil && hasCandidate) {
+                resetCandidate()
+                if page.languageFeature != nil { render(keepScroll: true) }
+                message(L.text("settings.recordingCanceled"))
+            }
             else if websiteEditor != nil { show(.websites) }
             else if page == .browsers && selectedBrowser != nil { returnToBrowsers() }
             else if !firstRun && page != page.tab { returnToParent() }
@@ -518,12 +529,13 @@ final class Settings: NSObject, NSWindowDelegate {
         form.button(L.text("settings.rankingLearning"), icon: "slider.horizontal.3", x: 240, width: 256) { [weak self] in self?.show(.privacy) }
     }
 
-    private func shortcutStatus(for target: HotTarget) -> String {
+    func shortcutStatus(for target: HotTarget) -> String {
         if let effective = keys.active(target) { return effective.display }
         let saved: Shortcut?
         switch target {
         case .launcher: saved = defaults.shortcut
         case .clipboard: saved = defaults.clips.shortcut
+        case .language(let command): saved = command.shortcut(in: defaults)
         case .capture: saved = defaults.captureKey
         case .item(let id): saved = defaults.bindings.first { $0.target.id == id }?.shortcut
         }
@@ -560,7 +572,7 @@ final class Settings: NSObject, NSWindowDelegate {
             panel.makeFirstResponder(nil)
             message(L.text("settings.pressAShortcutWithOr"))
         }
-        let choices = editingCapture ? [Shortcut.capture] : editingClips ? [Shortcut.clipboard] : object == nil ? [Shortcut.suggested, .alternate, .space, .commandGrave] : []
+        let choices: [Shortcut] = editingCapture ? [Shortcut.capture] : editingClips ? [Shortcut.clipboard] : object == nil ? [Shortcut.suggested, .alternate, .space, .commandGrave] : []
         let step = 378 / CGFloat(max(3, choices.count))
         for (i, choice) in choices.enumerated() {
             let label = choice == .commandGrave ? choice.display + L.text("settings.backtick") : choice.display
@@ -636,6 +648,7 @@ extension Settings {
     }
 
     func resetCandidate() {
+        languageTarget = nil
         candidate = nil
         hasCandidate = false
         recording = false
@@ -674,6 +687,11 @@ extension Settings {
             store.update { prefs in
                 switch target {
                 case .launcher: prefs.configured = true; prefs.shortcut = candidate
+                case .language(let command):
+                    var keys = prefs.languageKeys ?? [:]
+                    if command == .scan { keys["ocr"] = nil }
+                    keys[command.rawValue] = candidate
+                    prefs.languageKeys = keys
                 case .capture: prefs.captureKey = candidate
                 case .clipboard: prefs.clips.shortcut = candidate
                 case .item:
@@ -685,7 +703,7 @@ extension Settings {
         didChangeShortcuts?()
         if firstRun { close(trial: true); return }
         resetCandidate()
-        render()
+        render(keepScroll: page.languageFeature != nil)
         message(L.text("settings.savedAndApplied"))
     }
 
@@ -806,7 +824,7 @@ extension Settings {
         form.rule()
         form.title(L.text("settings.dataOnThisMac"), small: true)
         form.paragraph(L.text("settings.underBackupDiagnosticsChooseWhether"))
-        form.paragraph(L.text("settings.byDefaultPimtapDoesnT"))
+        form.paragraph(L.text("settings.byDefaultPimtapDoesnT", SelectionPermission.name))
         form.button(L.text("settings.showSettingsFiles"), icon: "folder", width: 155) { [weak self] in
             guard let self else { return }
             if !NSWorkspace.shared.selectFile(store.file.path, inFileViewerRootedAtPath: "") { message(L.text("settings.noSettingsFileYet")) }

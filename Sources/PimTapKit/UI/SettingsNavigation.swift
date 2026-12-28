@@ -7,6 +7,7 @@ extension SettingsPage {
         case .privacy: L.text("tab.privacy")
         case .backup: L.text("tab.backup")
         case .features: L.text("tab.features")
+        case .models: L.text("tab.models")
         default: displayName
         }
     }
@@ -35,6 +36,10 @@ extension SettingsPage {
         case .backup: "icloud"
         case .about: "info.circle"
         case .terminal: "terminal"
+        case .models: "cpu"
+        case .recognition: LanguageCommand.scan.symbol
+        case .translation: LanguageCommand.translate.symbol
+        case .conversation: LanguageCommand.chat.symbol
         case .capture: "camera.viewfinder"
         }
     }

@@ -1,14 +1,34 @@
 #if DEBUG
 import AppKit
+@preconcurrency import ScreenCaptureKit
 @testable import PimTapKit
 
+@available(macOS 14.4, *)
+func captureReviewWindow(_ id: Int, to path: String) async throws {
+    let content = try await SCShareableContent.currentProcess
+    guard let window = content.windows.first(where: { $0.windowID == id }) else {
+        throw SmokeFailure("Missing review window")
+    }
+    let filter = SCContentFilter(desktopIndependentWindow: window)
+    let config = SCStreamConfiguration()
+    config.width = Int(window.frame.width * CGFloat(filter.pointPixelScale))
+    config.height = Int(window.frame.height * CGFloat(filter.pointPixelScale))
+    config.showsCursor = false
+    config.ignoreShadowsSingleWindow = true
+    let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+    guard let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
+        throw SmokeFailure("Cannot encode review window")
+    }
+    try png.write(to: URL(fileURLWithPath: path))
+}
+
 @MainActor
-private final class MenuPopupCapturer: NSObject {
+final class MenuPopupCapturer: NSObject {
     let menu: NSMenu
     let excludedIDs: Set<Int>
     let targetPath: String
     var captured = false
-    var menuWindowID: Int = 0
+    var capture: Task<Void, Never>?
     var error: Error?
 
     init(menu: NSMenu, excludedIDs: Set<Int>, targetPath: String) {
@@ -18,7 +38,7 @@ private final class MenuPopupCapturer: NSObject {
     }
 
     @objc func captureNow(_ timer: Timer) {
-        defer { menu.cancelTrackingWithoutAnimation() }
+        defer { if capture == nil { menu.cancelTrackingWithoutAnimation() } }
         let pid = getpid()
         guard let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
             error = SmokeFailure("cannot list windows for menu capture")
@@ -37,7 +57,22 @@ private final class MenuPopupCapturer: NSObject {
             error = SmokeFailure("popup menu window not found for " + targetPath)
             return
         }
-        menuWindowID = menuWindow
+        if #available(macOS 14.4, *) {
+            // AppKit tracks the menu in a nested run loop until the snapshot finishes.
+            capture = Task.detached { [weak self, targetPath] in
+                let failure: Error?
+                do { try await captureReviewWindow(menuWindow, to: targetPath); failure = nil }
+                catch { failure = error }
+                RunLoop.main.perform(inModes: [.eventTracking, .default]) { [weak self] in
+                    MainActor.assumeIsolated {
+                        self?.error = failure
+                        self?.captured = failure == nil
+                        self?.menu.cancelTrackingWithoutAnimation()
+                    }
+                }
+            }
+            return
+        }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
         process.arguments = ["-x", "-o", "-l" + String(menuWindow), targetPath]

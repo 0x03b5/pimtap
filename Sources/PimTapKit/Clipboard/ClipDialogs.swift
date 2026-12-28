@@ -4,11 +4,9 @@ extension ClipController {
     func present(_ sheet: Dialog, focus responder: NSResponder? = nil, accepted: @escaping () -> Void = {}) {
         guard dialog == nil, panel.attachedSheet == nil else { return }
         dialog = sheet
-        sheet.sharingType = .none
         sheet.onResignKey = { [weak self, weak sheet] in
-            // Dialog.end clears completion before returning focus to the parent.
             guard let self, let sheet, dialog === sheet, sheet.completion != nil else { return }
-            close(resume: false)
+            invalidatePasteTarget()
         }
         panel.addChildWindow(sheet, ordered: .above)
         let rect = NSRect(x: panel.frame.midX - sheet.frame.width/2, y: panel.frame.midY - sheet.frame.height/2,
@@ -65,10 +63,9 @@ extension ClipController {
     }
 
     func explainAutoPaste() {
-        confirm(L.text("clipDialogs.autoPaste"), L.text("clipDialogs.allowPimtapUnderAccessibilityIn"), L.text("clipDialogs.openSettings")) { [weak self] in
+        confirm(L.text("clipDialogs.autoPaste"), L.text("clipDialogs.allowPimtapUnderAccessibilityIn", AppLocations.current.name, SelectionPermission.name), L.text("clipDialogs.openSettings")) { [weak self] in
             self?.close(resume: false)
-            if !CGPreflightPostEventAccess() { _ = CGRequestPostEventAccess() }
-            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") { NSWorkspace.shared.open(url) }
+            SelectionPermission.open()
         }
     }
 

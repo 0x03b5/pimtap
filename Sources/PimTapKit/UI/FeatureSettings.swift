@@ -44,6 +44,9 @@ extension Settings {
                 action: L.text("capture.configure")) { [weak self] in
             self?.show(.capture)
         }
+        for page in [SettingsPage.recognition, .translation, .conversation] {
+            languageFeatureRow(page, configure: true)
+        }
         detailRow(.bindings, detail: L.text("featureSettings.bindingDetail"))
         finderFeature()
         if defaults.enabled(.calculator) {
@@ -53,6 +56,138 @@ extension Settings {
         }
         form.rule()
         form.button(L.text("featureSettings.browsePlugins"), icon: "puzzlepiece.extension", width: 138) { [weak self] in self?.show(.plugins) }
+    }
+
+    func modelSettings() {
+        form.paragraph(L.text("language.modelHelp"))
+        form.button(L.text("language.newProfile"), icon: "plus", width: 230) { [weak self] in
+            self?.manageServices?(.models, ModelProfile())
+        }
+        for item in store.services.profiles {
+            let y = form.y
+            let label = row(item.name, "cpu", item.model + " · " + (item.endpoint?.host ?? ""), height: 64)
+            label.toolTip = item.destination
+            let edit = SettingsAction(L.text("featureSettings.configure")) { [weak self] in self?.manageServices?(.models, item) }
+            edit.soft = true
+            edit.plainColor = .labelColor
+            edit.setAccessibilityLabel(item.name + " · " + edit.title)
+            form.addSubview(edit)
+            edit.place(form.width - 110, y + 15, 110, 31)
+        }
+    }
+
+    private func languageFeatureRow(_ page: SettingsPage, configure: Bool) {
+        guard let feature = page.languageFeature else { return }
+        let services = store.services
+        let detail: String
+        switch page {
+        case .recognition: detail = L.text("language.scanDetail")
+        case .translation:
+            detail = services.sources.isEmpty ? L.text("language.noSources") : services.sources.map { L.text("language.short.\($0.rawValue)") }.joined(separator: " · ")
+        case .conversation: detail = services.chat.map { $0.name + " · " + $0.model } ?? L.text("language.chooseChatModel")
+        default: return
+        }
+        let y = form.y
+        row(page.displayName, page.symbol, detail, height: 63)
+        if configure {
+            let button = SettingsAction(L.text("featureSettings.configure"), icon: "chevron.right", size: 11) { [weak self] in self?.show(page) }
+            button.imagePosition = .imageTrailing
+            button.plainColor = .labelColor
+            button.identifier = .init(page.rawValue)
+            button.setAccessibilityLabel(page.displayName + " · " + button.title)
+            button.soft = true
+            form.addSubview(button)
+            button.place(327, y + 16, 105, 31)
+        }
+        let control = toggle(page.displayName, id: "feature." + feature.rawValue, enabled: defaults.enabled(feature), y: y + 18) { [weak self] value in
+            guard let self, store.update({ $0.setEnabled(value, for: feature) }) else { return false }
+            resetCandidate(); didChangeFeature?(feature); render(keepScroll: true)
+            return true
+        }
+        if feature == .conversation && services.chat == nil {
+            control.isEnabled = false
+            control.toolTip = detail
+            control.setAccessibilityHelp(detail)
+        }
+    }
+
+    func languageSettings() {
+        guard let feature = page.languageFeature else { return }
+        languageFeatureRow(page, configure: false)
+        let commands: [LanguageCommand]
+        switch page {
+        case .recognition:
+            commands = [.scan]
+            form.paragraph(L.text("language.scanAuto"))
+        case .translation:
+            commands = [.translate, .selection, .jtfy]
+            form.button(L.text("language.translateSettings"), icon: "slider.horizontal.3", width: form.width) { [weak self] in
+                self?.manageServices?(.translation, nil)
+            }.soft = true
+            form.paragraph(L.text("language.parallelHelp"))
+        case .conversation:
+            commands = [.chat]
+            form.button(L.text("language.chatSettings"), icon: "slider.horizontal.3", width: form.width) { [weak self] in
+                self?.manageServices?(.chat, nil)
+            }.soft = true
+        default: return
+        }
+        if page != .recognition {
+            form.button(L.text("language.manageModels"), icon: "cpu", width: form.width) { [weak self] in self?.show(.models) }
+        }
+        if defaults.enabled(feature) {
+            form.rule()
+            for command in commands { languageAction(command) }
+        }
+        if page == .conversation && store.plugins.match(Query("ask")) != nil {
+            form.paragraph(L.text("language.legacy"))
+            form.button(L.text("navigation.plugins")) { [weak self] in self?.show(.plugins) }
+        }
+    }
+
+    private func languageAction(_ command: LanguageCommand) {
+        let enabled = command.allowed(defaults)
+        let title = command.actionTitle
+        let editing = languageTarget == command
+        form.label(title, x: 36, width: editing ? 145 : 159)
+        if !enabled {
+            form.label(L.text("language.requiresCapture"), x: 206, width: 289, detail: true)
+            form.y += 40
+            return
+        }
+        if !editing {
+            form.label(command.keyword, x: 203, width: 66, detail: true)
+            let launch = form.button(L.text("actions.open"), x: 269, width: 69, advance: 0) { [weak self] in
+                self?.launchLanguage?(command)
+            }
+            launch.identifier = .init("language.open." + command.rawValue)
+            launch.toolTip = command.detail
+            launch.isEnabled = !recording && !hasCandidate
+            launch.setAccessibilityLabel(L.text("language.openAction", title))
+        }
+        let keyTitle = command.shortcut(in: defaults) == nil ? L.text("appBindingEditor.recordShortcut") : shortcutStatus(for: .language(command))
+        let shortcut = form.button(keyTitle, icon: "keyboard", x: editing ? 181 : 346,
+                                   width: editing ? 166 : 150, advance: 0) { [weak self] in
+            guard let self else { return }
+            resetCandidate()
+            languageTarget = command
+            recording = true
+            render(keepScroll: true)
+            panel.makeFirstResponder(nil)
+            message(L.text("settings.pressAShortcutWithOr"))
+        }
+        shortcut.identifier = .init("language.key." + command.rawValue)
+        shortcut.soft = true
+        shortcut.toolTip = L.text("settings.changeShortcut", title, shortcut.title)
+        shortcut.setAccessibilityLabel(shortcut.toolTip)
+        if editing {
+            recorder = shortcut
+            form.button(L.text("language.remove"), x: 353, width: 73, advance: 0) { [weak self] in self?.select(nil) }
+                .isEnabled = command.shortcut(in: defaults) != nil
+            saveButton = form.button(L.text("clipDialogs.save"), x: 430, width: 66, advance: 0, emphasis: true) { [weak self] in self?.saveKey() }
+            updateRecorder()
+        }
+        form.y += 40
     }
 
     func clipSettings() {
@@ -149,7 +284,8 @@ extension Settings {
         return description
     }
 
-    func toggle(_ title: String, id: String, enabled: Bool, y: CGFloat, change: @escaping (Bool) -> Bool) {
+    @discardableResult
+    func toggle(_ title: String, id: String, enabled: Bool, y: CGFloat, change: @escaping (Bool) -> Bool) -> PreferenceSwitch {
         let control = PreferenceSwitch()
         control.identifier = .init(id)
         control.setAccessibilityLabel(title)
@@ -157,5 +293,6 @@ extension Settings {
         control.changed = change
         form.addSubview(control)
         control.position(right: form.width, y: y)
+        return control
     }
 }

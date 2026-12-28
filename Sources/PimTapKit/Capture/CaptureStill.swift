@@ -19,6 +19,7 @@ struct CaptureStill: Sendable {
     let origin: CGPoint
     let image: CGImage
     let windows: [CGRect]
+    var sourceFrame: CGRect?
 
     // Newer AppKit versions composite a popup through an oversized glass child.
     // Keep that window's ID for capture, but snap to the actual menu bounds.
@@ -38,13 +39,14 @@ struct CaptureStill: Sendable {
     }
 
     static func freeze(_ screens: [Screen], panelID: CGWindowID?, backing: CaptureWindows.ModalBacking? = nil,
-                       menus: [CGWindowID: CGRect], requireHost: Bool) async throws -> [Self] {
+                       parentIDs: Set<CGWindowID> = [], menus: [CGWindowID: CGRect], requireHost: Bool) async throws -> [Self] {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         try Task.checkCancellation()
-        let windows = try CaptureWindows(content, panelID: panelID, backing: backing, menuIDs: Set(menus.keys), requireHost: requireHost)
+        let windows = try CaptureWindows(content, panelID: panelID, backing: backing, parentIDs: parentIDs, menuIDs: Set(menus.keys), requireHost: requireHost)
         var bounds = menus
         if let backing { bounds[backing.id] = backing.bounds }
         let ordered = CaptureController.windowFrames(windows.candidates, bounds: bounds)
+        let sourceFrame = windows.included.first { $0.windowID == panelID }?.frame
         var frames: [Self] = []
         for screen in screens {
             guard let display = content.displays.first(where: { $0.displayID == screen.id }) else { continue }
@@ -57,7 +59,7 @@ struct CaptureStill: Sendable {
             config.showsCursor = false
             let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
             try Task.checkCancellation()
-            frames.append(Self(screen: screen, origin: display.frame.origin, image: image, windows: ordered))
+            frames.append(Self(screen: screen, origin: display.frame.origin, image: image, windows: ordered, sourceFrame: sourceFrame))
         }
         return frames
     }

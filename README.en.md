@@ -6,7 +6,7 @@
 
 PimTap is a macOS menu bar launcher. Press a shortcut to find apps by name, pinyin, or initials, search local files, or return to a recent project or browser tab. Everyday searches work offline without an account or plugins.
 
-[Get started](#get-started) · [Search examples](#search-examples) · [Shortcuts](#shortcuts) · [Finder Actions](#finder-actions) · [Plugins](#features-and-plugin-center) · [Privacy](#data-and-permissions)
+[Get started](#get-started) · [Search examples](#search-examples) · [Shortcuts](#shortcuts) · [Finder Actions](#finder-actions) · [Translation and chat](#translation-ocr-and-ai-chat) · [Plugins](#features-and-plugin-center) · [Privacy](#data-and-permissions)
 
 ## Get started
 
@@ -14,7 +14,7 @@ Requires **macOS 14 or later**. Drag **PimTap.app** to **Applications** and open
 
 1. Choose a shortcut such as **⌥⇧Space** and click **保存并试用** (Save & Try). For menu bar access only, choose **仅用菜单栏**, then click the rabbit and choose **显示启动器** (Show Launcher).
 2. Type `Calculator` or `jsq` to find Calculator and press Return to open it. Press ⌘/ for Quick Start.
-3. Click the rabbit in the menu bar and choose **设置…** (Settings), or press **⌘,** in the main launcher. In **通用** (General), enable Launch at Login or click the current **全局快捷键** (Global Shortcut) to change the launcher shortcut. PimTap starts in Simplified Chinese. Choose **English** under **界面语言** (Language), then quit and reopen PimTap. Plugins follow the app language.
+3. Click the rabbit in the menu bar and choose **设置…** (Settings), or press **⌘,** in the main launcher. In **通用** (General), enable Launch at Login or click the current **全局快捷键** (Global Shortcut) to change the launcher shortcut. PimTap starts in Simplified Chinese. Choose **English** under **界面语言** (Language), then choose **Quit and Reopen** in the menu bar. Plugins follow the app language.
 
 **Update PimTap** in **Settings → About → Software Update**. Choose **Stable** for stable releases only, or **Beta** for early builds and newer stable releases. Click **Check for Updates…** or **Check for Beta Updates…**, then confirm to download, install, and restart. Switching back to Stable won’t downgrade your copy. Daily checks are off by default. Checks contact GitHub and its download service. If the Beta feed fails to download, PimTap tries once more using the corresponding GitHub release.
 
@@ -83,6 +83,28 @@ In **Settings → Features → Finder Actions**, click **Manage Extensions…** 
 
 The extension and its bundled service work locally. macOS may request access to protected locations. If a save panel appears, confirm the filename in the original folder or cancel to stop. Creation is unavailable on read-only volumes, on links, and inside packages. Disable the extension in the same system panel at any time. File search remains available. The development and release builds have separate switches. If the menu disappears after a rebuild, check the switch again. [Scope and verification](docs/FinderAssistant.md)
 
+## Translation, OCR and AI chat
+
+Click the PimTap menu bar icon to see enabled actions and their shortcuts or keywords. Under **Settings → Features**, open **Screen OCR**, **Translate** or **AI Chat** to launch each action or record its own shortcut. Shortcuts start unassigned. Screen OCR requires screenshots. Screenshot translation also requires translation.
+
+| Command | Usage |
+| --- | --- |
+| `translate` or `fy` | Type text. Chinese defaults to English and English to Simplified Chinese. You can override either language. Return inserts a line. Esc leaves editing, ↑↓ selects a translation and Return copies it. |
+| `seltr` | Select text in an editor, browser or other app and press the Translate Selection shortcut. Select new text and press it again to refresh. Requires system permission. |
+| `ocr` or `jtocr` | Drag to select a screen region and release to run Vision locally. Review, select, copy, translate or ask AI about the text. |
+| `jtfy` | Release the selection to run local OCR and translate with all enabled providers. Capture requires Screen Recording. In a regular screenshot (`shot`), you can apply solid masks first, then choose OCR or Translate from the toolbar or by right-clicking the selection. Return still copies the image. |
+| `chat` or `ask` | Open a conversation. ⌘↩ sends ordinary questions immediately, including the first message. Esc stops and ⌘N starts a new chat. When the legacy AI Quick Chat plugin is enabled it retains `ask`. Use `chat` or disable that plugin. |
+
+- Allow the current app in **System Settings → Privacy & Security → System & App Protection Override**. This is called **Accessibility** on macOS 26 and earlier. The development build needs its own permission and may need to be added again if its signing identity changes. Choose **Quit and Reopen** in the menu bar to restart the app. If the app does not expose the selection, PimTap tries sending ⌘C once to the original window, reads only the new copy for translation and attempts to restore the previous clipboard. This may require paste permission. Other clipboard managers may record the copy. Type manually for secure or copy-restricted fields.
+- Enable and order providers in **Settings → Features → Translate → Translation Settings**. All enabled providers translate in parallel after a pause in typing, a selection or screenshot translation. Google and AI receive the source text and required parameters automatically and may retain text or charge fees. Images stay local. Apple Translation requires macOS 15 or later and installed languages. Google Cloud Translation needs a separate key.
+- All pages support screenshots by default. AI chat, history, translation, OCR, model settings and confirmations stay visible when focus changes. Capturing never submits or confirms a request. Secret fields stay masked. Close any private pages before sharing your screen. Shortcut recording and a capture already in progress take priority.
+- Add connections in **Settings → Models** and select them separately in translation and chat settings. Each AI feature requires a configured model. Screen OCR, Apple and Google work without one.
+- Enter a name, protocol, base URL and actual model ID. For example, use `http://127.0.0.1:8000/v1` with your deployment’s port. Chat Completions appends `/chat/completions` and Responses appends `/responses`. Only `127.0.0.1` and `[::1]` allow HTTP and optional authentication. A loopback service may relay requests. Other hosts require HTTPS and an API key. Assign connections per feature. Keys stay in Keychain.
+- In **Settings → Features → AI Chat → AI Chat Settings → Web Search**, choose Tavily or Brave Search and enter its API key. Keys are stored separately in Keychain. Alternatively, enter the address of a JSON-enabled SearXNG instance. The /search suffix is optional. Only loopback hosts can use HTTP. **Ask with Search** previews the current question and provider, then previews the model request with context and up to five search results. Search providers may log or charge for queries. Source titles and URLs stay with the answer. Excerpts are excluded from subsequent requests. **Send** skips search. Messages with OCR or translation quotes and recovered questions still open a review.
+- Chats clear on close by default. Optional encrypted local history lasts 1, 7, 30 or 90 days from the last completed exchange. Reopen within 30 minutes to resume a saved chat. More than 30 minutes after the last completed reply, sending starts a new chat without prior context, even if the window stayed open or you opened an earlier chat from history. Optionally keep unsent drafts of saved chats for 30 seconds. Up to 8 recent complete exchanges fit within a character budget. Uncheck context to send only this question. External quotes start a new chat. Temporary chats stay in memory. Stopping or deleting local history cannot recall requests. Settings exports exclude connections and chats.
+
+[Design and verification](docs/LanguageTools.md)
+
 ## Features and Plugin Center
 
 Toggle Calculator, Terminal, and Screenshot under **Settings → Features**. Open **Clipboard & Snippets** to toggle each feature separately, set the shared panel shortcut, or manage history and snippets. In **Plugin Center → Marketplace**, review permissions and install a plugin. Enable it under **Installed**, then type its command and press Return. You can also import signed `.pimtapplugin` files.
@@ -104,7 +126,7 @@ Toggle Calculator, Terminal, and Screenshot under **Settings → Features**. Ope
 ## Data and permissions
 
 - **Search queries** stay on your Mac. Settings and ranking data live in `~/Library/Application Support/PimTap/`. Pause or clear learning in **Ranking & Privacy**.
-- Grant **permissions** as needed in **System Settings → Privacy & Security**. Browser and terminal control use Automation. Automatic paste and keyboard cleaning need Accessibility. If bookmarks are inaccessible, grant access to the browser folder first. Full Disk Access is optional.
+- Grant **permissions** as needed in **System Settings → Privacy & Security**. Browser and terminal control use Automation. Selection translation, automatic paste and keyboard cleaning need **System & App Protection Override** (**Accessibility** on older systems). If bookmarks are inaccessible, grant access to the browser folder first. Full Disk Access is optional.
 - **Background clipboard recording** is off by default. It can capture unmarked passwords, so pause it before handling secrets. Terminal history search is on by default and reads Bash or Zsh history only in command mode. Turn it off in Terminal Settings.
 - Export **settings** manually or enable automatic backups to iCloud Drive. Paths and aliases are stored in plain text. Back up snippets separately and review logs before sharing. [Backup and restore](docs/Architecture.md#配置备份与恢复) · [Troubleshooting](docs/Diagnostics.md)
 
@@ -119,9 +141,11 @@ open "build/PimTap Dev.app"
 
 By default, the script builds **PimTap Dev** (`org.pimtap.app.dev`). Its settings, clipboard history, plugins and logs are separate from the installed release. It does not check for app updates. Choose different global shortcuts if you run both copies.
 
+For repeated development on one Mac, run [`./scripts/setup-dev-signing.swift`](scripts/setup-dev-signing.swift) once, then continue using `./scripts/package.sh`. Setup creates a local self-signed certificate with a non-exportable private key in the login keychain. The app, Finder extension and XPC service each pin their own identifier and the same certificate fingerprint. macOS may ask for permission again at the first switch. Keep the certificate and local fingerprint file. Packaging stops if the configured identity is unavailable. See [local development signing](docs/Updates.md#本机开发签名).
+
 Use `./scripts/package.sh --release` to build `build/PimTap.app` with the release identity and both update channels. The first release build downloads and verifies Sparkle. Set `PIMTAP_UPDATE_REPOSITORY=off` to omit the updater. Install the release in Applications before launching it.
 
-Starting with 0.7.0-beta.5, official betas use a fixed self-signed certificate. macOS may ask you to grant screen recording or other permissions again when you first switch. No certificate installation is required. Local builds default to ad hoc signing. Neither build is notarized by Apple. By default, PimTap downloads verified plugins from GitHub on demand. Both Apple silicon and Intel builds include a signed catalog snapshot for their architecture. No separate plugin folder is needed. See [local market testing](Plugins/README.en.md#try-a-local-market).
+Starting with 0.7.0-beta.5, official betas use a fixed self-signed certificate. macOS may ask you to grant screen recording or other permissions again when you first switch. No certificate installation is required. Local builds default to ad hoc signing until configured. Neither build is notarized by Apple. By default, PimTap downloads verified plugins from GitHub on demand. Both Apple silicon and Intel builds include a signed catalog snapshot for their architecture. No separate plugin folder is needed. See [local market testing](Plugins/README.en.md#try-a-local-market).
 
 ### Tests and documentation
 

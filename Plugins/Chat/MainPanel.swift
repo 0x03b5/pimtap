@@ -56,7 +56,6 @@ final class MainPanel: PluginPanel, NSTextFieldDelegate {
     }
 
     private func prepare() {
-        guard !concealed else { return }
         if task != nil {
             stop()
             setBusy(false)
@@ -68,7 +67,6 @@ final class MainPanel: PluginPanel, NSTextFieldDelegate {
             let payload = try ChatRequest(endpoint: endpoint.stringValue, model: model.stringValue, key: key.stringValue,
                                           question: input.string, previous: followUp.state == .on ? previous : nil)
             let sheet = Dialog(L.text("mainPanel.reviewRequest"), size: NSSize(width: 548, height: 370), confirm: L.text("mainPanel.send"))
-            sheet.sharingType = .none
             let scroll = NSTextView.scrollableTextView()
             sheet.surface.addSubview(scroll)
             scroll.place(18, 16, 512, 251)
@@ -80,14 +78,6 @@ final class MainPanel: PluginPanel, NSTextFieldDelegate {
             }
             _ = sheet.note(L.text("mainPanel.checkTheDestinationYourApi"), y: 279, height: 29, size: 12)
             sheet.routeReview()
-            sheet.onResignKey = { [weak self, weak sheet] in
-                guard let self, let sheet, review === sheet, sheet.completion != nil else { return }
-                sheet.completion = nil
-                sheet.end(false)
-                review = nil
-                ignoresMouseEvents = false
-                conceal()
-            }
             sheet.completion = { [weak self] accepted in
                 guard let self else { return }
                 review = nil
@@ -127,7 +117,7 @@ final class MainPanel: PluginPanel, NSTextFieldDelegate {
                 followUp.isEnabled = true
                 copyAnswer.isEnabled = true
                 status.stringValue = L.text("mainPanel.replyReceived")
-                if !concealed { makeFirstResponder(input) }
+                if isKeyWindow { makeFirstResponder(input) }
             } catch { status.stringValue = (error as? ChatRequest.Problem)?.displayName ?? L.text("mainPanel.requestFailedCheckNetworkUrl") }
         }
     }

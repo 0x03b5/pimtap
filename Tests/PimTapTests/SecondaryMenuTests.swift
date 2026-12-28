@@ -12,14 +12,19 @@ func statusMenuKeepsOneSettingsEntryAndOffersShortcutRecoveryOnlyWhenNeeded(_ mi
     defaults.set("beta", forKey: "PimTapUpdateChannel")
     let updates = AppUpdates(defaults: defaults)
     #expect(updates.checkTitle == L.text("appUpdates.checkBeta"))
+    var restarts = 0
     let menu = PimTapDelegate.buildStatusMenu(
         title: "PimTap", launcherHint: L.text(missing ? "pimTapDelegate.launcherShortcutUnavailable" : "pimTapDelegate.menuBarOnly"),
         missingShortcut: missing, preferences: Preferences(), clipHint: "", clipState: "",
         utilities: PowerController(), updateTitle: updates.menuCheckTitle,
-        openSettings: { opened.append($0) }
+        openSettings: { opened.append($0) }, restart: { restarts += 1 }
     )
     let titles = menu.items.map(\.title)
     let settings = try #require(titles.firstIndex(of: L.text("pimTapDelegate.settings")))
+    let restart = try #require(titles.firstIndex(of: L.text("pimTapDelegate.restart")))
+    #expect(menu.items[restart].keyEquivalent.isEmpty && menu.items.last?.keyEquivalent == "q")
+    menu.performActionForItem(at: restart)
+    #expect(restarts == 1 && opened.isEmpty)
     #expect(menu.items[settings].badge == nil)
     #expect(menu.items[settings].keyEquivalent == ",")
     #expect(menu.items[settings].keyEquivalentModifierMask == .command)
@@ -40,9 +45,10 @@ func statusMenuKeepsOneSettingsEntryAndOffersShortcutRecoveryOnlyWhenNeeded(_ mi
     #expect(groups == [
         [L.text("pimTapDelegate.showLauncher")] + (missing ? [repair] : []) +
             [L.text("capture.title"), Preferences().clipTitle, L.text("power.picker"), L.text("power.clean")],
+        LanguageCommand.allCases.filter { $0.allowed(Preferences()) }.map(\.actionTitle),
         [L.text("pimTapDelegate.settings"), L.text("pimTapDelegate.quickStart"),
          L.text("pimTapDelegate.refreshAppsAndBookmarks"), L.text("pimTapDelegate.checkForUpdates")],
-        [L.text("pimTapDelegate.quitPimtap")]
+        [L.text("pimTapDelegate.restart"), L.text("pimTapDelegate.quitPimtap")]
     ])
 }
 
@@ -94,6 +100,9 @@ func statusMenuKeepsOneSettingsEntryAndOffersShortcutRecoveryOnlyWhenNeeded(_ mi
     let down = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
         windowNumber: settings.panel.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "",
         isARepeat: false, keyCode: 125))
+    #expect(settings.key(down))
+    #expect(settings.page == .models)
+    #expect(settings.panel.firstResponder === tabs.options[tabs.selectedSegment])
     #expect(settings.key(down))
     #expect(settings.page == .plugins)
     #expect(settings.panel.firstResponder === tabs.options[tabs.selectedSegment])

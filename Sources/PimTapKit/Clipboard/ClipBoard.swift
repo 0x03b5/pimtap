@@ -71,7 +71,8 @@ final class ClipMonitor {
     var permissionChanged: (() -> Void)?
     private var previouslyBlocked = false
 
-    private static func systemPermissionRequired(_ board: NSPasteboard) -> Bool {
+    var copyingSelection = false
+    static func systemPermissionRequired(_ board: NSPasteboard) -> Bool {
         guard #available(macOS 15.4, *) else { return false }
         #if canImport(AppKit, _version: 2600)
         return needsPermission(for: board.accessBehavior.rawValue)
@@ -132,7 +133,7 @@ final class ClipMonitor {
 
     private var nextCleanup = Date.distantPast
     func tick() {
-        guard !stopped, store.value.enabled(.clipboard) else { return }
+        guard !stopped, !copyingSelection, store.value.enabled(.clipboard) else { return }
         let options = store.value.clips
         if Date() >= nextCleanup {
             nextCleanup = Date().addingTimeInterval(60)

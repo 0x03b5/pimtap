@@ -28,6 +28,7 @@ if [[ -e "$destination" || -L "$destination" ]]; then
         exit 1
     fi
 fi
+source scripts/package-signing.sh
 source scripts/update-config.sh
 marketKey=${PIMTAP_MARKET_PUBLIC_KEY:-}
 marketURL=${PIMTAP_MARKET_URL:-github}

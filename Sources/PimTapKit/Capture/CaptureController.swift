@@ -33,6 +33,26 @@ struct CaptureWindows {
         return panel
     }
 
+    @MainActor static func foregroundPanel() -> NSWindow? {
+        // Nonactivating panels can temporarily lose key status while a menu is tracking.
+        func eligible(_ window: NSWindow?) -> Bool {
+            guard let panel = activePanel(window) as? KeyPanel else { return false }
+            return panel.sharingType != .none && !(panel is CapturePanel)
+        }
+        if eligible(NSApp.keyWindow) { return NSApp.keyWindow }
+        return NSApp.orderedWindows.first(where: eligible) ?? NSApp.windows.first(where: eligible)
+    }
+
+    @MainActor static func parentIDs(of source: NSWindow?) -> Set<CGWindowID> {
+        var ids = Set<CGWindowID>()
+        var parent = source?.parent
+        while let window = activePanel(parent), window.sharingType != .none, let id = CGWindowID(exactly: window.windowNumber) {
+            ids.insert(id)
+            parent = window.parent
+        }
+        return ids
+    }
+
     static func isTarget(_ windowID: CGWindowID, own: Bool, layer: Int, including sourceID: CGWindowID?) -> Bool {
         own ? windowID == sourceID : layer == 0
     }
@@ -40,7 +60,7 @@ struct CaptureWindows {
     @MainActor init(_ content: SCShareableContent, including panel: NSWindow?, streaming: Bool = false) throws {
         let source = Self.activePanel(panel)
         let id = source.flatMap { CGWindowID(exactly: $0.windowNumber) }
-        try self.init(content, panelID: id, backing: ModalBacking(source), menuIDs: [], requireHost: streaming || Self.hasVisiblePanel)
+        try self.init(content, panelID: id, backing: ModalBacking(source), parentIDs: Self.parentIDs(of: source), menuIDs: [], requireHost: streaming || Self.hasVisiblePanel)
     }
 
     @MainActor static var hasVisiblePanel: Bool {
@@ -48,7 +68,7 @@ struct CaptureWindows {
     }
 
     init(_ content: SCShareableContent, panelID: CGWindowID?, backing: ModalBacking? = nil,
-         menuIDs: Set<CGWindowID>, requireHost: Bool) throws {
+         parentIDs: Set<CGWindowID> = [], menuIDs: Set<CGWindowID>, requireHost: Bool) throws {
         var id = panelID
         if let panelID, let backing, !content.windows.contains(where: { $0.windowID == panelID && $0.isOnScreen }) {
             id = backing.id
@@ -65,7 +85,7 @@ struct CaptureWindows {
         candidates = content.windows.filter { window in
             guard window.isOnScreen else { return false }
             let own = window.owningApplication?.processID == pid
-            return (own && menuIDs.contains(window.windowID)) ||
+            return (own && (menuIDs.contains(window.windowID) || parentIDs.contains(window.windowID))) ||
                 Self.isTarget(window.windowID, own: own, layer: window.windowLayer, including: id)
         }
         included = candidates.filter { $0.owningApplication?.processID == pid }
@@ -182,8 +202,16 @@ struct CaptureWindows {
         clearSelection()
     }
 
-    func start(autoSnap: Bool = true, including panel: NSWindow? = nil, menu: NSMenu? = nil) {
+    var languageActions: () -> [CaptureAction] = { [] }
+    var recognize: ((CGImage, Bool) -> Void)?
+    private var recapture: ((CGImage, Bool) -> Void)?
+    var selectionEnded: (() -> Void)?
+    private var primaryAction: CaptureAction = .copy
+
+    func start(autoSnap: Bool = true, including panel: NSWindow? = nil, menu: NSMenu? = nil, primary: CaptureAction = .copy,
+               recapture: ((CGImage, Bool) -> Void)? = nil) {
         guard !active else { focusDialog(); return }
+        primaryAction = primary
         receipt?.orderOut(nil); receipt = nil
         if !CGPreflightScreenCaptureAccess() {
             menu?.cancelTrackingWithoutAnimation()
@@ -201,12 +229,14 @@ struct CaptureWindows {
             }
             return
         }
+        self.recapture = recapture
         sourcePanel = CaptureWindows.activePanel(panel)
         restoreKey = sourcePanel?.isKeyWindow == true
         let token = session
         if let menu {
+            let parents = CaptureWindows.parentIDs(of: sourcePanel)
             freezeMenu(menu, autoSnap: autoSnap) { screens, id, frames in
-                try await CaptureStill.freeze(screens, panelID: id, menus: frames, requireHost: true)
+                try await CaptureStill.freeze(screens, panelID: id, parentIDs: parents, menus: frames, requireHost: true)
             }
             return
         }
@@ -218,7 +248,7 @@ struct CaptureWindows {
                 let screens = NSScreen.screens.compactMap { CaptureStill.Screen($0) }
                 let id = sourcePanel.flatMap { CGWindowID(exactly: $0.windowNumber) }
                 let stills = try await CaptureStill.freeze(screens, panelID: id, backing: CaptureWindows.ModalBacking(sourcePanel),
-                                                           menus: [:], requireHost: CaptureWindows.hasVisiblePanel)
+                                                           parentIDs: CaptureWindows.parentIDs(of: sourcePanel), menus: [:], requireHost: CaptureWindows.hasVisiblePanel)
                 present(.success(stills), token: token, autoSnap: autoSnap)
             } catch { present(.failure(error), token: token, autoSnap: autoSnap) }
         }
@@ -262,7 +292,11 @@ struct CaptureWindows {
                 panel.setFrame(screen.frame, display: false)
                 panel.level = .screenSaver; panel.hasShadow = false; panel.acceptsMouseMovedEvents = true
                 let canvas = CaptureCanvas(image: image, size: screen.frame.size, autoSnap: autoSnap)
+                canvas.languageActions = languageActions()
+                canvas.primaryAction = canvas.languageActions.contains(primaryAction) ? primaryAction : .copy
+                canvas.refresh()
                 let origin = still.origin
+                canvas.sourceFrame = still.sourceFrame?.offsetBy(dx: -origin.x, dy: -origin.y)
                 canvas.windows = still.windows.compactMap { window in
                     let frame = window.offsetBy(dx: -origin.x, dy: -origin.y).intersection(canvas.bounds)
                     return frame.width > 20 && frame.height > 20 ? frame : nil
@@ -320,11 +354,15 @@ struct CaptureWindows {
     }
     private func clearSelection(restore: Bool = false) {
         hideSurfaces()
+        recapture = nil
         let previous = sourcePanel
         if restore && restoreKey, let sourcePanel { Self.restoreFocus(to: sourcePanel) }
         sourcePanel = nil
         restoreKey = false
         if let previous { sourceReleased?(previous) }
+        let ended = selectionEnded
+        selectionEnded = nil
+        ended?()
     }
     static func restoreFocus(to window: NSWindow) {
         guard window.isVisible, window.isOnActiveSpace, !window.isKeyWindow, NSApp.keyWindow == nil else { return }
@@ -369,6 +407,14 @@ struct CaptureWindows {
             restoreKey = false
             player = view
             view.start(displayID: surface.displayID, area: area, scale: surface.scale)
+            return
+        }
+        if action.readsText {
+            guard languageActions().contains(action), let image = canvas.recognitionImage(), let recognize = recapture ?? recognize else {
+                notify(L.text("capture.failed")); return
+            }
+            clearSelection()
+            recognize(image, action == .translate)
             return
         }
         guard let result = canvas.flattened() else { notify(L.text("capture.failed")); return }

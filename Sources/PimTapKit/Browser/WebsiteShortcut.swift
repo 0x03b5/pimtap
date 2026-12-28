@@ -62,7 +62,8 @@ struct WebsiteShortcut: Codable, Hashable, Sendable {
             return (.alias, L.text("website.invalidAlias"))
         }
         let query = Query(key)
-        if query.entry != nil || !PowerCommand.matches(query).isEmpty || pluginTerms.contains(key) {
+        if query.entry != nil || !PowerCommand.matches(query).isEmpty || pluginTerms.contains(key) ||
+            LanguageCommand.allCases.contains(where: { $0.terms.contains(key) }) {
             return (.alias, L.text("website.reserved"))
         }
         if preferences.aliases[key] != nil || preferences.websites.contains(where: { $0.id != id && $0.normalizedAlias == key }) {

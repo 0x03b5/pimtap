@@ -36,22 +36,16 @@ struct ChatPanelChecks {
                 other.makeKeyAndOrderFront(nil)
                 precondition(other.isKeyWindow)
             } else { review.onResignKey?() }
-            precondition(!review.isVisible && review.completion == nil && panel.task == nil)
-            precondition(panel.concealed && draft.window == nil && fields[2].window == nil)
-            let resume = panel.contentView!.subviews.first as! SettingsAction
-            if live { panel.makeKeyAndOrderFront(nil) }
-            resume.performClick(nil)
-            precondition(!panel.concealed && draft.string == "synthetic question" && panel.task == nil)
-            if live {
-                precondition(panel.isKeyWindow)
-                other.makeKeyAndOrderFront(nil)
-                precondition(other.isKeyWindow)
-                other.orderOut(nil)
-            } else { panel.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification, object: panel)) }
-            precondition(panel.concealed && draft.window == nil)
+            precondition(review.isVisible && review.completion != nil && panel.task == nil)
+            precondition(panel.sharingType == .readOnly && review.sharingType == .readOnly)
+            precondition(draft.window === panel && fields[2] is NSSecureTextField)
+            review.cancel.performClick(nil)
+            if live { other.makeKeyAndOrderFront(nil) }
+            precondition(draft.string == "synthetic question" && panel.task == nil && panel.isVisible)
+            other.orderOut(nil)
             panel.finish()
             precondition(draft.string.isEmpty && fields[2].stringValue.isEmpty && panel.task == nil)
         }
-        print("PASS · Chat review cancellation, concealment, recovery and cleanup in light and dark appearances")
+        print("PASS · Chat review cancellation, screenshot visibility, focus loss and cleanup in light and dark appearances")
     }
 }

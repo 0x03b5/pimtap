@@ -143,13 +143,6 @@ import AppKit
         for window in [preview, border, panel] { window.orderOut(nil) }
         imageView.image = nil
     }
-    func windowDidResignKey(_ notification: Notification) {
-        // Switching to the document being scrolled or recorded is expected.
-        // Completed results stay in memory, concealed until explicit resumption.
-        guard !isClosing, finished, !hiddenPreview else { return }
-        suspendPreview()
-        controls()
-    }
     func suspendPreview() {
         hiddenPreview = true
         timer?.cancel(); timer = nil
@@ -229,8 +222,7 @@ import AppKit
         case .done,.stop:
             stopFeed(); finished = true; border.orderOut(nil)
             preview.ignoresMouseEvents = false
-            if panel.isKeyWindow || NSApp.currentEvent?.window === panel { restorePreview() }
-            else { suspendPreview(); controls() }
+            restorePreview()
         case .retry,.back:
             timer?.cancel(); timer = nil; preview.orderOut(nil)
             timeline = CaptureTimeline(fps:fps ?? 10)

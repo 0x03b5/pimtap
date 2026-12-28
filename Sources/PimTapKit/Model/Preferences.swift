@@ -62,6 +62,8 @@ struct Preferences: Codable, Sendable {
     var schema = 1
     var configured = false
     var shortcut: Shortcut?
+    var languageKeys: [String: Shortcut]?
+    var languageServices: LanguageServices?
     var captureKey: Shortcut?
     var captureDirectory: URL?
     var captureAutoSnap: Bool?

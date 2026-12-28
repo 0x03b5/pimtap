@@ -19,6 +19,7 @@ enum WakeDuration: Int, CaseIterable, Sendable {
 }
 
 enum PowerCommand: Hashable, Sendable {
+    case language(LanguageCommand)
     case capture, wake(WakeDuration?, lid: Bool), stop, display, keyboard, invalid
 
     static func matches(_ query: Query, captureEnabled: Bool = true) -> [Self] {
@@ -52,6 +53,7 @@ enum PowerCommand: Hashable, Sendable {
     var id: String {
         switch self {
         case let .wake(duration, lid): (lid ? "lid/" : "wake/") + (duration.map { String($0.rawValue) } ?? "picker")
+        case .language(let command): "language/" + command.rawValue
         case .capture: "shot"
         case .display: "screen"
         case .keyboard: "kb"
@@ -61,6 +63,7 @@ enum PowerCommand: Hashable, Sendable {
     }
     var symbol: String {
         switch self {
+        case .language(let command): command.symbol
         case .capture: "camera.viewfinder"
         case .display: "display"
         case .keyboard: "keyboard"
@@ -73,6 +76,7 @@ enum PowerCommand: Hashable, Sendable {
         case let .wake(duration, lid):
             if let duration { return L.text(lid ? "power.lidDuration" : "power.wakeDuration", duration.label) }
             return L.text(lid ? "power.lid" : "power.wake")
+        case .language(let command): return command.title
         case .capture: return L.text("capture.title")
         case .display: return L.text("power.screen")
         case .keyboard: return L.text("power.keyboard")
@@ -84,6 +88,7 @@ enum PowerCommand: Hashable, Sendable {
         switch self {
         case .wake(_, true): L.text("power.lidHint")
         case .wake: L.text("power.wakeHint")
+        case .language(let command): command.detail
         case .capture: L.text("capture.hint")
         case .display: L.text("power.screenHint")
         case .keyboard: L.text("power.keyboardHint")
@@ -93,6 +98,7 @@ enum PowerCommand: Hashable, Sendable {
     }
     var action: Action? {
         switch self {
+        case .language: .open
         case .capture: .capture
         case .invalid: nil
         case .wake: .setWake

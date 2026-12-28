@@ -4,8 +4,12 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
     private let image: CGImage
     private let background: NSImage
     var windows: [CGRect] = []
+    var sourceFrame: CGRect?
     var mode: CaptureAction = .region
     var selection = CGRect.zero { didSet { needsDisplay = true } }
+    var languageActions: [CaptureAction] = []
+    var primaryAction: CaptureAction = .copy
+    private var automaticText: Bool { primaryAction.readsText && !gifSetup }
     var perform: ((CaptureAction) -> Void)?
     var activate: ((_ hover: Bool) -> Void)?
     var onManualRegion: (() -> Void)?
@@ -70,7 +74,9 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
         bottom = CaptureBar(limit: bounds.width - 16)
         top.perform = { [weak self] in self?.choose($0) }
         bottom.perform = top.perform
-        setAccessibilityLabel(L.text(canPreview ? "capture.autoSnapDetail" : "capture.hint"))
+        if automaticText {
+            setAccessibilityLabel(L.text(primaryAction == .translate ? "capture.translateOnRelease" : "capture.recognizeOnRelease"))
+        } else { setAccessibilityLabel(L.text(canPreview ? "capture.autoSnapDetail" : "capture.hint")) }
         if gifSetup {
             top.add(Style.label("GIF", size: 13, weight: .semibold), width: 36)
             let rates = NSPopUpButton()
@@ -82,6 +88,7 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
             bottom.action(.record, title: true, primary: true)
         } else {
             for id: CaptureAction in [.region, .window, .full] { top.action(id, title: true, selected: mode == id) }
+            bottom.compact = bounds.width < 510 && !languageActions.isEmpty
             for id: CaptureAction in [.move, .rect, .ellipse, .arrow, .pen, .text, .block] { bottom.action(id, selected: tool == id) }
             bottom.action(.color).plainColor = ink
             bottom.action(.undo).isEnabled = !marks.isEmpty
@@ -89,10 +96,12 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
             bottom.action(.scroll).isEnabled = marks.isEmpty
             bottom.action(.gif).isEnabled = marks.isEmpty
             bottom.divider()
-            bottom.action(.pin, title: true)
+            bottom.action(.pin, title: !bottom.compact)
             bottom.action(.save); bottom.action(.saveAs); bottom.action(.airDrop)
             bottom.divider()
-            bottom.action(.copy, title: true, primary: true)
+            for action in languageActions where action != primaryAction { bottom.action(action, title: true) }
+            if primaryAction != .copy { bottom.action(.copy) }
+            bottom.action(primaryAction, title: true, primary: true)
         }
         top.divider(); top.action(.close)
         top.placeCentered(in: self, y: 0)
@@ -119,6 +128,7 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
             mode = id; tool = .move
             windowIndex = 0
             selection = id == .full ? bounds : id == .window ? windows.first ?? .zero : .zero
+            if id == .full && automaticText { choose(primaryAction); return }
         case .move, .rect, .ellipse, .arrow, .pen, .text, .block:
             tool = id == tool ? .move : id
         case .undo: _ = marks.popLast()
@@ -148,6 +158,29 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
         refresh()
     }
 
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard active, !gifSetup, !selecting, editing == nil, !selection.isEmpty,
+              selection.contains(convert(event.locationInWindow, from: nil)) else { return nil }
+        let menu = NSMenu()
+        let region = selection
+        func add(_ action: CaptureAction, hint: String? = nil) {
+            menu.addItem(MenuItem(action.label, icon: action.symbol, hint: hint) { [weak self] in
+                guard let self, active, !gifSetup, !selecting, selection == region,
+                      !action.readsText || languageActions.contains(action) else { return }
+                choose(action)
+            })
+        }
+        if !languageActions.isEmpty {
+            for action in languageActions { add(action) }
+            menu.addItem(.separator())
+        }
+        add(.copy, hint: "⌘C"); add(.save, hint: "⌘S"); add(.pin, hint: "⌘P")
+        return menu
+    }
+
+    func recognitionImage() -> CGImage? {
+        CaptureRender.flatten(image, bounds: bounds, selection: selection, marks: marks.filter { $0.action == .block })
+    }
     func flattened() -> CGImage? { CaptureRender.flatten(image, bounds: bounds, selection: selection, marks: marks) }
     func key(_ event: NSEvent) -> Bool {
         if editing != nil { return false }
@@ -164,10 +197,13 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
         guard event.modifierFlags.intersection([.command,.control,.option]).isEmpty else { return false }
         if [36,76].contains(event.keyCode) {
             if let button = window?.firstResponder as? NSButton { button.performClick(nil) }
-            else if let preview { selection = preview; self.preview = nil; refresh() }
+            else if let preview {
+                selection = preview; self.preview = nil
+                if automaticText { choose(primaryAction) } else { refresh() }
+            }
             else if mode == .window && selection.isEmpty { NSSound.beep() }
             else if selection.isEmpty { selection = bounds.insetBy(dx: bounds.width * 0.16, dy: bounds.height * 0.2); mode = .region; refresh() }
-            else { choose(gifSetup ? .record : .copy) }
+            else { choose(gifSetup ? .record : primaryAction) }
             return true
         }
         if mode == .window, !windows.isEmpty, marks.isEmpty, (123...126).contains(event.keyCode) {
@@ -295,7 +331,7 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
         }
         if mode == .window {
             selection = windows.first(where: { $0.contains(anchor) }) ?? .zero
-            if !selection.isEmpty { mode = .region }
+            if !selection.isEmpty { mode = .region; selecting = automaticText }
             refresh(); return
         }
         guard mode == .region else { return }
@@ -337,6 +373,8 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
         guard editing == nil else { return }
         if let draft, draft.points.count > 1 { marks.append(draft) }
         draft = nil
+        let finishText = selecting && active && automaticText &&
+            !moving && resizeHandle == nil && (preview != nil || (selection.width >= 4 && selection.height >= 4))
         if selecting {
             if let preview { selection = preview; self.preview = nil }
             else if selection.width < 4 || selection.height < 4 { selection = original }
@@ -347,7 +385,7 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
             hypot(point.x - anchor.x, point.y - anchor.y) < 4
         copyOnRelease = false
         refresh()
-        if shouldCopy { choose(.copy) }
+        if finishText || shouldCopy { choose(primaryAction) }
     }
     func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
         guard !textView.hasMarkedText() else { return false }
@@ -361,6 +399,23 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
         }
         editing?.removeFromSuperview(); editing = nil; draft = nil; window?.makeFirstResponder(self); refresh()
     }
+    // The frozen display image can omit WindowServer shadows. This cue belongs
+    // to the selection overlay only. Export and OCR read the original pixels.
+    private func drawWindowShadow(_ target: CGRect) {
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        let outside = NSBezierPath(rect: bounds)
+        outside.appendRect(target)
+        outside.windingRule = .evenOdd
+        outside.addClip()
+        let shadow = NSShadow()
+        shadow.shadowColor = NSColor.shadowColor.withAlphaComponent(0.55)
+        shadow.shadowBlurRadius = Style.panelRadius
+        shadow.shadowOffset = NSSize(width: 0, height: -4)
+        shadow.set()
+        NSColor.shadowColor.setFill()
+        target.fill()
+    }
     override func draw(_ dirtyRect: NSRect) {
         background.draw(in: bounds, from: .zero, operation: .copy, fraction: 1, respectFlipped: true, hints: nil)
         let mask = NSBezierPath(rect: bounds)
@@ -368,7 +423,11 @@ final class CaptureCanvas: Canvas, NSTextFieldDelegate {
         if active, !target.isEmpty { mask.appendRect(target) }
         mask.windingRule = .evenOdd
         NSColor.black.withAlphaComponent(0.48).setFill(); mask.fill()
+        if selection.isEmpty, let sourceFrame, bounds.intersects(sourceFrame), sourceFrame.intersection(bounds) != preview {
+            drawWindowShadow(sourceFrame)
+        }
         guard active, !target.isEmpty else { return }
+        if preview != nil || windows.contains(target) { drawWindowShadow(target) }
         NSGraphicsContext.saveGraphicsState()
         target.clip()
         marks.forEach { $0.draw() }; draft?.draw()

@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>PimTap</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:Canvas;color:CanvasText;font:14px/1.5 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;color-scheme:light dark}main{max-width:990px;margin:5vh auto;padding:16px}nav,header,footer,.bar,.pair,.choices{display:flex;align-items:center;gap:10px;flex-wrap:wrap}nav{margin:16px 0}.grow{flex:1;min-width:0}button{font:inherit;font-weight:500;cursor:pointer;border:0;background:var(--wash);color:inherit;padding:7px 12px;border-radius:9px}button:hover{background:var(--line)}button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}button:disabled{opacity:.55;cursor:default}.choices{padding:3px;background:var(--wash);gap:2px;border-radius:12px}.choices button{background:transparent}.choices [aria-pressed=true]{background:Canvas;box-shadow:0 1px 4px #0002;font-weight:600}main{--wash:#80808018;--line:#80808040;--muted:#606875;--accent:#085cc3;--paper:#fff;--on:#fff;--surface:#f5f6f8;--tint:#e9f2ff}.scene{background:linear-gradient(150deg,#89b7ef,#e2d9fa 42%,#ffd6b3 64%,#b3b9de);border-radius:22px;padding:44px 16px;color:#1b2533}.panel{max-width:854px;margin:auto;border-radius:19px;box-shadow:0 12px 32px #23334c38;overflow:hidden;background:var(--paper)}header,footer{padding:14px 22px;min-height:64px;background:var(--surface)}header{border-bottom:1px solid var(--line)}footer{border-top:1px solid var(--line);min-height:70px}h1,h2,p{margin:0}h1{font-size:20px;letter-spacing:-.3px}h2{font-size:16px}small,.secondary{font-size:13px;color:var(--muted)}.content{height:416px;overflow:auto;padding:16px 22px}.source{font-size:21px;margin:2px 0 16px;line-height:1.35}.pair{gap:6px;margin-bottom:10px}.pair span{padding:8px;text-align:center;background:var(--wash);border-radius:8px;flex:1}.result{display:block;width:100%;text-align:left;padding:11px 14px;background:transparent;border-radius:10px;font-size:17px;font-weight:400;min-height:84px}.result small{display:block;margin-bottom:4px}.result[aria-pressed=true],.primary{background:var(--accent);color:var(--on)}.primary:hover{background:var(--accent);filter:brightness(1.09)}.result[aria-pressed=true] small{color:inherit}.result+.result{margin-top:4px}.field{display:flex;gap:10px;align-items:center;padding:15px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}.field strong{font-weight:500;margin-left:auto;overflow-wrap:anywhere}.ticket{margin:4px 0 16px;padding:20px;background:var(--tint);border-radius:12px}.ticket p{font-size:24px;margin-top:18px;font-weight:600}.ticket .bar{letter-spacing:2px}.question{padding:11px 15px;background:var(--tint);margin:0 0 12px auto;border-radius:14px;max-width:85%;width:fit-content}.answer{margin-bottom:20px;font-size:16px}.notice{padding:14px;background:var(--surface);border-radius:10px;margin:12px 0}.chat{display:flex;flex-direction:column;gap:8px}.chat .prompt{padding:14px;border:1px solid var(--accent);border-radius:10px;font-size:16px}.hint{min-height:48px;padding:16px 2px;font-size:14px}.center{text-align:center;padding:60px 0 20px}.center h1{margin-bottom:14px}#tip{margin-top:12px}input{accent-color:var(--accent)}label{cursor:pointer}kbd{font:inherit}button,.content{overflow-wrap:anywhere}
+@media(prefers-color-scheme:dark){main{--muted:#bec7d4;--accent:#87bcff;--paper:#21242a;--on:#102445;--surface:#2a2f36;--tint:#2e405a}.scene{color:#f2f4f8;background:linear-gradient(150deg,#385686,#5b476d,#925c46)}}
+@media(max-width:710px){main{padding:8px;margin:0 auto}.scene{padding:15px 5px}header,footer,.content{padding:12px}.content{height:auto;min-height:390px}footer .grow,header .grow{flex-basis:100%}button{padding:8px}.choices{width:100%}.choices button{flex:1}.source{font-size:18px}.field strong{margin-left:0}.ticket p{font-size:20px}}
+@media(prefers-contrast:more){button{outline:1px solid currentColor}.panel{border:2px solid currentColor}}
+</style>
+<main>
+<div class="bar"><h1 class="grow">PimTap</h1><button id="lang"></button></div>
+<nav id="nav"></nav>
+<div class="scene"><section class="panel" id="panel"></section></div>
+<p class="hint" role="status" id="status"></p><small id="tip"></small>
+</main>
+<script>
+// A storyboard with fixed examples. No input capture, storage, clipboard or network access.
+const labels = {
+ checkLines:['核对这两行及发送去向','Review both lines and recipients'],
+ translate:['翻译','Translate'], ocr:['识字','OCR'], chat:['AI 对话','AI chat'], settings:['模型与服务','Models & services'],
+ demo:['离线交互样稿 · 仅用合成样例。输入、发送、复制、保留和时间变化均为演示，不读取屏幕或剪贴板。','Offline storyboard with sample data. Input, sending, copying, retention and time are simulated. No screen or clipboard access.'],
+ compare:['比较三份译文','Compare three translations'], local:['仅本机','On device'], select:['选字','Selection'], shot:['截图','Screenshot'], type:['输入','Typed'],
+ source:['自动检测 · 英语','Auto · English'], target:['简体中文','Simplified Chinese'], apple:['Apple 翻译 · 本机','Apple Translation · On device'], google:['Google 翻译 · translation.googleapis.com','Google Translate · translation.googleapis.com'], model:['qwen4 · 回环服务 127.0.0.1:8000','qwen4 · Loopback 127.0.0.1:8000'],
+ waiting:['尚未发送','Not sent'], send:['发送给 Google 和 qwen4  ⌘↩','Send to Google and qwen4  ⌘↩'], sent:['已模拟发送给 2 个服务','Simulated sending to 2 services'], copy:['复制译文 ↩','Copy translation ↩'], ask:['问 AI…','Ask AI…'], copied:['模拟复制完成','Copy simulated'],
+ transTip:['用 ↑↓ 选择译文，↩ 模拟复制。切换到「仅本机」可试一次发送给两个服务。','Use ↑↓ to select and ↩ to simulate copying. Choose On device to try sending to two services.'], instruction:['AI 指令 · 仅返回译文，保留编号','AI instruction · Return only the translation and preserve identifiers'],
+ correct:['改为 B8','Change to B8'], fixed:['已校对','Edited'], check:['请核对登机口','Check the gate'], booking:['预订号','Booking reference'], original:['复制原文 ↩','Copy text ↩'], next:['翻译所选文字','Translate selection'], selected:['已选 1 行','1 line selected'], both:['已选 2 行','2 lines selected'],
+ ocrTip:['试着把 BB 改成 B8，再翻译。未勾选的预订号不会带入下一步。','Correct BB to B8, then translate. Leave the booking reference unchecked to exclude it.'],
+ resume:['继续上次','Resume last chat'], empty:['新对话','New chat'], now:['本次对话','Current chat'], later:['模拟隔天重开','Simulate next day'], back:['返回译文','Back to translations'], quote:['引用的译文','Quoted translation'], fresh:['当前仅发送新问题','Only the new question will be sent'],
+ remember:['本机保留 7 天','Save locally for 7 days'], turns:['将附最近 2 轮 · 查看上方原文','Includes 2 exchanges shown above'], one:['将附上 1 轮','Includes 1 exchange'], follow:['模拟追问  ⌘↩','Simulate follow-up  ⌘↩'], review:['核对引用与去向','Review quote and destination'], cancel:['取消','Cancel'], confirm:['确认模拟发送','Confirm simulation'],
+ q1:['请帮我写一条英文登机提醒。','Write a short boarding reminder.'], a1:['Your flight is now boarding at Gate B8.','Your flight is now boarding at Gate B8.'], q2:['更简短些，保留登机口。','Shorter, with the gate number.'], a2:['Now boarding at Gate B8.','Now boarding at Gate B8.'], q3:['再加上时间 10:20。','Add the time, 10:20.'], a3:['Boarding at Gate B8 at 10:20.','Boarding at Gate B8 at 10:20.'],
+ choose:['上次对话 · 英文登机提醒','Last chat · Boarding reminder'], newTip:['隔天打开时没有附带历史。点「继续上次」找回昨天的对话。','No history attached. Resume the last chat to recover yesterday’s conversation.'], chatTip:['追问后试试隔天重开。历史保留与自动带入是两个独立选择。','Try reopening the next day. Saving a chat and including it in a request are separate choices.'],
+ quotedTip:['从翻译带入时打开新会话。核对引用前不会发出请求。','A translation starts a new chat. Review the quote before sending.'],
+ profile:['连接示例','Sample connection'], protocol:['协议','Protocol'], address:['请求地址','Request URL'], auth:['认证','Authentication'], none:['无需密钥 · 仅回环服务','No key · Loopback only'], used:['已选用此连接','Used for'], usedBy:['AI 对话、AI 翻译','AI chat and translation'], retention:['问答保留','Chat retention'], erase:['关闭即清除','Clear on close'], note:['此处只切换示例。实际部署需核对协议、端口和模型 ID。回环服务也可能转发数据。','Example only. Check protocol, port and model ID against your deployment. A loopback service may relay data.'],
+};
+const $=id=>document.getElementById(id);
+const pages=['translate','ocr','chat','settings'];
+let en=false,page='translate',entry='select',sent=true,selected=0,corrected=true,booking=false,chat='now',rounds=2,protocol='Chat Completions',save=true;
+let checkingLines=false;
+const t=k=>labels[k]?.[Number(en)]??k;
+const btn=(id,label,style='')=>`<button data-act="${id}" class="${style}">${t(label)}</button>`;
+const choices=(keys,active)=>'<div class="choices">'+keys.map(k=>`<button data-act="${k}" aria-pressed="${k===active}">${t(k)}</button>`).join('')+'</div>';
+const field=(name,value)=>'<div class="field"><span>'+t(name)+'</span><strong>'+value+'</strong></div>';
+const source=()=> 'Now boarding at Gate '+(corrected?'B8':'BB')+'.'+(booking?' · REF X72':'');
+function translations(){
+ const gate=corrected?'B8':'BB';
+ return ['现在请前往 '+gate+' 登机口登机。','正在 '+gate+' 登机口登机。',gate+' 登机口现已开始登机。'].map(v=>v+(booking?' · REF X72':''));
+}
+function show(focus,feedback){
+ const nav=pages.includes(page)?page:'translate';
+ document.documentElement.lang=en?'en':'zh-Hans'; document.title='PimTap · '+t(nav);
+ $('lang').textContent=en?'简体中文':'English'; $('tip').textContent=t('demo');
+ $('nav').innerHTML=choices(pages,nav)+'<span class="grow"></span>'+(page==='translate'?choices(['local','compare'],sent?'compare':'local'):'');
+ let tools='',body='',foot='',tip='';
+ if(page==='translate'){
+  tools=choices(['type','select','shot'],entry);
+  body='<p class="source">'+source()+'</p><div class="pair"><span>'+t('source')+'</span>→<span>'+t('target')+'</span></div>';
+  const values=translations();
+  ['apple','google','model'].forEach((name,i)=>{
+   const ready=sent||i===0;
+   body+=`<button class="result" aria-pressed="${i===selected}" data-act="row${i}" ${ready?'':'disabled'}><small>${t(name)}</small>${ready?values[i]:t('waiting')}</button>`;
+  });
+  foot='<small class="grow">'+t(sent?'sent':'instruction')+'</small>'+btn('quote','ask')+(sent?'':btn('send','send'))+btn('copy','copy'); tip='transTip';
+  if(checkingLines){
+   body='<h2>'+t('checkLines')+'</h2><div class="notice">'+source().replace(' · REF','<br>REF')+'</div>'+field('source',t('target'))+field('google','✓')+field('model','✓')+'<p class="notice">'+t('instruction')+'</p>';
+   foot=btn('cancelLines','cancel')+btn('acceptLines','confirm');tip='checkLines';
+  }
+ }else if(page==='ocr'){
+  tools='<small>Vision · '+t('local')+'</small>';
+  body='<div class="ticket" lang="en"><div class="bar"><b class="grow">SFO　→　LAX</b> PT 082</div><p>Now boarding at Gate B8.</p>REF X72</div>'+
+   '<div class="field"><span class="grow">✓　Now boarding at Gate '+(corrected?'B8':'BB')+'.</span><small>'+t(corrected?'fixed':'check')+'</small>'+(corrected?'':btn('correct','correct'))+'</div>'+
+   '<div class="field"><label><input type="checkbox" id="booking" '+(booking?'checked':'')+'> '+t('booking')+' · REF X72</label></div>';
+  foot='<small class="grow">'+t(booking?'both':'selected')+'</small>'+btn('next','next')+btn('copy','original','primary'); tip='ocrTip';
+ }else if(page==='chat'){
+  const quote=chat==='quote'||chat==='review';
+  tools='<small>'+t('model')+'</small>'+(quote?btn('back','back'):btn('empty','empty'));
+  body='<div class="chat">';tip='chatTip';
+  if(chat==='empty'||chat==='later'){
+   body+='<div class="center"><h1>'+t('empty')+'</h1>'+t('fresh')+'</div>';
+   if(save)body+='<div class="notice bar"><span class="grow">'+t('choose')+'</span>'+btn('resume','resume')+'</div>';
+   tip=save?'newTip':'erase';
+  }else if(quote){
+   body+='<div class="notice"><small>'+t('quote')+'</small><p>'+translations()[selected]+'</p></div><h2>'+t('empty')+'</h2><p class="prompt">'+t('q1')+'</p>';tip='quotedTip';
+  }else{
+   for(let n=1;n<=rounds;n++)body+='<div><p class="question">'+t('q'+n)+'</p><p class="answer"><small>qwen4</small><br>'+t('a'+n)+'</p></div>';
+   if(rounds<3)body+='<small>'+t(rounds===1?'one':'turns')+'</small><div class="prompt">'+t('q'+(rounds+1))+'</div>';
+  }
+  body+='</div>';
+  foot='<small class="grow">'+t(save?'remember':'erase')+'</small>';
+  if(quote)foot+=chat==='review'?btn('cancel','cancel')+btn('confirm','confirm'):btn('review','review');
+  else if(chat==='now')foot+=(save?btn('later','later'):'')+(rounds<3?btn('follow','follow','primary'):'');
+ }else{
+  tools='<small>'+t('profile')+' · qwen4</small>';
+  body=field('protocol',choices(['Chat Completions','Responses'],protocol))+field('address','http://127.0.0.1:8000/v1/'+(protocol==='Responses'?'responses':'chat/completions'))+field('auth',t('none'))+field('used',t('usedBy'))+field('retention',choices(['remember','erase'],save?'remember':'erase'));
+  foot='<small>'+t('note')+'</small>';tip='profile';
+ }
+ $('panel').innerHTML='<header><h1 class="grow">'+t(page)+'</h1>'+tools+'</header><div class="content">'+body+'</div><footer>'+foot+'</footer>';
+ $('status').textContent=feedback||t(tip);
+ if(focus)document.querySelector('[data-act="'+focus+'"]')?.focus({preventScroll:true});
+}
+function act(k){
+ let focus=k,feedback='';
+ checkingLines=false;
+ if(pages.includes(k)){
+  page=k;
+  if(page==='ocr'){corrected=false;booking=false;entry='shot';sent=false;selected=0}
+  if(page==='chat'){chat='now';rounds=2}
+ }else if(k==='type'||k==='select'||k==='shot'){entry=k;sent=false;selected=0;corrected=true;booking=false}
+ else if(k==='compare'||k==='local'){sent=k==='compare';selected=0}
+ else if(k.startsWith('row'))selected=Number(k.slice(-1));
+ else if(k==='send'&&booking){checkingLines=true;focus='cancelLines'}
+ else if(k==='cancelLines'){focus='send'}
+ else if(k==='acceptLines'||k==='send'){sent=true;focus='row'+selected}
+ else if(k==='copy'){feedback=t('copied')+' · '+(page==='ocr'?source():translations()[selected]);focus=page==='ocr'?'copy':'row'+selected}
+ else if(k==='correct'){corrected=true;focus='next'}
+ else if(k==='next'||k==='back'){page='translate';focus='row'+selected}
+ else if(k==='quote'){chat='quote';page='chat';focus='back'}
+ else if(k==='review'){chat='review';focus='cancel'}
+ else if(k==='cancel'){chat='quote';focus='review'}
+ else if(k==='confirm'){chat='now';rounds=1;focus='empty'}
+ else if(k==='follow'){rounds++;focus='empty'}
+ else if(k==='empty'||k==='later'){chat=k;focus=save?'resume':'chat'}
+ else if(k==='resume'){chat='now';focus='empty'}
+ else if(k==='remember'||k==='erase')save=k==='remember';
+ else if(k==='Chat Completions'||k==='Responses')protocol=k;
+ show(focus,feedback);
+}
+$('lang').onclick=()=>{en=!en;show()};
+document.addEventListener('click',e=>{const b=e.target.closest('button[data-act]');if(b)act(b.dataset.act)});
+document.addEventListener('change',e=>{if(e.target.id==='booking'){booking=e.target.checked;show();$('booking').focus()}});
+document.addEventListener('keydown',e=>{
+ if(e.isComposing||e.repeat||e.ctrlKey||e.altKey||e.shiftKey)return;
+ const key=e.key;
+ if(checkingLines){
+  if(key==='Escape'||(key==='Enter'&&(e.metaKey||e.target.dataset.act!=='acceptLines'))){e.preventDefault();act('cancelLines')}
+  return;
+ }
+ if(e.metaKey){
+  if(key!=='Enter')return;
+  e.preventDefault();
+  if(page==='translate'&&!sent)act('send');
+  else if(page==='chat'&&chat==='now'&&rounds<3)act('follow');
+  return;
+ }
+ if(page==='translate'&&['ArrowDown','ArrowUp'].includes(key)){
+  e.preventDefault();act('row'+Math.max(0,Math.min(sent?2:0,selected+(key==='ArrowDown'?1:-1))));
+ }else if(key==='Enter'&&['translate','ocr'].includes(page)&&
+          (e.target===document.body||e.target.matches('.result,[data-act="send"],[data-act="copy"]'))){
+  e.preventDefault();act('copy');
+ }else if(chat==='review'&&page==='chat'&&key==='Escape'){e.preventDefault();act('cancel')}
+});
+show();
+</script>
+</html>

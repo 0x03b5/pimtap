@@ -1,12 +1,20 @@
 import AppKit
 
 enum CaptureAction: String, CaseIterable {
-    case region, window, full, close, move, rect, ellipse, arrow, pen, text, block, color, undo
+    case recognize, translate, region, window, full, close, move, rect, ellipse, arrow, pen, text, block, color, undo
     case scroll, gif, pin, save, saveAs, airDrop, copy, minus, plus, done, back, record, pause, resume, stop, replay, retry
+
+    var readsText: Bool { self == .recognize || self == .translate }
+    static func textActions(in preferences: Preferences) -> [Self] {
+        guard LanguageCommand.scan.allowed(preferences) else { return [] }
+        return LanguageCommand.jtfy.allowed(preferences) ? [.recognize, .translate] : [.recognize]
+    }
 
     var label: String { L.text("capture.\(rawValue)") }
     var symbol: String {
         switch self {
+        case .recognize: "text.viewfinder"
+        case .translate: "character.bubble"
         case .region: "viewfinder"
         case .window: "macwindow"
         case .full: "display"
@@ -130,6 +138,7 @@ final class CaptureBar: Canvas {
     private var widest: CGFloat = 0
     private var pendingDivider = false
     private let limit: CGFloat
+    var compact = false
     private var material: NSView?
 
     init(limit: CGFloat = .greatestFiniteMagnitude) {
@@ -218,7 +227,7 @@ final class CaptureBar: Canvas {
         if selected { button.setAccessibilityValue(L.text("capture.selected")) }
         buttons[id] = button
         let width = (text as NSString).size(withAttributes: [.font: button.font!]).width
-        add(button, width: title ? ceil(width) + 42 : 36)
+        add(button, width: title ? ceil(width) + (compact ? 32 : 42) : (compact ? 30 : 36))
         return button
     }
     func placeCentered(in parent: NSView, y: CGFloat) {

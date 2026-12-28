@@ -68,7 +68,13 @@ struct Shortcut: Codable, Hashable, Sendable {
     }
 }
 
-enum HotTarget: Hashable { case launcher, clipboard, capture, item(String) }
+enum HotTarget: Hashable {
+    case launcher, clipboard, capture, language(LanguageCommand), item(String)
+
+    var takesScreenshot: Bool {
+        self == .capture || self == .language(.scan) || self == .language(.jtfy)
+    }
+}
 
 @MainActor
 final class HotKeys {

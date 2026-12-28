@@ -21,6 +21,8 @@ class KeyPanel: NSPanel {
         self.title = title
         isReleasedWhenClosed = false
         level = .floating
+        // Screenshots must preserve the visible page, including when the overlay takes focus.
+        sharingType = .readOnly
         hidesOnDeactivate = false
         becomesKeyOnlyIfNeeded = false
         worksWhenModal = true

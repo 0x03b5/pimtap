@@ -466,7 +466,7 @@ private final class TestAirDropService: NSSharingService {
     settings.windowDidResignKey(blur)
     #expect(!settings.hasCandidate)
     settings.helpDialog = CaptureController.permissionDialog()
-    #expect(!settings.allowsScreenshot)
+    #expect(settings.allowsScreenshot)
     settings.helpDialog = nil
     #expect(settings.allowsScreenshot)
 }
@@ -636,4 +636,112 @@ private final class TestAirDropService: NSSharingService {
     try click(center, count: 1)
     try click(center)
     #expect(actions.isEmpty)
+}
+
+@Test @MainActor func textActionsFinishOnReleaseButOrdinaryCaptureKeepsEditing() throws {
+    _ = NSApplication.shared
+    let size = CGSize(width: 1024, height: 676)
+    let panel = CapturePanel(title: "Test", size: size, floating: true)
+    for primary: CaptureAction in [.copy, .recognize, .translate] {
+        let canvas = CaptureCanvas(image: try sample(), size: size, autoSnap: false)
+        panel.contentView = canvas
+        canvas.primaryAction = primary
+        canvas.languageActions = [.recognize, .translate]
+        var actions: [CaptureAction] = []
+        canvas.perform = { actions.append($0) }
+        func mouse(_ type: NSEvent.EventType, _ point: CGPoint) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(with: type, location: canvas.convert(point, to: nil), modifierFlags: [],
+                timestamp: 0, windowNumber: panel.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+        }
+        let start = CGPoint(x: 150, y: 120), end = CGPoint(x: 430, y: 300)
+        canvas.mouseDown(with: try mouse(.leftMouseDown, start))
+        canvas.mouseUp(with: try mouse(.leftMouseUp, start))
+        #expect(actions.isEmpty)
+        canvas.mouseDown(with: try mouse(.leftMouseDown, start))
+        canvas.mouseDragged(with: try mouse(.leftMouseDragged, end))
+        #expect(actions.isEmpty)
+        canvas.mouseUp(with: try mouse(.leftMouseUp, end))
+        #expect(actions == (primary == .copy ? [] : [primary]))
+        canvas.mouseUp(with: try mouse(.leftMouseUp, end))
+        #expect(actions == (primary == .copy ? [] : [primary]))
+        actions.removeAll()
+        canvas.choose(.full)
+        #expect(actions == (primary == .copy ? [] : [primary]))
+        let area = CGRect(x: 80, y: 90, width: 440, height: 340)
+        canvas.windows = [area]
+        canvas.choose(.window)
+        actions.removeAll()
+        canvas.mouseDown(with: try mouse(.leftMouseDown, start))
+        #expect(actions.isEmpty)
+        canvas.mouseUp(with: try mouse(.leftMouseUp, start))
+        #expect(canvas.selection == area && actions == (primary == .copy ? [] : [primary]))
+    }
+}
+
+@Test @MainActor func normalCaptureOffersTextActionsInToolbarAndContextMenu() throws {
+    _ = NSApplication.shared
+    var prefs = Preferences()
+    #expect(CaptureAction.textActions(in: prefs) == [.recognize, .translate])
+    prefs.setEnabled(false, for: .translation)
+    #expect(CaptureAction.textActions(in: prefs) == [.recognize])
+    prefs.setEnabled(false, for: .recognition)
+    #expect(CaptureAction.textActions(in: prefs).isEmpty)
+    for width in [390, 1024] {
+        let size = CGSize(width: width, height: 676)
+        let panel = CapturePanel(title: "Test", size: size, floating: true)
+        let canvas = CaptureCanvas(image: try sample(), size: size)
+        panel.contentView = canvas
+        canvas.languageActions = [.recognize, .translate]
+        var actions: [CaptureAction] = []
+        canvas.perform = { actions.append($0) }
+        let event = try #require(NSEvent.mouseEvent(with: .rightMouseDown, location: canvas.convert(CGPoint(x: 150, y: 230), to: nil),
+            modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+        #expect(canvas.menu(for: event) == nil)
+        canvas.selection = CGRect(x: 16, y: 90, width: width - 32, height: 320)
+        canvas.refresh()
+        let bar = try #require(canvas.subviews.compactMap { $0 as? CaptureBar }.first { $0.buttons[.copy] != nil })
+        #expect(canvas.bounds.contains(bar.frame) && bar.frame.height <= 86)
+        #expect(bar.buttons[.copy]?.prominent == true)
+        let menu = try #require(canvas.menu(for: event))
+        for action in [CaptureAction.recognize, .translate] {
+            let button = try #require(bar.buttons[action])
+            #expect(button.title == action.label && !button.prominent)
+            button.performClick(nil)
+            let index = try #require(menu.items.firstIndex { $0.title == action.label })
+            menu.performActionForItem(at: index)
+        }
+        #expect(actions == [.recognize, .recognize, .translate, .translate])
+        canvas.choose(.gif)
+        #expect(canvas.menu(for: event) == nil)
+    }
+}
+
+@Test @MainActor func textActionsAcceptAutoSnapOnFirstClickOrReturn() throws {
+    _ = NSApplication.shared
+    let size = CGSize(width: 1024, height: 676)
+    let panel = CapturePanel(title: "Test", size: size, floating: true)
+    for primary: CaptureAction in [.recognize, .translate, .copy] {
+        for keyboard in [false, true] {
+            let canvas = CaptureCanvas(image: try sample(), size: size)
+            panel.contentView = canvas
+            canvas.languageActions = [.recognize, .translate]; canvas.primaryAction = primary
+            canvas.windows = [CGRect(x: 100, y: 120, width: 470, height: 320)]
+            let point = CGPoint(x: 220, y: 240)
+            canvas.previewWindow(at: point)
+            var actions: [CaptureAction] = []
+            canvas.perform = { actions.append($0) }
+            if keyboard {
+                let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                    windowNumber: panel.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
+                #expect(canvas.key(event))
+            } else {
+                func event(_ type: NSEvent.EventType) throws -> NSEvent {
+                    try #require(NSEvent.mouseEvent(with: type, location: canvas.convert(point, to: nil), modifierFlags: [], timestamp: 0,
+                        windowNumber: panel.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+                }
+                canvas.mouseDown(with: try event(.leftMouseDown)); canvas.mouseUp(with: try event(.leftMouseUp))
+            }
+            #expect(canvas.selection == canvas.windows.first && actions == (primary == .copy ? [] : [primary]))
+        }
+    }
 }

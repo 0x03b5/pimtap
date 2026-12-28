@@ -1,15 +1,17 @@
 import Foundation
 
 enum Builtin: String, CaseIterable, Sendable {
-    case calculator, terminal, clipboard, snippets, capture
+    case calculator, terminal, clipboard, snippets, capture, recognition, translation, conversation
 }
 
 extension Preferences {
     func enabled(_ feature: Builtin) -> Bool {
-        disabledFeatures?.contains(feature.rawValue) != true
+        if feature == .conversation && languageServices?.chat == nil { return false }
+        return disabledFeatures?.contains(feature.rawValue) != true
     }
 
     mutating func setEnabled(_ enabled: Bool, for feature: Builtin) {
+        if enabled && feature == .conversation && languageServices?.chat == nil { return }
         var disabled = disabledFeatures ?? []
         if enabled { disabled.remove(feature.rawValue) }
         else { disabled.insert(feature.rawValue) }

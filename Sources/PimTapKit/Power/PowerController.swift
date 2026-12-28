@@ -167,7 +167,7 @@ import PowerSupport
         if command != .stop && launcher?.field.isComposing == true { return }
         ActionReceipt.dismiss()
         switch command {
-        case .invalid, .capture: break
+        case .invalid, .capture, .language: break
         case .wake(let time, let closed):
             guard !transition else { report("power.checking"); return }
             if let time, !closed, duration == nil { start(time, closed: false); return }
@@ -187,9 +187,7 @@ import PowerSupport
             guard !cleaning else { report("power.busy"); return }
             if command == .keyboard && !AXIsProcessTrusted() {
                 alert("power.permission", button: "power.settings") {
-                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-                        NSWorkspace.shared.open(url)
-                    }
+                    SelectionPermission.open()
                 }
                 return
             }
@@ -222,7 +220,7 @@ import PowerSupport
         let detailHeight: CGFloat = permission ? 80 : 40
         let dialog = Dialog(title, size: NSSize(width: 470, height: 138 + detailHeight), confirm: L.text(button), floating: true)
         dialog.addHeading(image: permission ? Style.icon("keyboard", size: 20) : WakePicker.badge,
-                          detail: L.text(message), height: detailHeight)
+                          detail: permission ? L.text(message, AppLocations.current.name, SelectionPermission.name) : L.text(message), height: detailHeight)
         dialog.routeReview()
         present(dialog) { accepted in if accepted { action() } }
     }

@@ -3,6 +3,12 @@ import Darwin
 
 @MainActor
 public final class PimTapDelegate: NSObject, NSApplicationDelegate {
+    private var returnToLanguageSettings = false
+    private var languagePanel: LanguagePanel?
+    private var captureResults = Set<LanguagePanel>()
+    private var selectionRead: Task<Void, Never>?
+    private var languageCleanup: Task<Void, Never>?
+    private var languageDraft: LanguageDraft?
     private let capture = CaptureController()
     private let utilities = PowerController()
     private var status: NSStatusItem?
@@ -39,6 +45,15 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         settings = Settings(store: prefs, keys: hotKeys)
         super.init()
         automation.diagnostics = diagnostics
+        capture.languageActions = { [weak self] in
+            guard let self else { return [] }
+            return CaptureAction.textActions(in: store.value)
+        }
+        capture.recognize = { [weak self] image, translate in
+            self?.presentLanguage(translate ? .translate : .scan, image: image)
+        }
+        settings.launchLanguage = { [weak self] in self?.openLanguage($0) }
+        settings.manageServices = { [weak self] section, profile in self?.presentLanguage(nil, section: section, profile: profile) }
         capture.directory = { [weak self] in self?.store.value.captureDirectory }
         capture.sourceReleased = { [weak self] panel in
             guard let self, panel === launcher.panel, !panel.isKeyWindow else { return }
@@ -102,7 +117,8 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         utilities.launcher = launcher
         utilities.changed = { [weak self] in self?.updateMenu() }
         launcher.runUtility = { [weak self] command in
-            if command == .capture { self?.beginCapture() }
+            if case .language(let action) = command { self?.openLanguage(action) }
+            else if command == .capture { self?.beginCapture(fromLauncher: true) }
             else { self?.utilities.run(command) }
         }
         utilities.observe()
@@ -135,6 +151,8 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         }
         settings.didChangeFeature = { [weak self] feature in
             guard let self else { return }
+            registerLanguageKeys()
+            if [.recognition, .translation, .conversation].contains(feature) { updateMenu() }
             if feature == .capture {
                 if !store.value.enabled(.capture) { capture.clear() }
                 keys.applyCaptureShortcut(store.value)
@@ -156,6 +174,22 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         _ = keys.replace(.launcher, with: store.value.shortcut)
         registerClipKey()
         keys.applyCaptureShortcut(store.value)
+        registerLanguageKeys()
+        if AppLocations.current.development && CommandLine.arguments.contains("--selection-status") {
+            let active = keys.active(.language(.selection)) != nil
+            let status = "Selection shortcut=\(active) accessibility=\(AXIsProcessTrusted()) postEvents=\(CGPreflightPostEventAccess())\n"
+            FileHandle.standardOutput.write(Data(status.utf8))
+        }
+        languageCleanup = Task { [weak self] in
+            while !Task.isCancelled {
+                if let self, !self.store.readOnly, self.store.services.retention > 0,
+                   let archive = await self.store.dialogues.forMaintenance(), !Task.isCancelled,
+                   !self.store.readOnly, self.store.services.retention > 0 {
+                    _ = try? archive.load(days: self.store.services.retention)
+                }
+                do { try await Task.sleep(for: .seconds(3600)) } catch { return }
+            }
+        }
         updateMenu()
         scanApps()
         observeApplications()
@@ -171,12 +205,15 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         for name in [NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
             center.addObserver(self, selector: #selector(sleep), name: name, object: nil)
         }
+        DistributedNotificationCenter.default().addObserver(self, selector: #selector(cancelSelection),
+            name: Notification.Name("com.apple.screenIsLocked"), object: nil)
         // A cold start stays in the menu bar. Only the first interactive launch offers setup.
         if presentSetup { settings.show(.launcherShortcut, firstRun: true) }
     }
 
     public func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if installReminder != nil { focusReminder() }
+        else if let languagePanel { languagePanel.focus() }
         else if capture.active { capture.focusDialog() }
         else if let panel = launcher.openDialog { panel.makeKeyAndOrderFront(nil) }
         else if let clips, clips.panel.isVisible { (clips.dialog ?? clips.panel).makeKeyAndOrderFront(nil) }
@@ -191,6 +228,11 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         try? store.plugins.watchInbox(false)
         if let clips, clips.panel.isVisible { clips.close(resume: false) }
         capture.clear()
+        selectionRead?.cancel()
+        languageCleanup?.cancel()
+        closeCaptureResults()
+        languagePanel?.finished = nil
+        languagePanel?.terminate()
         utilities.shutdown()
         keys.stop()
         bookmarks.stop()
@@ -221,7 +263,16 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
     }
     @objc private func wake() { startRecording() }
 
+    @objc private func cancelSelection() { selectionRead?.cancel() }
+
     @objc private func sleep() {
+        selectionRead?.cancel()
+        returnToLanguageSettings = false
+        languageDraft = nil
+        closeCaptureResults()
+        languagePanel?.finished = nil
+        languagePanel?.terminate()
+        languagePanel = nil
         capture.clear()
         clips?.cancelPendingPaste()
         clipMonitor?.stop()
@@ -272,6 +323,8 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
             preferences: store.value, clipHint: clipKey, clipState: clipState,
             utilities: utilities, updateTitle: settings.updates.menuCheckTitle,
             captureHint: keys.active(.capture)?.display ?? "shot", capture: { [weak self] in self?.beginCapture() },
+            languageHint: { [weak self] in self?.keys.active(.language($0))?.display },
+            language: { [weak self] command in self?.openLanguage(command) },
             showLauncher: { [weak self] in
                 guard let self else { return }
                 if settings.isOpen { settings.focus() }
@@ -301,7 +354,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
                 if let dialog = settings.presentedDialog ?? launcher.openDialog { dialog.makeKeyAndOrderFront(nil); return }
                 settings.updates.check()
             },
-            quit: { NSApp.terminate(nil) }
+            restart: { AppRestart.run() }, quit: { NSApp.terminate(nil) }
         )
     }
 
@@ -310,10 +363,11 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         preferences: Preferences, clipHint: String, clipState: String,
         utilities: PowerController, updateTitle: String,
         captureHint: String = "shot", capture: @escaping () -> Void = {},
+        languageHint: (LanguageCommand) -> String? = { _ in nil }, language: @escaping (LanguageCommand) -> Void = { _ in },
         showLauncher: @escaping () -> Void = {}, toggleClips: @escaping () -> Void = {},
         quickStart: @escaping () -> Void = {}, runUtility: @escaping (PowerCommand) -> Void = { _ in },
         openSettings: @escaping (SettingsPage) -> Void = { _ in }, refresh: @escaping () -> Void = {},
-        checkUpdates: @escaping () -> Void = {}, quit: @escaping () -> Void = {}
+        checkUpdates: @escaping () -> Void = {}, restart: @escaping () -> Void = {}, quit: @escaping () -> Void = {}
     ) -> NSMenu {
         let menu = NSMenu(title: "PimTap")
         menu.addItem(.sectionHeader(title: title))
@@ -332,12 +386,23 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         }
         utilities.addCommands(to: menu, perform: runUtility)
 
+        let commands = LanguageCommand.allCases.filter { $0.allowed(preferences) }
+        if !commands.isEmpty {
+            menu.addItem(.separator())
+            for command in commands {
+                menu.addItem(MenuItem(command.actionTitle, icon: command.symbol, hint: languageHint(command) ?? command.keyword) {
+                    language(command)
+                })
+            }
+        }
+
         menu.addItem(.separator())
         menu.addItem(MenuItem(L.text("pimTapDelegate.settings"), key: ",", icon: SettingsPage.general.symbol) { openSettings(.general) })
         menu.addItem(MenuItem(L.text("pimTapDelegate.quickStart"), icon: "questionmark.circle", hint: "⌘/", action: quickStart))
         menu.addItem(MenuItem(L.text("pimTapDelegate.refreshAppsAndBookmarks"), icon: "arrow.clockwise", action: refresh))
         menu.addItem(MenuItem(updateTitle, icon: "arrow.down.circle", action: checkUpdates))
         menu.addItem(.separator())
+        menu.addItem(MenuItem(L.text("pimTapDelegate.restart"), icon: "arrow.clockwise.circle", action: restart))
         menu.addItem(MenuItem(L.text("pimTapDelegate.quitPimtap"), key: "q", icon: "power", action: quit))
         return menu
     }
@@ -388,6 +453,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func releaseClips() -> Bool {
+        if let languagePanel { languagePanel.focus(); return false }
         if capture.active { capture.focusDialog(); return false }
         // A different command can arrive after the panel closes but before ⌘V.
         clips?.cancelPendingPaste()
@@ -399,6 +465,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func toggleClips(initial: ClipScope = .all) {
+        if let languagePanel { languagePanel.focus(); return }
         if capture.active { capture.focusDialog(); return }
         if let plugin = launcher.pluginProcess { plugin.focus(); return }
         guard store.value.hasClips else { return }
@@ -465,14 +532,160 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         return session.bookmarks.first { $0.id == saved.id }
     }
 
-    private func beginCapture(shortcut: Bool = false) {
+    private func registerLanguageKeys() {
+        for command in LanguageCommand.allCases {
+            let key = command.allowed(store.value) ? command.shortcut(in: store.value) : nil
+            let taken = key != nil && store.value.bindings.contains { $0.shortcut == key }
+            _ = keys.replace(.language(command), with: taken ? nil : key)
+        }
+    }
+
+    private func openLanguage(_ command: LanguageCommand) {
+        guard command.allowed(store.value), !utilities.blockingKeys, !capture.active else { return }
+        if (command == .jtfy || command == .scan), languagePanel != nil {
+            beginCapture(primary: command == .jtfy ? .translate : .recognize)
+            return
+        }
+        if command == .selection, let window = languagePanel, window.session.acceptsSelection {
+            readSelection(reusing: window)
+            return
+        }
+        guard releaseClips() else { return }
+        if let dialog = launcher.openDialog { dialog.makeKeyAndOrderFront(nil); return }
+        if let plugin = launcher.pluginProcess { plugin.focus(); return }
+        guard !launcher.field.isComposing else { return }
+        if settings.isOpen {
+            guard settings.allowsScreenshot, settings.presentedDialog == nil, settings.appEditor == nil, !settings.hasCandidate else { settings.focus(); return }
+            returnToLanguageSettings = true
+            settings.panel.orderOut(nil)
+        }
+        if command == .selection {
+            if launcher.hasSession && !launcher.suspended { launcher.suspendPanel() }
+            readSelection(reusing: nil)
+        } else if command == .jtfy || command == .scan {
+            beginCapture(primary: command == .scan ? .recognize : .translate)
+            if returnToLanguageSettings && !capture.active { restoreLanguageSettings() }
+        } else { presentLanguage(command) }
+    }
+
+    private func readSelection(reusing existing: LanguagePanel?) {
+        guard selectionRead == nil else { return }
+        let front = NSWorkspace.shared.frontmostApplication
+        selectionRead = Task { [weak self] in
+            guard let self else { return }
+            defer { selectionRead = nil }
+            let result = await SelectionReader.read(from: front, monitor: clipMonitor)
+            guard !Task.isCancelled, existing === languagePanel else { return }
+            guard !capture.active, LanguageCommand.selection.allowed(store.value) else {
+                if existing == nil {
+                    if returnToLanguageSettings { restoreLanguageSettings() }
+                    else if launcher.suspended { launcher.resume() }
+                }
+                return
+            }
+            if let existing {
+                guard existing.session.acceptsSelection else { existing.focus(); return }
+                existing.session.applySelection(result)
+                existing.focus()
+            } else {
+                presentLanguage(.selection, selection: result)
+            }
+        }
+    }
+
+    private func restoreLanguageSettings() {
+        guard returnToLanguageSettings else { return }
+        returnToLanguageSettings = false
+        settings.render(keepScroll: true)
+        settings.focus()
+    }
+
+    private func closeCaptureResults() {
+        for result in captureResults { result.finished = nil; result.terminate() }
+        captureResults.removeAll()
+    }
+
+    private func presentLanguage(_ command: LanguageCommand?, selection: SelectionResult? = nil, image: CGImage? = nil, section: ServiceSection = .models, profile: ModelProfile? = nil) {
+        // A normal screenshot can originate over an existing draft or settings.
+        // Keep that session intact and avoid a second writer to chat history.
+        let separate = image != nil && (languagePanel != nil || settings.isOpen || clips?.panel.isVisible == true ||
+            launcher.openDialog != nil || launcher.pluginProcess != nil)
+        if let languagePanel, !separate { languagePanel.focus(); return }
+        let fromSettings = command == nil
+        if fromSettings { settings.panel.orderOut(nil) }
+        else if !separate && launcher.hasSession && !launcher.suspended { launcher.suspendPanel() }
+        let window = LanguagePanel(store: store, command: command, image: image, draft: languageDraft, section: section, profile: profile, captureOnly: separate)
+        if let selection { window.session.applySelection(selection) }
+        window.session.servicesChanged = { [weak self] in self?.registerLanguageKeys(); self?.updateMenu() }
+        if separate { captureResults.insert(window) } else { languagePanel = window }
+        window.session.recapture = { [weak self, weak window] in
+            guard let self, let window, !capture.active, LanguageCommand.scan.allowed(store.value) else { return }
+            let retryTranslation = window.session.translateOnRetry && window.session.lines.isEmpty && LanguageCommand.jtfy.allowed(store.value)
+            let primary: CaptureAction = retryTranslation ? .translate : .recognize
+            guard CGPreflightScreenCaptureAccess() else {
+                window.session.note = L.text("language.screenPermission")
+                self.capture.start(primary: primary)
+                return
+            }
+            window.panel.orderOut(nil)
+            capture.selectionEnded = { [weak window] in
+                guard let window, !window.session.closed else { return }
+                window.focus()
+            }
+            capture.start(autoSnap: store.value.autoSnapEnabled, primary: primary) { [weak window] image, translate in
+                guard let window, !window.session.closed else { return }
+                window.session.recognize(image, translate: translate)
+            }
+        }
+        if separate {
+            window.finished = { [weak self, weak window] _ in
+                if let window { self?.captureResults.remove(window) }
+            }
+            window.focus()
+            return
+        }
+        if command == .chat { languageDraft = nil }
+        window.finished = { [weak self] draft in
+            guard let self else { return }
+            self.languagePanel = nil
+            if let draft {
+                self.languageDraft = draft
+                Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(30))
+                    if self?.languageDraft?.id == draft.id { self?.languageDraft = nil }
+                }
+            }
+            if fromSettings { self.settings.show(self.settings.page) }
+            else if self.returnToLanguageSettings { self.restoreLanguageSettings() }
+            else if self.launcher.suspended { self.launcher.resume() }
+        }
+        window.focus()
+    }
+
+    private func beginCapture(shortcut: Bool = false, fromLauncher: Bool = false, primary: CaptureAction = .copy) {
         guard store.value.enabled(.capture) else { return }
         if capture.active { capture.focusDialog(resumeCapture: true); return }
-        guard !utilities.blockingKeys, !settings.handlesShortcut(.capture), launcher.allowsScreenshot,
-              !launcher.field.isComposing, launcher.pluginProcess == nil, releaseClips() else { return }
-        let source = settings.updates.screenshotWindow ?? (settings.isOpen ? settings.panel : launcher.prepareForScreenshot(keepVisible: shortcut))
-        let menu = menuRabbit?.trackingMenu ?? (source as? FileOpenDialog)?.trackingMenu
-        capture.start(autoSnap: store.value.autoSnapEnabled, including: source, menu: shortcut ? menu : nil)
+        guard !utilities.blockingKeys, !settings.handlesShortcut(.capture) else { return }
+        if shortcut || primary == .copy || languagePanel != nil {
+            clips?.cancelPendingPaste()
+            // Capture shortcuts must leave the source panel and its draft intact.
+            let source = fromLauncher ? launcher.prepareForScreenshot() : (settings.updates.screenshotWindow ?? CaptureWindows.foregroundPanel())
+            let menu = menuRabbit?.trackingMenu ?? (source as? FileOpenDialog)?.trackingMenu
+            capture.start(autoSnap: store.value.autoSnapEnabled, including: source, menu: shortcut ? menu : nil, primary: primary)
+            return
+        }
+        guard launcher.openDialog == nil, !launcher.field.isComposing, launcher.pluginProcess == nil, releaseClips() else { return }
+        if (launcher.hasSession || returnToLanguageSettings), CGPreflightScreenCaptureAccess() {
+            if launcher.hasSession && !launcher.suspended { launcher.suspendPanel() }
+            capture.selectionEnded = { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self, self.languagePanel == nil else { return }
+                    if self.returnToLanguageSettings { self.restoreLanguageSettings() }
+                    else if self.launcher.suspended { self.launcher.resume() }
+                }
+            }
+        }
+        capture.start(autoSnap: store.value.autoSnapEnabled, primary: primary)
     }
 
     private func trigger(_ target: HotTarget) {
@@ -482,10 +695,16 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
             settings.handleRegisteredShortcut(keys.active(target))
             return
         }
-        if let plugin = launcher.pluginProcess { plugin.focus(); return }
-        guard target == .capture || launcher.openDialog == nil, !launcher.field.isComposing else { return }
-        if target != .clipboard, !releaseClips() { return }
+        if !target.takesScreenshot {
+            if let plugin = launcher.pluginProcess { plugin.focus(); return }
+            guard launcher.openDialog == nil, !launcher.field.isComposing else { return }
+            if target != .clipboard, target != .language(.selection), !releaseClips() { return }
+        }
         switch target {
+        case .language(let command) where target.takesScreenshot:
+            guard command.allowed(store.value) else { return }
+            beginCapture(shortcut: true, primary: command == .jtfy ? .translate : .recognize)
+        case .language(let command): openLanguage(command)
         case .clipboard: toggleClips()
         case .capture: beginCapture(shortcut: true)
         case .launcher: launcher.toggle()
@@ -509,6 +728,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
 
     func reconcileKeys() {
         var wanted = Set<HotTarget>([.launcher, .clipboard, .capture])
+        for command in LanguageCommand.allCases { wanted.insert(.language(command)) }
         for binding in store.value.bindings {
             let target = HotTarget.item(binding.target.id)
             guard let key = binding.shortcut, let item = resolve(binding.target), canDirect(item) else { continue }

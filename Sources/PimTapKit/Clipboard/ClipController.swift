@@ -57,7 +57,6 @@ final class ClipController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         panel.delegate = self
         panel.initialFirstResponder = input
         panel.isExcludedFromWindowsMenu = true
-        panel.sharingType = .none
         input.delegate = self
         panel.intercept = { [weak self] in self?.handle($0) ?? false }
         monitor.changed = { [weak self] in self?.changed() }
@@ -147,9 +146,14 @@ final class ClipController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     }
 
     func windowDidResignKey(_ notification: Notification) {
-        // The child owns focus until it is dismissed. Never leave history visible for another run-loop turn.
         guard dialog == nil, panel.attachedSheet == nil else { return }
-        blur()
+        invalidatePasteTarget()
+    }
+
+    func invalidatePasteTarget() {
+        guard panel.isVisible, case .paste = destination else { return }
+        destination = .invalidated
+        footer()
     }
 
     private func blur() {

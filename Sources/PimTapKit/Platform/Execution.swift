@@ -15,6 +15,12 @@ extension PimTapController {
             else if action == .open { enterSelection() }
             return
         }
+        if action == .open, case .utility(let command) = item.object, case .language = command {
+            guard openDialog == nil, (field.editor?.string ?? field.stringValue) == session.text,
+                  store.utilityCommands(session.query).contains(command) else { return }
+            runUtility?(command)
+            return
+        }
         switch action {
         case .editWebsite: showSettings(.websites, item: item)
         case .openWebsite, .searchWebsite, .searchRepositories:

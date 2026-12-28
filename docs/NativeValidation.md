@@ -2,6 +2,20 @@
 
 2026-12-25 · [启动与配置](../README.md) · [原型试验](Validation.md) · [产品验收条件](PRD.md)
 
+## 翻译、识字与连续对话
+
+0.9.0 Beta 1 · macOS 27.3 · 2×。中英文均使用独立偏好、合成登机场景与原生内容视图。拖选过程中不翻译，松手后 Vision 只识别选中的第一行，Apple 自动返回中文。普通截图可从工具栏和选区右键菜单识字或翻译。窄屏的三个主要操作保持在同一行。合成对话与多来源结果用于核对布局，截图翻译使用本机实际译文。
+
+| 场景 | 简体中文 | English |
+| --- | --- | --- |
+| 普通截图 | [浅色](screenshots/language/zh-Hans-capture-actions.png) | [Dark](screenshots/language/en-capture-actions.png) |
+| 窄屏截图 | [浅色](screenshots/language/zh-Hans-capture-compact.png) | [Dark](screenshots/language/en-capture-compact.png) |
+| 自动翻译 | [浅色](screenshots/language/zh-Hans-capture-translated.png) | [Dark](screenshots/language/en-capture-translated.png) |
+| 多来源翻译 | [浅色](screenshots/language/zh-Hans-translate.png) | [Dark](screenshots/language/en-translate.png) |
+| 连续对话 | [浅色](screenshots/language/zh-Hans-chat.png) | [Dark](screenshots/language/en-chat.png) |
+
+用 [NativeSmoke](../Tests/NativeSmoke/LanguageChecks.swift) 的 --language-tools 模式检查菜单、独立快捷键录制、失焦与截图期间的草稿。未覆盖所有编辑器、系统权限组合、VoiceOver 和中文输入法。详见[功能与限制](LanguageTools.md)。
+
 ## 快捷键设置分组
 
 2026-12-28 · macOS 27.3（26C62）· 2×。以原生设置窗口和用户提供的菜单截图为基准。[测试程序](../Tests/NativeSmoke/SettingsImages.swift)使用隔离偏好、示例别名和保存目录。检查简体中文与英文的 738 × 650 pt 浅色侧栏、544 × 510 pt 深色顶部页签。下列截图选取两种布局各一组。测试程序没有打包访达扩展，因此其管理按钮显示为禁用。

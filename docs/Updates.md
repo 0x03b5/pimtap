@@ -15,6 +15,16 @@
 
 更新签名用于验证发布者，与 macOS 的 Developer ID 签名和公证分开。从 0.7.0-beta.5 开始，官方发行流程在发布机上使用固定自签名证书。主程序、访达扩展与 XPC 服务各自的代码身份同时绑定应用标识和证书。首次从临时签名升级可能需要重新授权。无需安装或信任证书，系统仍可能提醒用户确认权限。
 
+## 本机开发签名
+
+在长期使用的开发机上，先运行一次 [`./scripts/setup-dev-signing.swift`](../scripts/setup-dev-signing.swift)。本机登录钥匙串保存专用的 `PimTap Dev Local Signing` 自签名证书和不可导出的私钥。证书有效期 3650 天，仅用于代码签名。初始化将系统 `/usr/bin/codesign` 加入这把私钥的访问列表，不修改系统信任。公开指纹位于 `~/Library/Developer/PimTap/DevSigning/identity.sha1`，文件只用于选择及核对身份。重复配置复用原证书。
+
+正常打包继续使用 `./scripts/package.sh`。[签名脚本](../scripts/package-signing.sh)从内到外校验 XPC、访达扩展和主程序的标识及证书指纹。已配置的证书、指纹或签名要求不可用时，保留原包并检查登录钥匙串是否已解锁。请勿删除证书、私钥或指纹文件来绕过报错。新机器、钥匙串重建或证书更换需要重新授权。未配置的全新开发环境仍可使用临时签名。正式打包不使用此开发身份。
+
+签名切换后先复核选字翻译和截图权限。macOS 27 的选字权限位于「隐私与安全性 → 系统与 App 保护覆盖」，较早系统称为「辅助功能」。进入 AI 对话时系统也可能要求允许读取原有历史密钥。只在确认请求来自自己的开发包时授权。无需重置系统权限或清空本机历史。
+
+构建后运行 [`./Tests/Updates/dev-signing.sh`](../Tests/Updates/dev-signing.sh) 可在隔离副本上改变资源、重新签名，验证新内容仍满足原签名要求。系统是否延续既有授权需要单独实测。
+
 ## 更新来源与签名
 
 日常执行 `./scripts/package.sh` 生成 `build/PimTap Dev.app`。开发版使用 `org.pimtap.app.dev`，单独存储在 `~/Library/Application Support/PimTap Dev/`，不迁移旧设置，也不嵌入 Sparkle。
