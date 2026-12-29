@@ -86,10 +86,15 @@ struct SearchIndex: Sendable {
         self.extra = Text.normalized(extra.joined(separator: " "))
     }
 
-    // The weakest term decides the class, so a match in a path never outranks a title.
     func rank(_ query: Query, allowExtra: Bool = true) -> Int? {
-        if names.contains(query.phrase) { return 1 }
+        match(query, allowExtra: allowExtra)?.rank
+    }
+
+    // A fuzzy term can set the weakest rank even when another term needs metadata.
+    func match(_ query: Query, allowExtra: Bool) -> (rank: Int, usesExtra: Bool)? {
+        if names.contains(query.phrase) { return (1, false) }
         var worst = 2
+        var usesExtra = false
         for word in query.words {
             if names.contains(where: { $0.hasPrefix(word) }) || readings.contains(where: { $0.hasPrefix(word) }) { continue }
             if words.contains(where: { $0.hasPrefix(word) }) {
@@ -97,6 +102,7 @@ struct SearchIndex: Sendable {
             } else if names.contains(where: { $0.contains(word) }) || readings.contains(where: { $0.contains(word) }) {
                 worst = max(4, worst)
             } else if allowExtra && extra.contains(word) {
+                usesExtra = true
                 worst = max(Self.extraRank, worst)
             } else if word.utf8.count >= 4 && fuzzyReadings.contains(where: { $0.contains(word) }) {
                 worst = Self.fuzzyPinyinRank
@@ -104,7 +110,7 @@ struct SearchIndex: Sendable {
                 return nil
             }
         }
-        return worst
+        return (worst, usesExtra)
     }
 }
 
@@ -184,8 +190,8 @@ struct Query: Sendable {
         if !fullText && !normalized.isEmpty, let id = aliases[normalized], id == item.id { return Hit(item, rank: 0) }
         if let suffix, item.kind != .file || item.object.local?.url.pathExtension.lowercased() != suffix { return nil }
         if fullText { return bodyHit && item.kind == .file ? Hit(item, rank: 2) : nil }
-        if let rank = item.index.rank(self, allowExtra: !scope.isSingleLevel) { return Hit(item, rank: rank) }
-        return nil
+        guard let match = item.index.match(self, allowExtra: !scope.isSingleLevel) else { return nil }
+        return Hit(item, rank: match.rank, usesExtra: match.usesExtra)
     }
 
     var groupsBySource: Bool {
@@ -202,14 +208,13 @@ struct Query: Sendable {
             if !scope.isSingleLevel {
                 if (lhs.rank == 0) != (rhs.rank == 0) { return lhs.rank == 0 }
                 if (lhs.item.kind == .entry) != (rhs.item.kind == .entry) { return lhs.item.kind == .entry }
+                if preferAppNames {
+                    let left = lhs.item.kind == .app && !lhs.usesExtra
+                    let right = rhs.item.kind == .app && !rhs.usesExtra
+                    if left != right { return left }
+                }
                 if (lhs.rank == SearchIndex.fuzzyPinyinRank) != (rhs.rank == SearchIndex.fuzzyPinyinRank) {
                     return lhs.rank != SearchIndex.fuzzyPinyinRank
-                }
-                if preferAppNames {
-                    // A path or bundle identifier alone doesn't indicate an app launch.
-                    let left = lhs.item.kind == .app && lhs.rank < SearchIndex.extraRank
-                    let right = rhs.item.kind == .app && rhs.rank < SearchIndex.extraRank
-                    if left != right { return left }
                 }
                 // Explicit priority modes keep match quality first. All modes share the same totals.
                 if mode != .mixed && lhs.rank != rhs.rank { return lhs.rank < rhs.rank }

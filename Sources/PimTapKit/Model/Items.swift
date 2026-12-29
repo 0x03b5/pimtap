@@ -305,9 +305,11 @@ final class Item: Sendable {
 struct Hit: Sendable {
     let item: Item
     let rank: Int
+    let usesExtra: Bool
     var id: String { item.id }
-    init(_ item: Item, rank: Int = 0) {
+    init(_ item: Item, rank: Int = 0, usesExtra: Bool = false) {
         self.item = item
         self.rank = rank
+        self.usesExtra = usesExtra || rank == SearchIndex.extraRank
     }
 }

@@ -53,6 +53,30 @@ import Testing
     #expect(Query("meetinzhong").match(try app("Meeting 中心")) == nil)
 }
 
+@Test func mixedSearchPromotesFuzzyAppNamesAheadOfFiles() throws {
+    let fixture = try Fixture()
+    defer { fixture.remove() }
+    let video = try ProjectFixture.app("腾讯视频", bundle: "test.video", selector: nil, files: fixture)
+    let meeting = try ProjectFixture.app("腾讯会议", bundle: "test.meeting", selector: nil, files: fixture)
+    let file = Item(try #require(DiskObject.read(fixture.file("tenxun-en-dark.png"))))
+    let counts = [file.id: 50, video.id: 3]
+    for scope in [Scope.root, .category(.all)] {
+        let query = Query("tenxun", scope: scope)
+        let hits = try [file, meeting, video].map { try #require(query.match($0)) }
+        #expect(query.ordered(hits, counts: counts).map(\.id) == [video.id, meeting.id, file.id])
+        let alias = try #require(query.match(file, aliases: ["tenxun": file.id]))
+        #expect(query.ordered([hits[1], alias]).first?.id == file.id)
+        #expect(Query("tenxun", mode: .files).ordered(hits).first?.id == file.id)
+    }
+
+    let withKeyword = Item(video.object, title: video.title, subtitle: "", keywords: ["dark"])
+    for term in ["tenxun dark", "dark tenxun"] {
+        let query = Query(term)
+        let hits = try [withKeyword, file].map { try #require(query.match($0)) }
+        #expect(query.ordered(hits).first?.id == file.id)
+    }
+}
+
 @Test func nativeAppsHaveBothNames() throws {
     let apps = AppCatalog.load(roots: [URL(fileURLWithPath: "/System/Applications", isDirectory: true)])
     for (id, terms) in [("com.apple.calculator", ["计算器", "jsq", "calculator"]),
