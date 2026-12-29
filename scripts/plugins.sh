@@ -44,6 +44,7 @@ for name in $plugins; do
     fi
     sources=(Plugins/SDK/*.swift Plugins/"$name"/*.swift "Plugins/Logic/$name.swift"
         $kit/UI/{Panel,Controls,Dialogs,SettingsControls}.swift $kit/Plugins/PluginHTTP.swift)
+    if [[ $name == Chat ]]; then sources+=($kit/Language/ChatImage.swift); fi
     swift scripts/embed-localization.swift $sources > "$stage/EmbeddedStrings.swift"
     swiftc $flags -D PIMTAP_PLUGIN $sources Sources/PimTapLocalization/Localization.swift "$stage/EmbeddedStrings.swift" \
         -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker "$stage/$name.plist" -o "$stage/$name"

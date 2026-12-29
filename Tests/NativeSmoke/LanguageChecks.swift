@@ -443,6 +443,55 @@ extension NativeChecks {
         try await verifyCapture("settings-screen")
     }
 
+    func chatImages() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let store = PreferenceStore(directory: root)
+        let profile = ModelProfile(name: "Local", model: "vision-demo", multimodal: true)
+        try check(store.update { $0.languageServices = LanguageServices(profiles: [profile], chatID: profile.id) }, "isolated image profile")
+        let board = NSPasteboard.withUniqueName()
+        let window = LanguagePanel(store: store, command: .chat, pasteboard: board)
+        let model = window.session, panel = window.panel
+        let clips = ClipController(store: store, board: board)
+        clips.onClose = { _ in window.focus() }
+        defer { clips.close(resume: false); board.releaseGlobally(); window.terminate() }
+        panel.setFrameOrigin(NSPoint(x: -30000, y: -30000))
+        panel.appearance = NSAppearance(named: .aqua)
+        window.focus()
+        func snapshot(_ name: String) async throws {
+            try await Task.sleep(for: .milliseconds(200))
+            try capture(panel.contentView!, "chat-images-" + L.language + "-" + name)
+        }
+        let prompt = L.language == "en" ? "Describe this image." : "请描述这张图片。"
+        try await eventually("question editor has keyboard focus") { window.chatDestination() != nil }
+        let input = panel.firstResponder as! NSTextView
+        input.insertText("draft", replacementRange: input.selectedRange())
+        try check(panel.performKeyEquivalent(with: event(0, flags: .command, chars: "a")) && input.selectedRange().length == 5, "select all in the question")
+        let group = clips.library.saved.groups[0].id
+        try check(clips.library.save(Clip(text: prompt), group: group) != nil, "save fixture snippet")
+        guard let destination = window.chatDestination() else { throw SmokeFailure("missing paste target") }
+        clips.show(destination: destination, initial: .snippets)
+        try await eventually("clipboard gets focus") { clips.panel.isKeyWindow }
+        clips.perform(paste: true)
+        try await eventually("clipboard replaces selection without sending") { model.question == prompt && model.chatTask == nil && !clips.panel.isVisible }
+        let data = try Data(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("docs/PimTap.png"))
+        board.clearContents(); board.setData(data, forType: .png)
+        try check(panel.performKeyEquivalent(with: event(9, flags: .command, chars: "v")) && model.attachment != nil, "Command-V pastes image alongside text")
+        try await snapshot("draft")
+        panel.setContentSize(NSSize(width: 538, height: 430))
+        panel.appearance = NSAppearance(named: .darkAqua)
+        try await snapshot("narrow")
+        panel.setContentSize(NSSize(width: 854, height: 550))
+        model.send()
+        try check(model.review?.attachment != nil && model.chatTask == nil && window.chatDestination() == nil, "review protects the draft")
+        try await snapshot("review")
+        try check(window.handle(event(53)) && model.review == nil && model.attachment != nil, "escape retains attachment")
+        model.settings(.models)
+        try await snapshot("model")
+        print("Scale", panel.backingScaleFactor)
+    }
+
     func chatMarkdown() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

@@ -30,7 +30,15 @@ struct LanguageSurface: View {
                 VStack(alignment: .leading, spacing: 14) {
                     ToolText(review.title).font(.title2.bold())
                     Divider()
-                    ScrollView { ToolText(verbatim: review.body).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(10) }
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 10) {
+                            if let image = review.attachment {
+                                Image(decorative: image.preview, scale: 1).resizable().scaledToFit().frame(maxHeight: 185)
+                                ToolText(L.text("chat.imagePrivacy")).font(.callout).foregroundStyle(.secondary)
+                            }
+                            ToolText(verbatim: review.body).textSelection(.enabled)
+                        }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
+                    }
                         .background(Color(nsColor: .textBackgroundColor)).frame(maxHeight: .infinity)
                     HStack {
                         ToolText(L.text("language.cancelHint")).font(.callout).foregroundStyle(.secondary)
@@ -45,6 +53,7 @@ struct LanguageSurface: View {
         .onAppear {
             let focus = $editing
             model.focusEditor = { focus.wrappedValue = true }
+            model.questionFocused = { focus.wrappedValue }
             editing = model.page == .chat || (model.page == .translate && model.original.isEmpty)
         }
         .onChange(of: model.page) { _, page in editing = page == .chat || (page == .translate && model.original.isEmpty) }

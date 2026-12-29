@@ -20,23 +20,32 @@ struct LanguageRequest: Sendable {
     let review: String
     let stream: Bool
 
-    init(profile: ModelProfile, key: String?, question: String, context: [DialogueTurn] = []) throws {
+    init(profile: ModelProfile, key: String?, question: String, context: [DialogueTurn] = [], image: ChatImage? = nil) throws {
         try profile.validate(key: key)
-        guard let url = profile.endpoint, !question.cleaned.isEmpty else { throw LanguageIssue.invalid }
+        guard image == nil || profile.supportsImages else { throw LanguageIssue.imageUnsupported }
+        guard let url = profile.endpoint, !question.cleaned.isEmpty || image != nil else { throw LanguageIssue.invalid }
         var messages = context.flatMap { [["role":"user", "content":$0.question], ["role":"assistant", "content":$0.answer]] }
         messages.append(["role":"user", "content":question])
         guard messages.reduce(0, { $0 + ($1["content"]?.unicodeScalars.count ?? 0) }) <= profile.budget else { throw LanguageIssue.tooLong }
         var payload: [String: Any] = ["model": profile.model, "stream":profile.streaming]
-        switch profile.api {
-        case .completions: payload["messages"] = messages
-        case .responses: payload["input"] = messages; payload["store"] = false
+        let responses = profile.api == .responses
+        var wire: [[String: Any]] = messages
+        if let image {
+            let url = "data:image/png;base64," + image.png.base64EncodedString()
+            var parts: [[String: Any]] = []
+            if !question.cleaned.isEmpty { parts.append(["type": responses ? "input_text" : "text", "text": question]) }
+            if responses { parts.append(["type": "input_image", "image_url": url]) }
+            else { parts.append(["type": "image_url", "image_url": ["url": url]]) }
+            wire[wire.count - 1]["content"] = parts
         }
+        payload[responses ? "input" : "messages"] = wire
+        if responses { payload["store"] = false }
         var post = try Self.post(url, payload)
         if let key { post.setValue("Bearer " + key, forHTTPHeaderField: "Authorization") }
         request = post
         api = profile.api
         stream = profile.streaming
-        review = profile.destination + "\n\n" + messages.map { message in
+        review = profile.destination + (image.map { "\n" + $0.label } ?? "") + "\n\n" + messages.map { message in
             L.text(message["role"] == "user" ? "language.user" : "language.assistant") + "\n" + (message["content"] ?? "")
         }.joined(separator: "\n\n")
     }

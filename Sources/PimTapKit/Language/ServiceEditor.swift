@@ -126,6 +126,8 @@ struct ServiceEditor: View {
                     SecureField(keyHint, text: $secret).disabled(removeSecret)
                 }
             }
+            Toggle(L.text("chat.multimodal"), isOn: SwiftUI.Binding(get: { profile.supportsImages }, set: { profile.multimodal = $0 }))
+                .toggleStyle(.checkbox)
             if profile.local { Toggle(L.text("language.noKey"), isOn: $removeSecret) }
             ToolText(profile.endpoint?.absoluteString ?? L.text("language.error.address")).textSelection(.enabled).font(.callout)
             ToolText(L.text(profile.local ? "language.localHelp" : "language.remoteHelp")).font(.callout).foregroundStyle(.secondary)

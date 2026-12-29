@@ -34,7 +34,7 @@ final class PluginMain: NSObject, NSApplicationDelegate {
             Task { @MainActor [weak self] in
                 guard let window = self?.panel else { return }
                 if data.isEmpty { window.finish() }
-                else { (window.childWindows?.last ?? window).makeKeyAndOrderFront(nil) }
+                else { window.receive(data) }
             }
         }
     }

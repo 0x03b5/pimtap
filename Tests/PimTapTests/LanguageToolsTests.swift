@@ -492,7 +492,7 @@ private final class FixtureTransport: URLProtocol, @unchecked Sendable {
 @MainActor @Test func chatSearchRequiresSeparateReviewAndKeepsSourcesOutOfContext() async throws {
     let fixture = try Fixture(); defer { fixture.remove() }
     let store = PreferenceStore(directory: fixture.root)
-    let profile = ModelProfile(name: "Test", base: "http://127.0.0.1/stream", model: "fixture")
+    let profile = ModelProfile(name: "Test", base: "http://127.0.0.1/stream", model: "fixture", multimodal: true)
     let web = WebSearchConfig(provider: .searxng, searxURL: "http://127.0.0.1:8080")
     #expect(store.update { $0.languageServices = LanguageServices(profiles: [profile], chatID: profile.id, webSearch: web) })
     let session = LanguageSession(store: store, command: .chat) {
@@ -503,8 +503,10 @@ private final class FixtureTransport: URLProtocol, @unchecked Sendable {
     session.chat.turns = [DialogueTurn(question: "previous", answer: "history-only")]
     session.question = "current question"
     session.quote = "private quote"
+    session.attach(try chatFixtureImage().png)
     session.searchWeb()
     let first = try #require(session.review)
+    #expect(first.attachment == nil && !first.body.contains("base64"))
     #expect(first.body.contains("current question") && !first.body.contains("private quote") && !first.body.contains("history-only"))
     #expect(session.searchTask == nil && session.chatTask == nil)
     session.review = nil
@@ -512,6 +514,7 @@ private final class FixtureTransport: URLProtocol, @unchecked Sendable {
     let search = try #require(session.searchTask)
     await search.value
     let second = try #require(session.review)
+    #expect(second.attachment != nil && second.attachment?.id == session.attachment?.id)
     #expect(second.body.contains("private quote") && second.body.contains("history-only") && second.body.contains("A search snippet"))
     #expect(session.chatTask == nil && !session.searching)
     session.review = nil
@@ -662,4 +665,83 @@ private final class FixtureTransport: URLProtocol, @unchecked Sendable {
     let windows = [row(45, 3, 12), row(34, 0, 61), row(45, 0, 65), row(45, 0, 66)]
     #expect(SelectionReader.windowID(for: 45, in: windows) == 65)
     #expect(SelectionReader.windowID(for: 66, in: windows) == nil)
+}
+
+private func chatFixtureImage() throws -> ChatImage {
+    let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent().appendingPathComponent("docs/PimTap.png")
+    return try #require(ChatImage(try Data(contentsOf: file)))
+}
+
+@Test func chatImagesRequireExplicitModelSupportAndMatchBothProtocols() throws {
+    let image = try chatFixtureImage()
+    #expect(ChatImage(Data("not an image".utf8)) == nil)
+    let original = ModelProfile(name: "Local", model: "vision-demo")
+    var profile = try JSONDecoder().decode(ModelProfile.self, from: JSONEncoder().encode(original))
+    #expect(!profile.supportsImages)
+    #expect(throws: LanguageIssue.imageUnsupported) { try LanguageRequest(profile: original, key: nil, question: "test", image: image) }
+    profile.multimodal = true
+    #expect(try JSONDecoder().decode(ModelProfile.self, from: JSONEncoder().encode(profile)).supportsImages)
+    typealias Object = [String: Any]
+    for api in ModelProfile.API.allCases {
+        profile.api = api
+        let responses = api == .responses
+        let context = [DialogueTurn(question: "previous", answer: "reply", hadImage: true)]
+        for text in ["describe", ""] {
+            let request = try LanguageRequest(profile: profile, key: nil, question: text, context: context, image: image)
+            let data = try #require(request.request.httpBody)
+            let body = try #require(try JSONSerialization.jsonObject(with: data) as? Object)
+            let messages = try #require(body[responses ? "input" : "messages"] as? [Object])
+            #expect(messages.count == 3 && messages[0]["content"] as? String == "previous")
+            let parts = try #require(messages.last?["content"] as? [Object])
+            #expect(parts.count == (text.isEmpty ? 1 : 2))
+            if !text.isEmpty {
+                #expect(parts[0]["type"] as? String == (responses ? "input_text" : "text"))
+                #expect(parts[0]["text"] as? String == text)
+            }
+            #expect(parts.last?["type"] as? String == (responses ? "input_image" : "image_url"))
+            let item = parts.last?["image_url"]
+            let url = responses ? item as? String : (item as? Object)?["url"] as? String
+            #expect(url == "data:image/png;base64," + image.png.base64EncodedString())
+            #expect(request.review.contains(image.label) && !request.review.contains("base64"))
+        }
+    }
+}
+
+@MainActor @Test func chatImagesReviewRecoveryAndHistory() async throws {
+    let fixture = try Fixture(); defer { fixture.remove() }
+    let store = PreferenceStore(directory: fixture.root)
+    let profile = ModelProfile(name: "Local", model: "vision", multimodal: true)
+    #expect(store.update { $0.languageServices = LanguageServices(profiles: [profile], chatID: profile.id) })
+    let session = LanguageSession(store: store, command: .chat) {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [FixtureTransport.self]
+        return config
+    }
+    let image = try chatFixtureImage()
+    session.attach(image.png)
+    let id = try #require(session.attachment?.id)
+    session.attach(image.png)
+    #expect(session.attachment?.id == id && session.canSubmit)
+    session.send()
+    let stale = try #require(session.review)
+    #expect(stale.attachment?.id == id && session.chatTask == nil)
+    session.review = nil; session.attachment = nil; stale.accept()
+    #expect(session.chatTask == nil && !session.canSubmit)
+    session.attach(image.png); session.send()
+    let attempt = try #require(session.review); session.review = nil; attempt.accept()
+    session.stopChat()
+    #expect(session.attachment == nil && session.pendingImage != nil)
+    session.recover()
+    #expect(session.attachment != nil && session.pendingImage == nil)
+    session.send()
+    let retry = try #require(session.review); session.review = nil; retry.accept()
+    let task = try #require(session.chatTask); await task.value
+    #expect(session.chat.turns.last?.hadImage == true && session.pendingImage == nil && session.context.isEmpty)
+    let history = String(decoding: try JSONEncoder().encode(session.chat), as: UTF8.self)
+    #expect(!history.contains("base64") && history.count < 1000)
+    session.attach(image.png); session.newChat(profile: profile.id, temporary: true)
+    #expect(session.review != nil && session.attachment != nil)
+    session.stopAll()
+    #expect(session.attachment == nil && session.review == nil)
 }

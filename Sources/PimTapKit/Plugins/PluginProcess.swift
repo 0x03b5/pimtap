@@ -18,8 +18,7 @@ extension PluginRelease {
     }
 }
 
-/// The pipe carries only a focus signal. No queries, environment credentials,
-/// user text or pasteboard content are forwarded to a plugin process.
+/// The pipe carries focus and explicit paste signals, never pasteboard content or credentials.
 @MainActor
 final class PluginProcess {
     private let process = Process()
@@ -27,7 +26,9 @@ final class PluginProcess {
     private(set) var running = false
     var onExit: ((Bool) -> Void)?
 
-    init(executable: URL) {
+    let command: PluginCommand
+    init(executable: URL, command: PluginCommand) {
+        self.command = command
         process.executableURL = executable
         process.arguments = ["-AppleLanguages", "(\(L.language))"]
         process.environment = ["PATH": "/usr/bin:/bin", "PIMTAP_LANGUAGE": L.language]
@@ -50,6 +51,14 @@ final class PluginProcess {
         running = true
     }
     func focus() { try? input.fileHandleForWriting.write(contentsOf: Data([1])) }
+    func pasteFromHistory(_ clip: Clip) -> Bool {
+        guard running, command.id == "org.pimtap.chat", command.version >= 3,
+              ClipBoard.write(clip, to: .general, rich: false) else { return false }
+        // Bind this explicit action to the item just written. Never send its bytes over the pipe.
+        let count = UInt64(NSPasteboard.general.changeCount).littleEndian
+        let signal = withUnsafeBytes(of: count) { Data([2]) + Data($0) }
+        return (try? input.fileHandleForWriting.write(contentsOf: signal)) != nil
+    }
     func disconnect() { try? input.fileHandleForWriting.close() }
     func stop() {
         onExit = nil
@@ -66,7 +75,7 @@ extension PimTapController {
         do {
             let url = try registry.executable(for: release)
             try release.verifyCode(at: url)
-            let plugin = PluginProcess(executable: url)
+            let plugin = PluginProcess(executable: url, command: command)
             plugin.onExit = { [weak self, weak plugin] success in
                 guard let self, let plugin, pluginProcess === plugin else { return }
                 pluginProcess = nil

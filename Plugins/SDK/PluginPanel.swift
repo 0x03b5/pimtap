@@ -32,6 +32,24 @@ class PluginPanel: KeyPanel, NSWindowDelegate {
 
     func windowShouldClose(_ sender: NSWindow) -> Bool { finish(); return false }
 
+    // A pipe read can split one paste request or combine it with focus signals.
+    private var signals = Data()
+
+    func receive(_ bytes: Data, board: NSPasteboard = .general) {
+        signals.append(bytes)
+        while let action = signals.first {
+            let size = action == 2 ? 9 : 1
+            guard signals.count >= size else { return }
+            (childWindows?.last ?? self).makeKeyAndOrderFront(nil)
+            if action == 2 {
+                let count = signals.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 1, as: UInt64.self) }
+                if UInt64(board.changeCount) == UInt64(littleEndian: count) { pasteFromHistory(from: board) }
+            }
+            signals.removeFirst(size)
+        }
+    }
+    func pasteFromHistory(from board: NSPasteboard) {}
+
     func finish() {
         stop()
         let callback = onClose

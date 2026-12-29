@@ -1,14 +1,17 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 @MainActor
 final class LanguagePanel: NSObject, NSWindowDelegate {
     let panel: KeyPanel
     let session: LanguageSession
+    private let pasteboard: NSPasteboard
     var finished: ((LanguageDraft?) -> Void)?
 
     init(store: PreferenceStore, command: LanguageCommand?, image: CGImage? = nil, draft: LanguageDraft? = nil,
-         section: ServiceSection = .models, profile: ModelProfile? = nil, captureOnly: Bool = false) {
+         section: ServiceSection = .models, profile: ModelProfile? = nil, captureOnly: Bool = false, pasteboard: NSPasteboard = .general) {
+        self.pasteboard = pasteboard
         session = LanguageSession(store: store, command: command, draft: draft)
         session.captureOnly = captureOnly
         session.settingsSection = section
@@ -36,9 +39,51 @@ final class LanguagePanel: NSObject, NSWindowDelegate {
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(lock),
             name: NSWorkspace.screensDidSleepNotification, object: nil)
         panel.intercept = { [weak self] event in self?.handle(event) ?? false }
+        session.chooseImage = { [weak self] in self?.chooseImage() }
         session.close = { [weak self] in self?.terminate() }
         if let image { session.recognize(image, translate: command == .translate) }
     }
+    private func chooseImage() {
+        guard acceptsChatPaste, session.activeProfile?.supportsImages == true else { return }
+        let picker = NSOpenPanel()
+        picker.allowedContentTypes = [.image]
+        picker.beginSheetModal(for: panel) { [weak self] result in
+            guard let self, !session.closed else { return }
+            session.focusEditor?()
+            if result == .OK, let url = picker.url { session.attach(ChatImage.file(url)) }
+        }
+    }
+
+    var acceptsChatPaste: Bool {
+        !session.closed && session.page == .chat && session.review == nil && !session.searching &&
+            !session.isComposing() && panel.attachedSheet == nil
+    }
+
+    func chatDestination() -> ClipController.Destination? {
+        guard panel.isKeyWindow, acceptsChatPaste, session.questionFocused(), let editor = panel.firstResponder as? NSTextView,
+              editor.isEditable else { return nil }
+        let chat = session.chat.id, selection = editor.selectedRange(), draft = editor.string
+        return .chat { [weak self, weak editor] clip in
+            guard let self, let editor, acceptsChatPaste, session.chat.id == chat, editor.window === panel,
+                  editor.isEditable, editor.string == draft, session.question == draft else { return false }
+            if let png = clip.png { session.attach(png) }
+            else { editor.insertText(clip.text, replacementRange: selection) }
+            return true
+        }
+    }
+
+    func pasteImage(from board: NSPasteboard) -> Bool {
+        guard acceptsChatPaste, session.questionFocused() else { return false }
+        let enabled = session.activeProfile?.supportsImages == true
+        if ChatImage.paste(from: board, enabled: enabled, receive: session.attach) { return true }
+        if let raw = board.string(forType: .fileURL), let url = URL(string: raw), url.isFileURL,
+           UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true {
+            session.attach(enabled ? ChatImage.file(url) : nil)
+            return true
+        }
+        return false
+    }
+
     private func updateTitle() {
         panel.title = switch session.page {
         case .chat: LanguageCommand.chat.title
@@ -67,7 +112,7 @@ final class LanguagePanel: NSObject, NSWindowDelegate {
         } else { terminate() }
     }
     private var canKeepDraft: Bool {
-        session.config.keepDraft && session.savesHistory && !session.question.isEmpty && session.quote.isEmpty &&
+        session.attachment == nil && session.config.keepDraft && session.savesHistory && !session.question.isEmpty && session.quote.isEmpty &&
             session.history.first?.id == session.chat.id && !session.external
     }
     func terminate() {
@@ -88,6 +133,8 @@ final class LanguagePanel: NSObject, NSWindowDelegate {
             if escape || enter { session.review = nil; return true }
             return false
         }
+        if (session.page == .chat || session.page == .settings),
+           panel.handleTextShortcut(event, pasteImage: { self.pasteImage(from: self.pasteboard) }) { return true }
         if flags == .command && event.keyCode == 13 { requestClose(); return true }
         if escape {
             if session.speaking != nil { session.stopSpeech() }

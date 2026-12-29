@@ -428,6 +428,14 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
                     clipMonitor = nil
                 }
             }
+            if let languagePanel {
+                if resume { languagePanel.focus() }
+                return
+            }
+            if let plugin = launcher.pluginProcess {
+                if resume { plugin.focus() }
+                return
+            }
             if fromSettings && resume { settings.show(.clips) }
             else if launcher.suspended {
                 if resume { launcher.resume() } else { launcher.dismiss(restore: false) }
@@ -465,17 +473,31 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func toggleClips(initial: ClipScope = .all) {
-        if let languagePanel { languagePanel.focus(); return }
         if capture.active { capture.focusDialog(); return }
-        if let plugin = launcher.pluginProcess { plugin.focus(); return }
         guard store.value.hasClips else { return }
+        if let clips, clips.panel.isVisible {
+            if let dialog = clips.dialog ?? clips.panel.attachedSheet { dialog.makeKeyAndOrderFront(nil); return }
+            if !clips.view.input.isComposing { clips.close(resume: true) }
+            return
+        }
+        if let languagePanel {
+            guard let destination = languagePanel.chatDestination() else { languagePanel.focus(); return }
+            clipController().show(destination: destination, initial: initial)
+            return
+        }
+        if let plugin = launcher.pluginProcess {
+            guard plugin.command.id == "org.pimtap.chat" else { plugin.focus(); return }
+            let destination: ClipController.Destination = plugin.command.version >= 3 ? .chat { [weak plugin] clip in
+                plugin?.pasteFromHistory(clip) == true
+            } : .copyOnly
+            clipController().show(destination: destination, initial: initial)
+            return
+        }
         if settings.isOpen { settings.focus(); return }
         if let dialog = launcher.openDialog { dialog.makeKeyAndOrderFront(nil); return }
         guard !launcher.executing, !launcher.field.isComposing else { return }
         let clips = clipController()
         guard !clips.view.input.isComposing else { return }
-        if let dialog = clips.dialog ?? clips.panel.attachedSheet { dialog.makeKeyAndOrderFront(nil); return }
-        if clips.panel.isVisible { clips.close(resume: true); return }
         if launcher.hasSession { launcher.suspendPanel() }
         clips.show(allowPaste: true, initial: initial)
     }
@@ -695,10 +717,10 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
             settings.handleRegisteredShortcut(keys.active(target))
             return
         }
-        if !target.takesScreenshot {
+        if !target.takesScreenshot && target != .clipboard {
             if let plugin = launcher.pluginProcess { plugin.focus(); return }
             guard launcher.openDialog == nil, !launcher.field.isComposing else { return }
-            if target != .clipboard, target != .language(.selection), !releaseClips() { return }
+            if target != .language(.selection), !releaseClips() { return }
         }
         switch target {
         case .language(let command) where target.takesScreenshot:

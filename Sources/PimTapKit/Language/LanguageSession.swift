@@ -14,6 +14,7 @@ final class LanguageSession: ObservableObject {
         let title: String
         let body: String
         let action: String
+        var attachment: ChatImage? = nil
         let accept: () -> Void
     }
     let store: PreferenceStore
@@ -56,6 +57,10 @@ final class LanguageSession: ObservableObject {
     @Published var chat: Dialogue
     @Published var history: [Dialogue] = []
     @Published var question = ""
+    @Published var attachment: ChatImage?
+    @Published var pendingImage: ChatImage?
+    var chooseImage: (() -> Void)?
+    var questionFocused: () -> Bool = { false }
     @Published var quote = ""
     @Published var include = true
     @Published var temporary = false
@@ -311,13 +316,14 @@ final class LanguageSession: ObservableObject {
             let expired = old.retention != config.retention && !chat.turns.isEmpty && !history.contains { $0.id == chat.id }
             if old.chatID != config.chatID || activeProfile?.identity != chat.target || expired {
                 targetID = config.chatID; chat = Dialogue(target: activeProfile?.identity ?? "")
-                reply = ""; pending = ""; failed = false; include = true
+                reply = ""; pending = ""; pendingImage = nil; failed = false; include = true
             }
         }
     }
     func stopAll() {
         stopSpeech()
         closed = true; stopSearch(); stopTranslations(); recognition?.cancel(); chatTask?.cancel(); review = nil
+        attachment = nil; pendingImage = nil; chooseImage = nil
         focusEditor = nil; image = nil; lines.removeAll(); input = nil; history.removeAll()
     }
 }

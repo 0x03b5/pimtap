@@ -6,6 +6,10 @@ Each plugin provides one launcher command and one AppKit panel. PimTap keeps the
 
 Plugins default to Simplified Chinese. When launched from PimTap, they use its interface language. Choose **English** in **Settings → General → Language**, quit and reopen PimTap, then launch the plugin again.
 
+AI Quick Chat version 3 adds a **Multimodal model** checkbox below the model name. It defaults to off and applies to this window. Enable it to paste one image with ⌘V or **Paste Image**. Remove the image or press ⌘↩ to review the image, text and HTTPS destination before confirming. The service may retain content or charge fees. Follow-ups omit previous images. Copy image content because the plugin has no file access.
+
+Press ⌥V (or your custom clipboard shortcut), choose a history item or snippet and press Return to copy it to the system clipboard and insert it into the question. Older plugins support copy only. Press ⌘V back in the question field. ⌘C, ⌘X and ⌘A use standard editing actions.
+
 ## Try a local market
 
 On macOS with Swift 6 command line tools, run these commands from the project root.
@@ -76,6 +80,6 @@ Normal builds pin the [GitHub URL and public key](../Sources/PimTapKit/Plugins/M
 
 ## File format and runtime boundaries
 
-[Version 1 of the format](../Sources/PimTapKit/Plugins/PluginFormat.swift) uses a signed JSON catalog. Each binary property list package contains a signed release record and an executable of up to 16 MiB. The record binds the command, author, version, architecture, network declaration, size, and SHA-256 digest. The host verifies the record and contents, then checks the macOS signature, identifier, and sandbox entitlements before launch. The SDK receives only focus and disconnect signals from the host.
+[Version 1 of the format](../Sources/PimTapKit/Plugins/PluginFormat.swift) uses a signed JSON catalog. Each binary property list package contains a signed release record and an executable of up to 16 MiB. The record binds the command, author, version, architecture, network declaration, size, and SHA-256 digest. The host verifies the record and contents, then checks the macOS signature, identifier, and sandbox entitlements before launch. The SDK receives focus and disconnect signals. Only when the user requests a paste into AI Quick Chat version 3 or later does the host also send a paste signal and the clipboard change count. Text, images and credentials stay out of the pipe.
 
 PimTap stores local plugins under `Plugins.noindex` in the app data directory. Manual imports and updates require confirmation. If you enable automatic import, PimTap checks `Inbox` on startup and whenever the directory changes. It skips installed IDs and retains successfully imported files with an `.imported` suffix. Enable each new installation and update manually. Removal deletes the local executable and activation record and preserves the original imported package.

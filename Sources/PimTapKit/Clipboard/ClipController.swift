@@ -30,6 +30,7 @@ final class ClipController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     var onChange: (() -> Void)?
     enum Destination {
         case copyOnly, needsAccess, paste(PasteTarget), invalidated
+        case chat((Clip) -> Bool)
 
         @MainActor static func capture(_ options: ClipOptions) -> Self {
             if let target = PasteTarget(options) { return .paste(target) }
@@ -151,7 +152,11 @@ final class ClipController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     }
 
     func invalidatePasteTarget() {
-        guard panel.isVisible, case .paste = destination else { return }
+        guard panel.isVisible else { return }
+        switch destination {
+        case .paste, .chat: break
+        default: return
+        }
         destination = .invalidated
         footer()
     }
@@ -291,7 +296,7 @@ final class ClipController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         let copyDefault: Bool
         switch destination {
         case .copyOnly: copyDefault = true
-        case .needsAccess, .paste, .invalidated: copyDefault = false
+        case .needsAccess, .paste, .chat, .invalidated: copyDefault = false
         }
         view.copy.title = copyDefault ? L.text("clipController.copy") : L.text("clipController.copyC")
         view.copy.currentlySelected = copyDefault
@@ -306,6 +311,7 @@ final class ClipController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         view.paste.isHidden = true
         view.enablePaste.isHidden = true
         if case .paste = destination { view.paste.isHidden = hideActions }
+        if case .chat = destination { view.paste.isHidden = hideActions }
         if case .needsAccess = destination { view.enablePaste.isHidden = hideActions }
     }
 
@@ -319,6 +325,13 @@ final class ClipController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         case .needsAccess:
             explainAutoPaste()
             return
+        case .chat(let insert):
+            guard panel.isKeyWindow, insert(clip) else {
+                notice(L.text("clipController.focusChangedClipboardUnchangedPress"))
+                return
+            }
+            close(resume: true)
+            return
         case .paste(let original) where original.matches(options, panelIsKey: panel.isKeyWindow): target = original
         case .paste, .invalidated:
             destination = .invalidated
@@ -328,7 +341,8 @@ final class ClipController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         let board = monitor.board
         guard ClipBoard.write(clip, to: board, rich: rich) else { notice(L.text("clipController.canTWriteToThe")); return }
         let count = board.changeCount
-        close(resume: false)
+        if case .chat = destination { close(resume: true) }
+        else { close(resume: false) }
         guard let target else { return }
         // orderOut returns before the external app necessarily has keyboard focus.
         // Allow the triggering event to finish, then validate and send exactly once.

@@ -417,3 +417,22 @@ private actor MockPluginServer {
     try await Task.sleep(for: .milliseconds(850))
     #expect(market.installed.isEmpty && FileManager.default.fileExists(atPath: url.path))
 }
+
+@Test func quickChatRequiresImageOptInAndReviewsOnlyCurrentImage() throws {
+    let url = "https://example.invalid/v1/chat/completions"
+    let bytes = Data("fixture image".utf8)
+    #expect(throws: ChatRequest.Problem.imageUnsupported) {
+        try ChatRequest(endpoint: url, model: "demo", key: "test", question: "hello", imagePNG: bytes)
+    }
+    let request = try ChatRequest(endpoint: url, model: "demo", key: "fixture-only", question: "", previous: ("old", "reply"),
+                                  multimodal: true, imagePNG: bytes)
+    typealias Object = [String: Any]
+    let data = try #require(request.request.httpBody)
+    let body = try #require(try JSONSerialization.jsonObject(with: data) as? Object)
+    let messages = try #require(body["messages"] as? [Object])
+    #expect(messages.first?["content"] as? String == "old")
+    let parts = try #require(messages.last?["content"] as? [Object])
+    #expect(parts.count == 1 && parts.first?["type"] as? String == "image_url")
+    #expect((parts.first?["image_url"] as? Object)?["url"] as? String == "data:image/png;base64," + bytes.base64EncodedString())
+    #expect(!request.review.contains("fixture-only") && !request.review.contains("base64"))
+}

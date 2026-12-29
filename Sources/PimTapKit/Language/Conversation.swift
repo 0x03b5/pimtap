@@ -1,6 +1,17 @@
 import Foundation
 
 extension LanguageSession {
+    var canSubmit: Bool {
+        if attachment != nil { return activeProfile?.supportsImages == true }
+        return activeProfile != nil && !question.cleaned.isEmpty
+    }
+    func attach(_ data: Data?) {
+        guard !closed, page == .chat, review == nil, !searching else { return }
+        guard activeProfile?.supportsImages == true else { note = L.text("language.error.imageUnsupported"); return }
+        guard attachment == nil else { note = L.text("chat.removeFirst"); return }
+        guard let data, let image = ChatImage(data) else { note = L.text("chat.invalidImage"); return }
+        attachment = image; note = ""; focusEditor?()
+    }
     var savesHistory: Bool { config.retention > 0 && !temporary }
     var needsNewChat: Bool { !chat.turns.isEmpty && !chat.canResume(at: now()) }
     var outgoing: String { quote.cleaned.isEmpty ? question : quote + "\n\n" + question }
@@ -23,7 +34,7 @@ extension LanguageSession {
         catch { note = L.text("language.error.storage"); historyUnavailable = true }
     }
     func remove(_ item: Dialogue?) {
-        let message = item.map { L.text("language.removeBody", String($0.turns.first?.question.prefix(48) ?? "")) }
+        let message = item.map { L.text("language.removeBody", String($0.turns.first?.displayQuestion.prefix(48) ?? "")) }
             ?? L.text("language.removeAllBody")
         confirm(message, action: L.text("language.delete")) { [weak self] in
             guard let self else { return }
@@ -44,6 +55,7 @@ extension LanguageSession {
     }
     func resetChat(_ item: Dialogue? = nil) {
         stopSearch(); stopChat(); external = false; include = true; failed = false
+        attachment = nil; pendingImage = nil
         question = ""; quote = ""; pending = ""; reply = ""; note = ""
         chat = item ?? Dialogue(target: activeProfile?.identity ?? "")
         page = .chat
@@ -55,7 +67,7 @@ extension LanguageSession {
         focusEditor?()
     }
     func leaveChat(_ action: @escaping () -> Void) {
-        if generating || !question.isEmpty || !quote.isEmpty || (!savesHistory && !chat.turns.isEmpty) {
+        if generating || attachment != nil || !question.isEmpty || !quote.isEmpty || (!savesHistory && !chat.turns.isEmpty) {
             confirm(L.text("language.discard"), action: L.text("language.discardButton"), accept: action)
         } else { action() }
     }
@@ -73,20 +85,20 @@ extension LanguageSession {
         }
     }
     func send(results: [WebResult] = []) {
-        guard !searching, !closed, review == nil, !question.cleaned.isEmpty, !generating, page == .chat else { return }
+        guard !searching, !closed, review == nil, (!question.cleaned.isEmpty || attachment != nil), !generating, page == .chat else { return }
         guard let profile = activeProfile else { note = L.text("language.error.noService"); return }
         do {
             let startNew = needsNewChat
             let prompt = results.isEmpty ? outgoing : WebResult.prompt(results, question: outgoing)
             let turns = try chat.context(for: profile, question: prompt, include: include && !startNew)
-            let request = try LanguageRequest(profile: profile, key: LanguageVault.current.key(profile.keyAccount), question: prompt, context: turns)
+            let request = try LanguageRequest(profile: profile, key: LanguageVault.current.key(profile.keyAccount), question: prompt, context: turns, image: attachment)
             guard !closed else { return }
             if startNew != needsNewChat { send(results: results); return }
-            if !results.isEmpty || external || failed || !quote.cleaned.isEmpty {
-                let submitted = outgoing, currentID = chat.id
+            if attachment != nil || !results.isEmpty || external || failed || !quote.cleaned.isEmpty {
+                let submitted = outgoing, currentID = chat.id, imageID = attachment?.id
                 let title = L.text(startNew ? "language.newAfterIdle" : "language.review")
-                review = Review(title: title, body: request.review, action: L.text("language.send")) { [weak self] in
-                    guard let self, !closed, !generating, page == .chat, chat.id == currentID, activeProfile == profile, outgoing == submitted else { return }
+                review = Review(title: title, body: request.review, action: L.text("language.send"), attachment: attachment) { [weak self] in
+                    guard let self, !closed, !generating, page == .chat, chat.id == currentID, activeProfile == profile, attachment?.id == imageID, outgoing == submitted else { return }
                     // A review can stay open across the deadline. Rebuild it without the stale context.
                     if startNew != needsNewChat { send(results: results); return }
                     guard (try? chat.context(for: profile, question: prompt, include: include && !startNew)) == turns else { return }
@@ -102,6 +114,7 @@ extension LanguageSession {
         if startNew { chat = Dialogue(target: chat.target); include = true }
         let token = UUID()
         generation = token
+        pendingImage = attachment; attachment = nil
         pending = outgoing; question = ""; quote = ""; reply = ""; note = ""
         external = false; failed = false; generating = true
         focusEditor?()
@@ -113,7 +126,8 @@ extension LanguageSession {
                     self?.reply = text
                 }
                 guard let self, !Task.isCancelled, generation == token else { return }
-                chat.turns.append(DialogueTurn(question: pending, answer: response, sources: sources.isEmpty ? nil : sources))
+                chat.turns.append(DialogueTurn(question: pending, answer: response, sources: sources.isEmpty ? nil : sources, hadImage: pendingImage == nil ? nil : true))
+                pendingImage = nil
                 chat.updated = now()
                 pending = ""; reply = ""; generating = false; chatTask = nil
                 if savesHistory {
@@ -134,9 +148,10 @@ extension LanguageSession {
     func recover() {
         let recover = { [weak self] in
             guard let self else { return }
+            attachment = pendingImage; pendingImage = nil
             question = pending; pending = ""; reply = ""; external = true; focusEditor?()
         }
-        if question.isEmpty { recover() }
+        if question.isEmpty && attachment == nil { recover() }
         else { confirm(L.text("language.replace"), action: L.text("language.recover"), accept: recover) }
     }
 }

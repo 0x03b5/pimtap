@@ -2314,6 +2314,7 @@ Task { @MainActor in
         else if CommandLine.arguments.contains("--clip-paste") { try await checks.clipPaste() }
         else if CommandLine.arguments.contains("--paths") { try await checks.pathBrowsing() }
         else if CommandLine.arguments.contains("--language-tools") { try await checks.languageTools() }
+        else if CommandLine.arguments.contains("--chat-images") { try await checks.chatImages() }
         else if CommandLine.arguments.contains("--chat-markdown") { try await checks.chatMarkdown() }
         else if CommandLine.arguments.contains("--websites") { try await checks.websites() }
         else if CommandLine.arguments.contains("--appearance") { try await checks.appearance() }

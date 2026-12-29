@@ -4,7 +4,7 @@ import Security
 import LocalAuthentication
 
 enum LanguageIssue: String, LocalizedError {
-    case address, credential, invalid, connection, incomplete, tooLong, noText, storage, noService, searchEmpty, searchFormat, searchAddress
+    case imageUnsupported, address, credential, invalid, connection, incomplete, tooLong, noText, storage, noService, searchEmpty, searchFormat, searchAddress
     var errorDescription: String? { L.text("language.error.\(rawValue)") }
     static func describe(_ error: Error) -> String {
         (error as? LanguageIssue ?? .connection).localizedDescription
@@ -19,6 +19,9 @@ struct ModelProfile: Codable, Identifiable, Equatable, Sendable {
     var base = "http://127.0.0.1:8000/v1"
     var model = ""
     var streaming = true
+    // Missing in older profiles. Never infer image support from a model name.
+    var multimodal: Bool?
+    var supportsImages: Bool { multimodal == true }
     var credential: UUID?
     var budget = 24000
 
@@ -141,6 +144,8 @@ struct DialogueTurn: Codable, Identifiable, Sendable, Equatable {
     let question: String
     let answer: String
     var sources: [WebSource]?
+    var hadImage: Bool?
+    var displayQuestion: String { hadImage == true ? L.text("chat.sentImage") + (question.isEmpty ? "" : "\n" + question) : question }
 }
 
 struct Dialogue: Codable, Identifiable, Sendable, Equatable {
@@ -160,6 +165,7 @@ struct Dialogue: Codable, Identifiable, Sendable, Equatable {
         guard include else { return [] }
         var result: [DialogueTurn] = []
         for exchange in turns.suffix(8).reversed() {
+            if exchange.question.cleaned.isEmpty { continue }
             remaining -= exchange.question.unicodeScalars.count + exchange.answer.unicodeScalars.count
             if remaining < 0 { break }
             result.append(exchange)

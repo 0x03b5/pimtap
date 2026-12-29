@@ -33,6 +33,24 @@ class KeyPanel: NSPanel {
         if floating { isOpaque = false; backgroundColor = .clear }
     }
 
+    // Nonactivating chat windows don't always receive the app's Edit menu actions.
+    func handleTextShortcut(_ event: NSEvent, pasteImage: () -> Bool = { false }) -> Bool {
+        guard let editor = firstResponder as? NSTextView, !editor.hasMarkedText() else { return false }
+        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        let key = event.charactersIgnoringModifiers?.lowercased()
+        if flags == [.command, .shift], key == "z", editor.isEditable { editor.undoManager?.redo(); return true }
+        guard flags == .command else { return false }
+        switch key {
+        case "a": editor.selectAll(nil)
+        case "c": editor.copy(nil)
+        case "x" where editor.isEditable: editor.cut(nil)
+        case "v" where editor.isEditable: if !pasteImage() { editor.paste(nil) }
+        case "z" where editor.isEditable: editor.undoManager?.undo()
+        default: return false
+        }
+        return true
+    }
+
     func installMaterial(behind view: NSView) {
         let glass = NSVisualEffectView(frame: NSRect(origin: .zero, size: frame.size))
         glass.blendingMode = .behindWindow
