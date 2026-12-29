@@ -71,6 +71,9 @@ final class PimTapController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     var verifyTab: ((Tab) async -> Bool)?
     var onOpen: ((Item, Query?) -> Void)?
     var didLaunch: ((NSRunningApplication) -> Void)?
+    var openApplication: (URL) async throws -> NSRunningApplication = PimTapController.launchApplication
+    var notifyAfterDismiss: @MainActor (String) -> Void = { ActionReceipt.show($0) }
+    var isPrivateSession: () -> Bool = { false }
     var runTerminal: (TerminalApp, String) async throws -> Void = { try await $0.run($1) }
     var openProject: (URL, URL) async throws -> Void = PimTapController.openInIDE
     var openWebPage: (URL, URL?) async throws -> Void = PimTapController.openURL

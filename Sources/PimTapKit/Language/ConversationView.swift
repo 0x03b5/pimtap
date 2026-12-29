@@ -132,9 +132,10 @@ struct ConversationView: View {
                 if !answer.isEmpty {
                     SwiftUI.Button { model.copy(answer) } label: { Image(systemName: "doc.on.doc") }
                         .buttonStyle(.plain).accessibilityLabel(L.text("language.copyAnswer"))
+                        .help(L.text("language.copyAnswer"))
                 }
             }
-            if !answer.isEmpty { ToolText(verbatim: answer).font(.system(size: 16)).textSelection(.enabled) }
+            if !answer.isEmpty { MarkdownView(text: answer, onCopy: model.copy).equatable() }
             else if model.generating { ProgressView().controlSize(.small) }
         }.fixedSize(horizontal: false, vertical: true)
     }

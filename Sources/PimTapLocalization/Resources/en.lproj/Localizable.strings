@@ -420,6 +420,7 @@
 "dialogs.targetChangedSelectAgain" = "Target changed. Select again.";
 "execution.defaultAppFailed" = "File opened. The default app didn’t change. Try Open With again.";
 "execution.actionFailedCheckPermissionsOr" = "Action failed. Check permissions or choose Open With.";
+"execution.appOpenFailed" = "Couldn’t open “{1}”. Check permissions or try again.";
 "execution.canTCopyTheCommand" = "Can’t copy the command. Try again.";
 "execution.canTCopyTheResult" = "Can’t copy the result. Try again.";
 "execution.canTCopyTheUrl" = "Can’t copy the URL. Try again.";
@@ -1586,6 +1587,9 @@
 "language.viewLast" = "View Last Chat";
 "language.newAfterIdle" = "After 30 minutes, sending starts a new chat";
 "language.copyAnswer" = "Copy reply";
+"language.copyCode" = "Copy code";
+"language.taskDone" = "Completed";
+"language.taskPending" = "Not completed";
 "language.replaceKey" = "URL changed. Enter the key again.";
 "language.key" = "API key";
 "language.unchanged" = "Leave blank to keep the saved key";

@@ -189,6 +189,38 @@ extension PimTapController {
                 return
             }
             let opensLauncher = (action == .open || action == .activate) && item.object.local?.isCurrentApplication == true
+            if !opensLauncher, handler == nil, action == .open || action == .activate,
+               let disk = item.object.local, disk.kind == .app {
+                guard disk.isSafeToOpen else {
+                    store.diagnostics.record(.openFailed, kind: item.kind)
+                    failure(L.text("execution.actionFailedCheckPermissionsOr"), direct: direct)
+                    return
+                }
+                let shouldRemember = !direct && canSave(item) && preferences.recentEnabled && !query.isSensitive
+                let shouldRecordOpen = (direct || !session.browsingPath) && !isPrivateSession()
+                let wasPinned = pinned
+                executing = false
+                executionTask = nil
+                finish(restore: false)
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    do {
+                        let launched = try await openApplication(disk.url)
+                        didLaunch?(launched)
+                        if shouldRemember { store.update { $0.remember(disk) } }
+                        if shouldRecordOpen { onOpen?(item, direct ? nil : query) }
+                    } catch {
+                        store.diagnostics.record(.openFailed, kind: item.kind, code: (error as NSError).code)
+                        let message = L.text("execution.appOpenFailed", item.title)
+                        if wasPinned && hasSession {
+                            view.notice(message)
+                        } else {
+                            notifyAfterDismiss(message)
+                        }
+                    }
+                }
+                return
+            }
             let success: Bool
             if opensLauncher {
                 success = true
@@ -327,6 +359,16 @@ extension PimTapController {
         }
     }
 
+    static func launchApplication(_ url: URL) async throws -> NSRunningApplication {
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = true
+        config.createsNewApplicationInstance = false
+        config.promptsUserIfNeeded = false
+        // Opening an existing instance sends a reopen event. Activation alone
+        // can switch the menu bar while leaving the window in the Dock.
+        return try await NSWorkspace.shared.openApplication(at: url, configuration: config)
+    }
+
     static func openInIDE(_ location: URL, _ editor: URL) async throws {
         let config = NSWorkspace.OpenConfiguration()
         config.activates = true
@@ -367,13 +409,7 @@ extension PimTapController {
             } else if let disk = item.object.local {
                 guard disk.isSafeToOpen else { return failed() }
                 if disk.kind == .app {
-                    // Opening an existing instance sends a reopen event. Activation alone
-                    // can switch the menu bar while leaving the window in the Dock.
-                    let config = NSWorkspace.OpenConfiguration()
-                    config.activates = true
-                    config.createsNewApplicationInstance = false
-                    config.promptsUserIfNeeded = false
-                    let launched = try await NSWorkspace.shared.openApplication(at: disk.url, configuration: config)
+                    let launched = try await openApplication(disk.url)
                     didLaunch?(launched)
                 } else {
                     try await openFile(disk.url, handler?.url)

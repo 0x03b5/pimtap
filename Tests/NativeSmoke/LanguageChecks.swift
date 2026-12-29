@@ -442,5 +442,104 @@ extension NativeChecks {
         try await snapshot("compact")
         try await verifyCapture("settings-screen")
     }
+
+    func chatMarkdown() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let store = PreferenceStore(directory: root)
+        let profile = ModelProfile(name: "Local", model: "qwen4")
+        let config = LanguageServices(profiles: [profile], chatID: profile.id, retention: 7)
+        try check(store.update { $0.languageServices = config; $0.searchHome = false }, "isolated markdown chat preferences")
+
+        let editor = LanguagePanel(store: store, command: .chat)
+        let model = editor.session, panel = editor.panel
+        panel.ignoresMouseEvents = true
+        panel.intercept = { _ in true }
+        defer { editor.terminate() }
+
+        let zhReply = """
+        # 多模态 Agent 是什么
+
+        一句话概括：**能同时"看懂、听懂、读通"多种类型的信息，并且能自主规划步骤、调用工具、动手完成任务的 AI 系统。**
+
+        ## 一、多模态 (Multimodal)
+
+        - **图像**：照片、截图、图表、扫描件
+        - **音频**：语音、环境音、音乐
+        - **结构化数据**：`JSON`、表格、数据库与 `snake_case_field`
+
+        关键在于把这些不同形式的数据**对齐到同一套理解空间**里，参见 [示例文档](https://example.com/multimodal)。
+
+        ## 二、Agent (智能体)
+
+        ```
+        感知环境 → 规划/分解任务 → 调用工具执行 → 观察结果 → 调整 → 循环……
+        ```
+
+        > 它具备四个要素：**感知、记忆、规划、行动（工具调用）**。
+
+        ## 三、和"多模态大模型"的区别
+
+        | 维度 | 多模态大模型 | 多模态 Agent |
+        | :--- | :---: | ---: |
+        | **核心能力** | 理解并生成回复 | 自主规划与调用工具 |
+        | **交互方式** | 单次问答 | 闭环执行任务 |
+
+        ```swift
+        struct AgentStep {
+            let tool: String
+            let result: String
+        }
+        ```
+        """
+
+        let enReply = """
+        # What Is a Multimodal Agent?
+
+        In short: **an AI system that reads text, images, and audio while planning steps and calling tools autonomously.**
+
+        ## Key Components
+
+        1. **Perception** — parses screenshots, audio, and `structured_data`
+        2. **Planning** — breaks down goals into executable actions
+          - [x] Verify inputs before tool execution
+          - [ ] Review output against [documentation](https://example.com/agent)
+
+        > The difference is *closed-loop execution*, not ~~single-shot~~ replies.
+
+        | Aspect | Multimodal LLM | Multimodal Agent |
+        | :--- | :---: | ---: |
+        | **Core role** | Answers prompts | Completes tasks |
+        | **Tool use** | Optional | Native loop |
+
+        ```swift
+        func planNextStep(observation: String) -> String { "run_tool" }
+        ```
+        """
+
+        let isEnglish = L.language == "en"
+        model.chat.turns = [
+            DialogueTurn(
+                question: isEnglish ? "Explain what a multimodal agent is." : "什么是多模态 Agent？",
+                answer: isEnglish ? enReply : zhReply
+            )
+        ]
+
+        let variants: [(String, NSAppearance.Name, NSSize)] = [
+            ("light", .aqua, NSSize(width: 854, height: 980)),
+            ("dark", .darkAqua, NSSize(width: 854, height: 760)),
+            ("narrow-light", .aqua, NSSize(width: 538, height: 640)),
+            ("contrast-dark", .accessibilityHighContrastDarkAqua, NSSize(width: 854, height: 760)),
+        ]
+        for (tag, appearance, size) in variants {
+            panel.appearance = NSAppearance(named: appearance)
+            panel.setContentSize(size)
+            panel.contentView?.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(250))
+            guard let content = panel.contentView else { throw SmokeFailure("no chat view") }
+            try capture(content, "chat-markdown-" + L.language + "-" + tag)
+        }
+    }
 }
 #endif

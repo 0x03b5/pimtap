@@ -903,6 +903,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
 extension PimTapDelegate {
     private func connectLearning() {
         launcher.onEnd = { [weak self] in self?.learning.privateSession = false }
+        launcher.isPrivateSession = { [weak self] in self?.learning.privateSession == true }
         session.ranking = { [weak self] query in
             guard let self, !session.fromPath else { return nil }
             return learning.ranking(query)

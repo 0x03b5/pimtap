@@ -419,6 +419,7 @@
 "dialogs.selectReturnOpensOnceWith" = "↑ ↓ 选择，回车仅用它打开这一次。";
 "dialogs.targetChangedSelectAgain" = "目标已变化，请重新选择。";
 "execution.actionFailedCheckPermissionsOr" = "操作没有完成，请检查权限或选择打开方式。";
+"execution.appOpenFailed" = "未能打开“{1}”，请检查权限或重试。";
 "execution.defaultAppFailed" = "文件已打开，默认应用未更改。请重新选择“打开方式”再试。";
 "execution.canTCopyTheCommand" = "未能复制命令，请重试。";
 "execution.canTCopyTheResult" = "未能复制结果，请重试。";
@@ -1586,6 +1587,9 @@
 "language.viewLast" = "查看上次对话";
 "language.newAfterIdle" = "已超过 30 分钟，发送后将新建对话";
 "language.copyAnswer" = "复制回答";
+"language.copyCode" = "复制代码";
+"language.taskDone" = "已完成";
+"language.taskPending" = "未完成";
 "language.replaceKey" = "地址已变更，请重新输入密钥";
 "language.key" = "API 密钥";
 "language.unchanged" = "留空保留原密钥";
