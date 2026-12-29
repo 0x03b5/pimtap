@@ -5,29 +5,34 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>PimTap</title>
         <sparkle:bundleIdentifier>org.pimtap.app</sparkle:bundleIdentifier>
         <item>
-            <title>0.9.0-beta.2</title>
-            <pubDate>Mon, 28 Dec 2026 22:44:33 +0800</pubDate>
-            <link>https://github.com/0x03b5/pimtap/releases/tag/v0.9.0-beta.2</link>
-            <sparkle:channel>beta</sparkle:channel>
-            <sparkle:version>40</sparkle:version>
-            <sparkle:shortVersionString>0.9.0-beta.2</sparkle:shortVersionString>
+            <title>0.9.0</title>
+            <pubDate>Tue, 29 Dec 2026 10:35:06 +0800</pubDate>
+            <link>https://github.com/0x03b5/pimtap/releases/tag/v0.9.0</link>
+            <sparkle:version>41</sparkle:version>
+            <sparkle:shortVersionString>0.9.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[## PimTap 0.9.0 Beta 2 · 构建 40
+            <description sparkle:format="markdown"><![CDATA[## PimTap 0.9.0 · 构建 41
 
-- **朗读原文和译文**。输入文字、选中文字或截图翻译后，点原文右侧或任一译文旁的扬声器，即可听取对应语言的发音。可以在不同来源的译文之间切换试听。
-- 再次点击或按 Esc 停止。修改原文或切换语言时也会停止朗读。
-- 朗读使用 macOS 系统语音，无需配置模型，也不会额外请求翻译服务。缺少对应语音时，可在系统设置中添加。
+- **混合搜索。** 拼音漏输前一个音节末尾的 g 时，匹配应用名称的结果也会排在文件前面。例如输入 `tenxun`，腾讯视频和腾讯会议会排在同名前缀的图片前面。精确别名和范围指令仍然优先。
+- **截图识字与翻译。** 框选屏幕区域即可在本机提取文字或查看译文。普通截图也可以先打码，再从工具栏或右键菜单选择识字或翻译。
+- **翻译与朗读。** 输入文字或在其他应用选中文字后，可以对照 Apple 翻译、Google Cloud Translation 和自定义模型的结果。点扬声器用系统语音朗读原文或译文，按 Esc 停止。Apple 翻译需要 macOS 15 或更高版本及对应语言包。
+- **AI 对话。** 在「设置 → 模型」添加 OpenAI 兼容或 Responses 连接，选择本地或远程模型连续提问。可按需开启本机加密历史和联网搜索。
 
-## PimTap 0.9.0 Beta 2 · Build 40
+截图需要录屏权限，选字翻译需要辅助功能权限。截图图片留在本机，截图翻译会自动将识别出的文字发送给已启用的翻译服务。外部服务可能收费。
 
-- **Read the original and translations aloud**. After typing, selecting text or translating a screenshot, click the speaker beside the original or any translation to hear it in its language. Switch between providers to compare pronunciations.
-- Click again or press Esc to stop. Editing the original or changing languages also stops playback.
-- Playback uses macOS voices. It requires no model setup and sends no extra requests to translation providers. Add missing voices in System Settings.
+## PimTap 0.9.0 · Build 41
+
+- **Mixed search.** Apps matched by fuzzy pinyin now appear above files. For example, typing `tenxun` puts Tencent Video and Tencent Meeting above images whose names start with the same letters. Exact aliases and scope commands still take priority.
+- **Screen OCR and translation.** Select a screen region to extract text locally or view a translation. You can also redact a screenshot before choosing OCR or Translate from the toolbar or context menu.
+- **Translation and speech.** Type or select text in another app to compare translations from Apple Translation, Google Cloud Translation and a custom model. Click the speaker to hear the original or a translation using macOS voices. Press Esc to stop. Apple Translation requires macOS 15 or later and the relevant language packs.
+- **AI Chat.** Add an OpenAI-compatible or Responses connection in Settings → Models and choose a local or remote model for follow-up questions. Encrypted local history and web search are optional.
+
+Screen capture requires Screen Recording permission. Translate Selection requires Accessibility permission. Screenshots stay on your Mac. Screen Translation automatically sends recognized text to the translation services you enable. External services may charge fees.
 ]]></description>
-            <enclosure url="https://github.com/0x03b5/pimtap/releases/download/v0.9.0-beta.2/PimTap-0.9.0-beta.2-x86_64-update.zip" length="6249120" type="application/octet-stream" sparkle:edSignature="F4LBsJOO0l4p7v60L71ZdRVj2loK9Sqigu3OovKm/7se+xu2KKXVuvwVorijYJ5QbFxY9vST5t76jMJFNRI4DA=="></enclosure>
+            <enclosure url="https://github.com/0x03b5/pimtap/releases/download/v0.9.0/PimTap-0.9.0-x86_64-update.zip" length="6249834" type="application/octet-stream" sparkle:edSignature="CnoWTVT5zN1IF09qND8P9d5YOEge3G2xXgpzaMo+e65LqwalFfzf6WBVFyX5U4uTeFbeh19jdtSwxT0Y80yBDA=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: p4kfTrK/ikcr+oGYNSdVbVbij9jh9UIq0ozrrYJbhcTvI5rkD99sIV/SAB8PiqfCS5WdMEeFZICUFcGMYrJ7CA==
-length: 2382
+edSignature: 6G4JrhRfziZNYd/cieD647+/kyUCEXCG4JfTCYQDjUZ/mUK0iJyyeu83IxCG1HDTzcvzjKfHzTEntg+uP1ZOBw==
+length: 3700
 -->
