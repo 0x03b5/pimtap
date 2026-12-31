@@ -170,7 +170,7 @@ struct LanguageSurface: View {
                     .padding(.horizontal, 20).padding(.vertical, 10).background(Color(nsColor: .controlBackgroundColor))
             }
             HStack(alignment: .top, spacing: 8) {
-                TextEditor(text: SwiftUI.Binding(get: { model.original }, set: model.editOriginal))
+                TextEditor(text: SwiftUI.Binding(get: { model.original }, set: { model.editOriginal($0) }))
                     .focused($editing).font(.system(size: 19)).frame(height: 70)
                     .accessibilityLabel(L.text("language.original"))
                     .accessibilityHint(L.text("language.inputHelp"))
