@@ -119,7 +119,13 @@ struct CaptureWindows {
     private var accessAlert: Dialog?
     var sourceReleased: ((NSWindow) -> Void)?
     var directory: () -> URL? = { nil }
+    var screenshotCopied: ((Data) -> String?)?
     var active: Bool { accessAlert != nil || loading != nil || !surfaces.isEmpty || player != nil || picker != nil || saving != nil }
+
+    func copyScreenshot(_ png: Data, to board: NSPasteboard) throws -> String {
+        guard ClipBoard.write(Clip(png: png), to: board, rich: false) else { throw CocoaError(.fileWriteUnknown) }
+        return screenshotCopied?(png) ?? L.text("capture.copied")
+    }
 
     override init() {
         super.init()
@@ -489,8 +495,7 @@ struct CaptureWindows {
                 }
                 let message: String
                 if action == .copy {
-                    guard ClipBoard.write(Clip(png: data), to: .general, rich: false) else { throw CocoaError(.fileWriteUnknown) }
-                    message = L.text("capture.copied")
+                    message = try copyScreenshot(data, to: .general)
                 } else {
                     let filename = CaptureFiles.filename(gif: fps != nil)
                     let chosen = destination

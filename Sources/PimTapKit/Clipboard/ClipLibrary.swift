@@ -6,6 +6,9 @@ struct ClipOptions: Codable, Sendable {
     var count = 200
     var excluded = [String]()
     var shortcut: Shortcut? = .clipboard
+    // Missing in existing preferences. This only changes recording, never paste targets.
+    var unfiltered: Bool?
+    var filtersCopies: Bool { unfiltered != true }
 
     func excludes(_ bundle: String) -> Bool {
         let name = bundle.lowercased()

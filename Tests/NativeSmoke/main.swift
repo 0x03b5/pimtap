@@ -2310,6 +2310,7 @@ Task { @MainActor in
         else if CommandLine.arguments.contains("--reopen") { try await checks.reopen() }
         else if CommandLine.arguments.contains("--routes") { try await checks.routes() }
         else if CommandLine.arguments.contains("--clip-focus") { try await checks.clipFocus() }
+        else if CommandLine.arguments.contains("--clip-recording") { try checks.clipRecording() }
         else if CommandLine.arguments.contains("--clip-access") { try checks.clipAccess() }
         else if CommandLine.arguments.contains("--clip-paste") { try await checks.clipPaste() }
         else if CommandLine.arguments.contains("--paths") { try await checks.pathBrowsing() }

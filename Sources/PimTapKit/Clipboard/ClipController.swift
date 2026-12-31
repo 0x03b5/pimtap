@@ -281,7 +281,8 @@ final class ClipController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
 
     private func footer() {
         let blocked = recordingBlocked
-        let state = options.recording ? (blocked ? L.text("clipController.needsAccess") : L.text("clipController.recording")) : L.text("clipController.paused")
+        let recording = L.text(options.filtersCopies ? "clipController.recording" : "clipController.unfiltered")
+        let state = options.recording ? (blocked ? L.text("clipController.needsAccess") : recording) : L.text("clipController.paused")
         view.status.title = pending && !blocked ? L.text("clipController.updatesR") :
             L.text("clipController.items", rows.count, historyEnabled ? state : L.text("clipController.snippets"))
         view.status.image = blocked ? Style.icon("exclamationmark.triangle", size: 12) : nil
@@ -310,7 +311,14 @@ final class ClipController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         view.copy.isHidden = hideActions
         view.paste.isHidden = true
         view.enablePaste.isHidden = true
-        if case .paste = destination { view.paste.isHidden = hideActions }
+        if case .paste(let target) = destination {
+            view.paste.isHidden = hideActions
+            view.paste.toolTip = target.isWeChat ? L.text("clipController.weChatWindowHelp") : nil
+        } else {
+            view.paste.toolTip = nil
+        }
+        view.paste.setAccessibilityLabel(view.paste.title)
+        view.paste.setAccessibilityHelp(view.paste.toolTip)
         if case .chat = destination { view.paste.isHidden = hideActions }
         if case .needsAccess = destination { view.enablePaste.isHidden = hideActions }
     }
@@ -320,6 +328,7 @@ final class ClipController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         if library.refresh(options) { reload(keeping: clip.id, selectFirst: false) }
         guard current?.id == clip.id else { notice(L.text("clipController.itemExpiredSelectAnother")); return }
         let target: PasteTarget?
+        var inputStamp: PasteTarget.InputStamp?
         switch paste ? destination : .copyOnly {
         case .copyOnly: target = nil
         case .needsAccess:
@@ -332,8 +341,14 @@ final class ClipController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
             }
             close(resume: true)
             return
-        case .paste(let original) where original.matches(options, panelIsKey: panel.isKeyWindow): target = original
-        case .paste, .invalidated:
+        case .paste(let original):
+            if original.isWeChat { inputStamp = PasteTarget.InputStamp() }
+            if (!original.isWeChat || panel.isKeyWindow) && original.matches(options, panelIsKey: panel.isKeyWindow) {
+                target = original
+                break
+            }
+            fallthrough
+        case .invalidated:
             destination = .invalidated
             notice(L.text("clipController.focusChangedClipboardUnchangedPress"))
             return
@@ -350,11 +365,19 @@ final class ClipController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         pendingPaste = Task { [weak self] in
             do { try await Task.sleep(for: .milliseconds(60)) } catch { return }
             guard let self, !Task.isCancelled else { return }
+            while target.isWeChat && !target.readyForPaste() && ContinuousClock.now < deadline {
+                guard target.stillCurrent(board: board, count: count, input: inputStamp) else { break }
+                do { try await Task.sleep(for: .milliseconds(15)) } catch { return }
+            }
+            guard !Task.isCancelled else { return }
             pendingPaste = nil
-            guard ContinuousClock.now < deadline, NSApp.keyWindow == nil,
-                  target.paste(options, board: board, count: count) else {
-                ActionReceipt.show(L.text("clipController.copiedTheTargetOrContent"))
-                return
+            let ready = ContinuousClock.now < deadline && target.readyForPaste() &&
+                target.stillCurrent(board: board, count: count, input: inputStamp)
+            let result = ready ? target.paste(options, board: board, count: count, input: inputStamp, deadline: deadline) : .cancelled
+            switch result {
+            case .requested: break
+            case .cancelled: ActionReceipt.show(L.text("clipController.copiedTheTargetOrContent"))
+            case .unconfirmed: ActionReceipt.show(L.text("clipController.pasteUnconfirmed"))
             }
         }
     }

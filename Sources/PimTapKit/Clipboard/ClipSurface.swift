@@ -56,7 +56,8 @@ private final class ClipRow: Canvas {
         }
         name.stringValue = clip.title.isEmpty ? clip.summary : clip.title
         let source = clip.sourceName ?? clip.source.split(separator: ".").last.map(String.init) ?? ""
-        detail.stringValue = clip.isSnippet ? (clip.title.isEmpty ? clip.kind : clip.summary) : source + " · " + clip.kind
+        detail.stringValue = clip.isSnippet ? (clip.title.isEmpty ? clip.kind : clip.summary) :
+            (source.isEmpty ? clip.kind : source + " · " + clip.kind)
         badge.stringValue = group?.name ?? clip.date.formatted(.relative(presentation: .named).locale(L.locale))
         setAccessibilityLabel([name.stringValue, detail.stringValue, badge.stringValue].joined(separator: L.text("clipDialogs.comma")))
         setAccessibilitySelected(selected)
@@ -167,13 +168,14 @@ final class ClipSurface: Canvas, NSTableViewDelegate, NSTableViewDataSource {
         table.tableColumns.first?.width = scroll.contentSize.width
         bottomLine.place(0, h - 48, w, 1)
         let y = h - 40
-        let right = !enablePaste.isHidden ? w - 134 : (paste.isHidden ? w : w - 80)
+        let pasteWidth = max(78, ceil(paste.intrinsicContentSize.width) + 16)
+        let right = !enablePaste.isHidden ? w - 134 : (paste.isHidden ? w : w - pasteWidth - 2)
         status.place(12, y, min(218, right - 362), 32)
         enablePaste.place(w - 144, y, 132, 32)
         preview.place(right - 336, y, 102, 32)
         edit.place(right - 232, y, 140, 32)
         copy.place(right - 89, y, 78, 32)
-        paste.place(w - 90, y, 78, 32)
+        paste.place(w - pasteWidth - 12, y, pasteWidth, 32)
         notice.place(14, y + 6, w - 28, 22)
         empty.place(10, h/2 - 30, w - 20, 24)
         hint.place(10, h/2 + 1, w - 20, 20)

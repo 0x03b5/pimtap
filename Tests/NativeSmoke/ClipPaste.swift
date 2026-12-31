@@ -20,6 +20,112 @@ final class PasteReceiver: NSTextView {
 }
 
 extension NativeChecks {
+    func clipRecording() throws {
+        let board = NSPasteboard.withUniqueName()
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("PimTapSmoke-" + UUID().uuidString)
+        let store = PreferenceStore(directory: root)
+        let clips = ClipController(store: store, board: board)
+        defer {
+            clips.close(resume: false)
+            clips.monitor.stop()
+            board.releaseGlobally()
+            try? FileManager.default.removeItem(at: root)
+        }
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        try check(store.update { $0.clips.recording = true; $0.clips.excluded = ["org.fixture.Private"] }, "isolated recording preferences")
+        clips.monitor.start()
+        let captureController = CaptureController()
+        captureController.screenshotCopied = clips.monitor.recordScreenshot
+        let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 96, pixelsHigh: 60, bitsPerSample: 8,
+            samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        for x in 0..<96 { for y in 0..<60 {
+            var color = y > 42 - abs(x - 44) / 2 ? [41, 111, 127, 255] : [112 + x, 167 + y, 245, 255]
+            bitmap.setPixel(&color, atX: x, y: y)
+        } }
+        let png = try CaptureFiles.encode([bitmap.cgImage!])
+        _ = try captureController.copyScreenshot(png, to: board)
+        clips.show(allowPaste: false, initial: .history)
+        try check(clips.rows.count == 1 && clips.current?.png == png, "copied screenshot immediately available")
+        try capture(clips.view, "clipboard-shot-" + L.language)
+        clips.close(resume: false)
+        // A synthetic target belonging to this very process can never post a key.
+        // It lets us exercise the visible decision and the final mismatch guard.
+        let target = PasteTarget(app: .current, location: .weChatWindow(39))
+        clips.library.refresh(clips.options, adding: Clip(source: "org.fixture.Editor", text: "Sample"))
+        clips.show(destination: .paste(target), initial: .history)
+        try check(!clips.view.paste.isHidden && !clips.view.copy.currentlySelected &&
+                  clips.view.paste.title == L.text("clipSurface.paste"), "text uses the standard Paste label")
+        try capture(clips.view, "clipboard-window-text-" + L.language)
+        let textCount = board.changeCount
+        clips.panel.sendEvent(event(36, chars: "\r"))
+        try check(clips.panel.isVisible && clips.pendingPaste == nil && board.changeCount == textCount,
+                  "Return rejects a changed text destination before writing")
+        clips.close(resume: false)
+        clips.show(destination: .paste(target), initial: .history)
+        clips.select(1)
+        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+            clips.panel.appearance = NSAppearance(named: appearance)
+            let tag = appearance == .aqua ? "light" : "dark"
+            try capture(clips.view, "clipboard-window-" + L.language + "-" + tag)
+            let paste = clips.view.paste
+            try check(!paste.isHidden && paste.title == L.text("clipSurface.paste") &&
+                      paste.accessibilityLabel() == paste.title && paste.accessibilityHelp() != nil &&
+                      paste.frame.width >= paste.intrinsicContentSize.width && paste.frame.minX > clips.view.copy.frame.maxX,
+                      "image uses the standard Paste label and keeps Copy separate")
+        }
+        let count = board.changeCount
+        clips.view.choose?(1, true)
+        try check(clips.panel.isVisible && clips.pendingPaste == nil && board.changeCount == count,
+                  "double-click rejects changed window before writing")
+        clips.close(resume: false)
+        clips.show(destination: .paste(target), initial: .history)
+        clips.select(1)
+        clips.panel.sendEvent(event(8, flags: .command, chars: "c"))
+        try check(!clips.panel.isVisible && clips.pendingPaste == nil && board.data(forType: .png) == png,
+                  "explicit copy never uses the window action")
+        clips.show(allowPaste: false, initial: .history)
+        for (index, appearance) in [NSAppearance.Name.aqua, .darkAqua].enumerated() {
+            clips.configure()
+            guard let dialog = clips.dialog,
+                  let toggle = dialog.surface.subviews.compactMap({ $0 as? Check }).first(where: { $0.title == L.text("clipDialogs.unfiltered") }),
+                  let field = dialog.surface.subviews.compactMap({ $0 as? NSTextField }).first(where: { $0.isEditable })
+            else { throw SmokeFailure("history controls") }
+            dialog.appearance = NSAppearance(named: appearance)
+            let tag = L.language + (index == 0 ? "-light" : "-dark")
+            try check(toggle.state == .off && field.isEnabled && toggle.accessibilityHelp() != nil, "privacy defaults and help")
+            for _ in 0..<3 { dialog.sendEvent(event(48)) }
+            try check(dialog.firstResponder === toggle, "keyboard navigation reaches unfiltered recording")
+            try capture(dialog.surface, "clipboard-filtered-" + tag)
+            dialog.sendEvent(event(36, chars: "\r"))
+            try check(toggle.state == .on && !field.isEnabled && dialog.isVisible && clips.options.filtersCopies, "Return toggles without saving")
+            try capture(dialog.surface, "clipboard-unfiltered-" + tag)
+            dialog.sendEvent(event(48))
+            try check(dialog.firstResponder === dialog.cancel, "Tab skips inactive app exclusions")
+            dialog.sendEvent(event(48, flags: .shift))
+            try check(dialog.firstResponder === toggle, "Shift-Tab returns to filter choice")
+            dialog.sendEvent(event(49, chars: " "))
+            try check(toggle.state == .off && field.isEnabled && field.stringValue == "org.fixture.Private", "Space restores exclusions")
+            toggle.performClick(nil)
+            if index == 0 {
+                dialog.sendEvent(event(53))
+                try check(clips.dialog == nil && clips.options.filtersCopies, "Escape discards unfiltered recording")
+            } else {
+                dialog.makeFirstResponder(dialog.ok)
+                dialog.sendEvent(event(36, chars: "\r"))
+                let saved = PreferenceStore(directory: root).value.clips
+                try check(!saved.filtersCopies && saved.excluded == ["org.fixture.Private"], "save persists opt-in and preserves exclusions")
+                try check(clips.view.status.title.contains(L.text("clipController.unfiltered")), "history indicates unfiltered mode")
+                clips.configure()
+                guard let reopened = clips.dialog, let restored = reopened.surface.subviews.compactMap({ $0 as? Check })
+                    .first(where: { $0.title == toggle.title }) else { throw SmokeFailure("reopen settings") }
+                try check(restored.state == .on, "restore saved recording mode")
+                restored.performClick(nil)
+                reopened.end(true)
+                try check(clips.options.filtersCopies && clips.options.excludes("org.fixture.Private"), "filters resume with exclusions intact")
+            }
+        }
+    }
+
     // Opt-in with an external editor focused. Never send keys or read its contents.
     func clipFocus() async throws {
         let board = NSPasteboard.withUniqueName()

@@ -242,7 +242,7 @@ extension ClipController {
 
     func configure() {
         guard historyEnabled else { return }
-        let sheet = Dialog(L.text("clipDialogs.clipboardHistory"), size: NSSize(width: 490, height: 344), confirm: L.text("clipDialogs.save"))
+        let sheet = Dialog(L.text("clipDialogs.clipboardHistory"), size: NSSize(width: 520, height: 426), confirm: L.text("clipDialogs.save"))
         let record = Check(L.text("clipDialogs.recordNewCopiesInThe"), value: options.recording) { _ in }
         let days = [1, 3, 7, 14, 30], counts = [50, 100, 200, 500]
         let age = Picker(days.map { L.text("clipDialogs.keepDays", $0) }, selected: days.firstIndex(of: options.days) ?? 2) { _ in }
@@ -252,22 +252,50 @@ extension ClipController {
         excluded.setAccessibilityLabel(L.text("clipDialogs.excludedAppIds"))
         age.setAccessibilityLabel(L.text("clipDialogs.retention"))
         limit.setAccessibilityLabel(L.text("clipDialogs.maximumItems"))
-        sheet.surface.install(record, age, limit, excluded)
-        record.place(22, 18, 440, 26)
-        _ = sheet.note(L.text("clipDialogs.storesUpTo24Mb"), y: 52, height: 60)
-        age.place(22, 114, 160, 30)
-        limit.place(194, 114, 160, 30)
-        _ = sheet.note(L.text("clipDialogs.alsoExcludeTheseAppsComma"), y: 162, height: 22)
-        excluded.place(22, 190, 446, 26)
-        let message = sheet.note(monitor.needsPermission ? L.text("clipDialogs.setPimtapToAlwaysAllow") : L.text("clipDialogs.reducingEitherLimitImmediatelyDeletes"), y: 236, height: 47)
+        let exclusionLabel = sheet.note(L.text("clipDialogs.alsoExcludeTheseAppsComma"), y: 262, height: 22)
+        func showExclusions(_ enabled: Bool) {
+            excluded.isEnabled = enabled
+            exclusionLabel.textColor = enabled ? .secondaryLabelColor : .disabledControlTextColor
+        }
+        let unfiltered = Check(L.text("clipDialogs.unfiltered"), value: !options.filtersCopies) { showExclusions(!$0) }
+        showExclusions(options.filtersCopies)
+        let warning = L.text("clipDialogs.unfilteredWarning")
+        unfiltered.setAccessibilityHelp(warning)
+        sheet.surface.install(record, age, limit, unfiltered, excluded)
+        record.place(22, 16, 476, 26)
+        _ = sheet.note(L.text("clipDialogs.storesUpTo24Mb"), y: 48, height: 54)
+        age.place(22, 108, 160, 30)
+        limit.place(194, 108, 160, 30)
+        let rule = Line()
+        sheet.surface.addSubview(rule)
+        rule.place(22, 151, 476, 1)
+        unfiltered.place(22, 164, 476, 26)
+        _ = sheet.note(warning, y: 196, height: 56)
+        excluded.place(22, 288, 476, 26)
+        let message = sheet.note(monitor.needsPermission ? L.text("clipDialogs.setPimtapToAlwaysAllow") : L.text("clipDialogs.reducingEitherLimitImmediatelyDeletes"), y: 326, height: 42)
         sheet.handleKey = { [weak sheet] event in
-            if [36, 76].contains(event.keyCode), sheet?.firstResponder === record { record.performClick(nil); return true }
-            return false
+            guard let sheet else { return false }
+            let mods = event.modifierFlags.intersection([.command, .shift, .option, .control])
+            if event.keyCode == 48, mods.isEmpty || mods == .shift {
+                var order: [NSControl] = [record, age, limit, unfiltered]
+                if excluded.isEnabled { order.append(excluded) }
+                order += [sheet.cancel, sheet.ok]
+                let focus = excluded.currentEditor() === sheet.firstResponder ? excluded : sheet.firstResponder
+                let index = order.firstIndex { $0 === focus } ?? 0
+                let offset = mods == .shift ? -1 : 1
+                sheet.makeFirstResponder(order[(index + offset + order.count) % order.count])
+                return true
+            }
+            guard mods.isEmpty, [36, 76, 49].contains(event.keyCode),
+                  let button = sheet.firstResponder as? NSButton, button is Check || button is Picker else { return false }
+            if !event.isARepeat { button.performClick(nil) }
+            return true
         }
         sheet.validate = { [weak self] in
             guard let self else { return false }
             let ok = store.update {
                 $0.clips.recording = record.state == .on
+                $0.clips.unfiltered = unfiltered.state == .on
                 $0.clips.days = days[age.indexOfSelectedItem]
                 $0.clips.count = counts[limit.indexOfSelectedItem]
                 $0.clips.excluded = excluded.stringValue.split { $0 == "," || $0 == "，" || $0.isWhitespace }.map(String.init)

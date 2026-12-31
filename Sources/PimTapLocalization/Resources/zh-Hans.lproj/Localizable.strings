@@ -251,6 +251,8 @@
 "clipController.copy" = "复制  ↩";
 "clipController.copyC" = "复制  ⌘C";
 "clipController.copyOnly" = "仅复制";
+"clipController.pasteUnconfirmed" = "无法确认微信是否已粘贴，请先检查输入框。";
+"clipController.weChatWindowHelp" = "只能核对微信窗口，无法确认具体会话。请先确认当前聊天。按 ⌘C 可仅复制所选内容。";
 "clipController.copyOnlyAutoPasteRequires" = "仅复制 · 自动粘贴需要系统授权和可验证的输入框";
 "clipController.createASnippetOrPress" = "新建常用内容，或在剪贴板中按 ⌘S 保存。";
 "clipController.editE" = "编辑  ⌘E";
@@ -271,6 +273,7 @@
 "clipController.paused" = "未记录";
 "clipController.pressNToCreateA" = "按 ⌘N 新建常用内容。";
 "clipController.recording" = "记录中";
+"clipController.unfiltered" = "记录中 · 不过滤";
 "clipController.saveSnippetS" = "保存为片段  ⌘S";
 "clipController.search" = "搜索{1}";
 "clipController.snippets" = "片段";
@@ -343,7 +346,9 @@
 "clipDialogs.setPimtapToAlwaysAllow" = "请在系统设置的“从其他 App 粘贴”中为 PimTap 选择始终允许。";
 "clipDialogs.snippetTitle" = "片段标题";
 "clipDialogs.storedLocallyUntilDeletedClearing" = "长期保存在本机。清空剪贴板历史不会删除片段。";
-"clipDialogs.storesUpTo24Mb" = "仅在本机保存文字、链接和图片，总计最多 24 MB。跳过敏感标记和部分密码应用，仍可能记录私密内容。暂停后旧记录仍会到期。";
+"clipDialogs.storesUpTo24Mb" = "在本机保存文字、链接和图片（含复制的截图），总计最多 24 MB。默认跳过带敏感标记的内容和部分密码应用，仍可能记录未标记的密码。暂停后旧记录仍会到期。";
+"clipDialogs.unfiltered" = "不过滤复制内容";
+"clipDialogs.unfilteredWarning" = "开启后忽略敏感标记、安全输入状态和应用排除列表。密码、密钥和验证码可能以明文保存在历史中，即使来源应用已清空剪贴板。";
 "clipDialogs.titleOptional" = "标题（可选）";
 "clipDialogs.upTo32CharactersDrag" = "最多 32 字。拖动分组可调整顺序。";
 "clipDialogs.upToItems" = "最多 {1} 条";
@@ -745,6 +750,7 @@
 "pimTapDelegate.rankingPrivacy" = "排序与隐私…";
 "pimTapDelegate.readingBookmarkFiles" = "正在读取书签文件…";
 "pimTapDelegate.recording" = " · 记录中";
+"pimTapDelegate.unfiltered" = " · 记录中（不过滤）";
 "pimTapDelegate.refreshAppsAndBookmarks" = "刷新应用与书签";
 "pimTapDelegate.resetCountForThisItem" = "清除此项的累计次数";
 "pimTapDelegate.searchSettings" = "搜索设置…";
@@ -1350,6 +1356,8 @@
 "capture.unavailable" = "无法采集屏幕。请检查屏幕录制权限后重试。";
 "capture.failed" = "无法处理图片，请重新框选。";
 "capture.copied" = "已复制截图";
+"capture.copiedOverHistoryLimit" = "已复制截图。图片超出历史记录的大小或尺寸限制，未加入历史。";
+"capture.copiedHistoryFailed" = "已复制截图。未能保存到历史，请检查本机存储空间和写入权限。";
 "capture.saved" = "已保存到 {1}";
 "capture.saveError" = "无法保存。{1} 请按 ⇧⌘S 另存为。";
 "capture.small" = "选区太小，请扩大选区后重试。";

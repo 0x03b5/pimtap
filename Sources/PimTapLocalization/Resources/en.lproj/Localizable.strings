@@ -251,6 +251,8 @@
 "clipController.copy" = "Copy  ↩";
 "clipController.copyC" = "Copy  ⌘C";
 "clipController.copyOnly" = "Copy Only";
+"clipController.pasteUnconfirmed" = "Couldn’t confirm the paste. Check the WeChat input field before trying again.";
+"clipController.weChatWindowHelp" = "Only the WeChat window can be verified. Check the current conversation before pasting. Press ⌘C to copy the selected item without pasting.";
 "clipController.copyOnlyAutoPasteRequires" = "Copy only · Auto-paste requires system permission and a verified text field";
 "clipController.createASnippetOrPress" = "Create a snippet or press ⌘S in Clipboard to save one.";
 "clipController.editE" = "Edit  ⌘E";
@@ -271,6 +273,7 @@
 "clipController.paused" = "Paused";
 "clipController.pressNToCreateA" = "Press ⌘N to create a snippet.";
 "clipController.recording" = "Recording";
+"clipController.unfiltered" = "Unfiltered";
 "clipController.saveSnippetS" = "Save Snippet  ⌘S";
 "clipController.search" = "Search {1}";
 "clipController.snippets" = "Snippets";
@@ -343,7 +346,9 @@
 "clipDialogs.setPimtapToAlwaysAllow" = "Set PimTap to Always Allow under Paste from Other Apps in System Settings.";
 "clipDialogs.snippetTitle" = "Snippet title";
 "clipDialogs.storedLocallyUntilDeletedClearing" = "Stored locally until deleted. Clearing history keeps snippets.";
-"clipDialogs.storesUpTo24Mb" = "Stores up to 24 MB of text, links and images locally. Skips marked sensitive items and some password apps. Private data may still be saved. Items expire even while paused.";
+"clipDialogs.storesUpTo24Mb" = "Keeps up to 24 MB of text, links and images (including screenshots) locally. Filters skip marked items and some password apps but may miss passwords. Items expire even when paused.";
+"clipDialogs.unfiltered" = "Record copies without filtering";
+"clipDialogs.unfilteredWarning" = "Ignores sensitive flags, secure input and app exclusions. Passwords, keys and codes may remain in plain text in history even after the source app clears the clipboard.";
 "clipDialogs.titleOptional" = "Title (optional)";
 "clipDialogs.upTo32CharactersDrag" = "Up to 32 characters. Drag groups to reorder.";
 "clipDialogs.upToItems" = "Up to {1} items";
@@ -745,6 +750,7 @@
 "pimTapDelegate.rankingPrivacy" = "Ranking & Privacy…";
 "pimTapDelegate.readingBookmarkFiles" = "Reading bookmark files…";
 "pimTapDelegate.recording" = " · Recording";
+"pimTapDelegate.unfiltered" = " · Recording without filters";
 "pimTapDelegate.refreshAppsAndBookmarks" = "Refresh Apps and Bookmarks";
 "pimTapDelegate.resetCountForThisItem" = "Reset Count for This Item";
 "pimTapDelegate.searchSettings" = "Search Settings…";
@@ -1350,6 +1356,8 @@
 "capture.unavailable" = "Cannot capture the screen. Check screen recording access and try again.";
 "capture.failed" = "Cannot process this image. Select an area again.";
 "capture.copied" = "Screenshot copied";
+"capture.copiedOverHistoryLimit" = "Screenshot copied. The image exceeds the size or dimension limits for history.";
+"capture.copiedHistoryFailed" = "Screenshot copied. Couldn’t save to history. Check free space and write permissions on this Mac.";
 "capture.saved" = "Saved to {1}";
 "capture.saveError" = "Cannot save. {1} Press ⇧⌘S to save elsewhere.";
 "capture.small" = "Select a larger area and try again.";

@@ -55,6 +55,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         settings.launchLanguage = { [weak self] in self?.openLanguage($0) }
         settings.manageServices = { [weak self] section, profile in self?.presentLanguage(nil, section: section, profile: profile) }
         capture.directory = { [weak self] in self?.store.value.captureDirectory }
+        capture.screenshotCopied = { [weak self] png in self?.clipMonitor?.recordScreenshot(png) }
         capture.sourceReleased = { [weak self] panel in
             guard let self, panel === launcher.panel, !panel.isKeyWindow else { return }
             launcher.dismissOnBlur()
@@ -317,7 +318,8 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         let title = version.map { name + " " + $0 } ?? name
         menuRabbit?.hint = title + " · " + key
         let clipKey = keys.active(.clipboard)?.display ?? (store.value.clips.shortcut == nil ? "" : L.text("pimTapDelegate.shortcutInactive"))
-        let clipState = store.value.clips.recording ? (clipMonitor?.needsPermission == true ? L.text("pimTapDelegate.needsAccess") : L.text("pimTapDelegate.recording")) : ""
+        let recording = L.text(store.value.clips.filtersCopies ? "pimTapDelegate.recording" : "pimTapDelegate.unfiltered")
+        let clipState = store.value.clips.recording ? (clipMonitor?.needsPermission == true ? L.text("pimTapDelegate.needsAccess") : recording) : ""
         status?.menu = Self.buildStatusMenu(
             title: title, launcherHint: key, missingShortcut: missingShortcut,
             preferences: store.value, clipHint: clipKey, clipState: clipState,
