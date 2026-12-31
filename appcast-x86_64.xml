@@ -5,27 +5,29 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>PimTap</title>
         <sparkle:bundleIdentifier>org.pimtap.app</sparkle:bundleIdentifier>
         <item>
-            <title>0.9.1-beta.1</title>
-            <pubDate>Tue, 29 Dec 2026 23:18:29 +0800</pubDate>
-            <link>https://github.com/0x03b5/pimtap/releases/tag/v0.9.1-beta.1</link>
+            <title>0.9.1-beta.4</title>
+            <pubDate>Thu, 31 Dec 2026 16:42:10 +0800</pubDate>
+            <link>https://github.com/0x03b5/pimtap/releases/tag/v0.9.1-beta.4</link>
             <sparkle:channel>beta</sparkle:channel>
-            <sparkle:version>42</sparkle:version>
-            <sparkle:shortVersionString>0.9.1-beta.1</sparkle:shortVersionString>
+            <sparkle:version>45</sparkle:version>
+            <sparkle:shortVersionString>0.9.1-beta.4</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[## PimTap 0.9.1 Beta 1 · 构建 42
+            <description sparkle:format="markdown"><![CDATA[## PimTap 0.9.1 Beta 4 · 构建 45
 
-- **AI 对话 Markdown 渲染。** 助手回复支持解析并排版标题、粗体、斜体、删除线、行内代码、代码块（带语言标签与独立复制按钮）、有序/无序/嵌套/任务列表、引用块、分隔线、表格以及安全链接，适配浅色、深色、窄屏和高对比度外观，并兼容流式输出与中文标点。
-- **启动应用即时收起主窗。** 搜索选中应用后，完成本机快速校验即立即收起主窗并在后台拉起应用，不再停留在弹窗等待进程启动；若后台启动失败，会通过轻量浮层提示原因且不计入最近打开与排序学习。
+- **回车翻译。** 按「输入翻译」快捷键即可开始输入。手动输入、粘贴或校对时，停顿不会发起翻译。按回车或点「翻译」提交，Shift + 回车换行。中文组字时先确认候选。
+- **截图翻译按一次 Esc 关闭。** 需要回看识别稿时，点「校对原文」。截图和选字翻译仍会自动显示译文。
+- **AI 对话支持剪贴板和图片。** 在内置对话中按 ⌥V 打开剪贴板历史与片段，或按 ⌘V 粘贴。为支持图片的模型启用「多模态模型」后，可每条附一张图。按 ⌘↩ 核对图片和发送目标。图片不保存在对话历史中，服务商可能保留内容或收费。
 
-## PimTap 0.9.1 Beta 1 · Build 42
+## PimTap 0.9.1 Beta 4 · Build 45
 
-- **Markdown rendering in AI Chat.** Assistant replies now render headings, bold, italic, strikethrough, inline code, fenced code blocks (with language labels and a copy button), ordered/unordered/nested/task lists, blockquotes, horizontal rules, tables, and safe links, adapting to light/dark mode, compact widths, high contrast, streaming output, and CJK punctuation.
-- **Instant launcher dismissal when opening apps.** After quick local validation succeeds, PimTap dismisses the search panel immediately and launches the app in the background instead of waiting for launch completion. If launching fails, a brief nonactivating notice reports the error without recording recent history or ranking data.
+- **Press Return to translate.** The typing shortcut focuses the original text immediately. Pausing while typing, pasting or editing keeps the text in the editor. Press Return or click Translate to submit. Shift+Return inserts a line. Input method candidates take priority.
+- **Press Esc once to close screenshot translation.** Click Review Text to revisit the recognized text. Screenshot and selection translation still start automatically.
+- **Clipboard and image input in AI Chat.** Press ⌥V to open clipboard history and snippets or ⌘V to paste. Enable Multimodal model for a model that supports images to attach one image per message. Press ⌘↩ to review the image and destination. Images stay out of chat history. Providers may retain content or charge fees.
 ]]></description>
-            <enclosure url="https://github.com/0x03b5/pimtap/releases/download/v0.9.1-beta.1/PimTap-0.9.1-beta.1-x86_64-update.zip" length="6360515" type="application/octet-stream" sparkle:edSignature="mfwml47RRO0MuM75LaiKOAb6iIkEEqpsfafMbK3ZRqFcmLNggKHjCJyefJ41+7h6TvdZf4jCXveqYmTKIJkeBA=="></enclosure>
+            <enclosure url="https://github.com/0x03b5/pimtap/releases/download/v0.9.1-beta.4/PimTap-0.9.1-beta.4-x86_64-update.zip" length="6398263" type="application/octet-stream" sparkle:edSignature="Ef19QL562KBaOjasvAAT4xej74YISKr/rfCcbMm8ayPyT806x9mwnCRJWEHVyl84P+9tKMYzs77cEW7Je1vADg=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 7ovMKJQ2x79WV/JaNX2cvh98Y2x/1t0gyfIY80kl5fAssBm9C3Ik6qoz2G7bOENzXbF4T14maFJ5crZjteBiBw==
-length: 2781
+edSignature: kzIXObgy+0PGkUdsW6nIlxjMGyogoScXDXpNJDpp4mDJx8CQqwMvkge2dg8Kj1HqUrlfYcsrR+c5ApvJ2DyeDg==
+length: 2906
 -->
