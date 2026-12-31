@@ -83,7 +83,7 @@ struct DeviceTranslation: View {
         return Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)
             .translationTask(source: source, target: target) { @Sendable translator in
                 do {
-                    try await Task.sleep(for: .milliseconds(320))
+                    try Task.checkCancellation()
                     let state = await LanguageAvailability().status(from: source, to: target)
                     try Task.checkCancellation()
                     if state == .unsupported || (state != .installed && !request.download) {

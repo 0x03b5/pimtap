@@ -98,10 +98,14 @@ final class LanguagePanel: NSObject, NSWindowDelegate {
         session.question = ""
         terminate()
     }
-    func focus() {
+    func focus(translationInput: Bool = false) {
         // Nonactivating windows may otherwise stay behind the source editor.
         panel.makeKeyAndOrderFront(nil)
         panel.orderFrontRegardless()
+        if translationInput, session.page == .translate, session.review == nil, !session.isComposing() {
+            panel.contentView?.layoutSubtreeIfNeeded()
+            session.focusEditor?()
+        }
     }
     func windowShouldClose(_ sender: NSWindow) -> Bool { requestClose(); return false }
     func requestClose() {
@@ -133,11 +137,12 @@ final class LanguagePanel: NSObject, NSWindowDelegate {
             if escape || enter { session.review = nil; return true }
             return false
         }
-        if (session.page == .chat || session.page == .settings),
+        if (session.page == .chat || session.page == .settings || session.page == .translate),
            panel.handleTextShortcut(event, pasteImage: { self.pasteImage(from: self.pasteboard) }) { return true }
         if flags == .command && event.keyCode == 13 { requestClose(); return true }
         if escape {
             if session.speaking != nil { session.stopSpeech() }
+            else if session.page == .translate, session.image != nil { requestClose() }
             else if session.searching { session.stopSearch() }
             else if session.generating { session.stopChat() }
             else if !session.jobs.isEmpty { session.stopTranslations() }
@@ -149,8 +154,7 @@ final class LanguagePanel: NSObject, NSWindowDelegate {
                     guard let self else { return }
                     session.resetChat(); session.chatOrigin = nil; session.page = origin
                 }
-            } else if session.page == .translate, !session.lines.isEmpty { session.invalidate(); session.page = .ocr }
-            else if session.page == .ocr, session.image != nil { session.page = .image }
+            } else if session.page == .ocr, session.image != nil { session.page = .image }
             else { requestClose() }
             return true
         }
@@ -165,6 +169,15 @@ final class LanguagePanel: NSObject, NSWindowDelegate {
             }
             return true
         }
+        if session.page == .translate, enter, let editor, editor.isEditable {
+            if flags == .shift { editor.insertNewlineIgnoringFieldEditor(nil); return true }
+            guard flags.isEmpty else { return false }
+            if !event.isARepeat {
+                session.submitTranslation()
+                if session.input != nil { panel.makeFirstResponder(nil) }
+            }
+            return true
+        }
         guard editor == nil, flags.isEmpty, !(panel.firstResponder is NSControl) else { return false }
         if session.page == .translate {
             if [125,126].contains(event.keyCode), let index = session.sources.firstIndex(of: session.selected) {
@@ -172,7 +185,13 @@ final class LanguagePanel: NSObject, NSWindowDelegate {
                 if session.sources.indices.contains(next) { session.selected = session.sources[next] }
                 return true
             }
-            if enter { session.copy(session.results[session.selected] ?? ""); return true }
+            if enter {
+                if !event.isARepeat {
+                    if session.input == nil { session.submitTranslation() }
+                    else { session.copy(session.results[session.selected] ?? "") }
+                }
+                return true
+            }
         }
         if session.page == .ocr && enter { session.copy(session.selectedText); return true }
         return false

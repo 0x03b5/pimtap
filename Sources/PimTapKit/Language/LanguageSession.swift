@@ -197,6 +197,21 @@ final class LanguageSession: ObservableObject {
         input = TranslationInput(text: current.text, source: current.source, target: current.target, download: download)
         if #unavailable(macOS 15) { problems[.apple] = L.text("language.requires15") }
     }
+    func editOriginal(_ text: String) {
+        guard original != text else { return }
+        original = text
+        if input != nil { invalidate() }
+        else if speaking != nil { stopSpeech() }
+        if selectionError { selectionError = false; selectionNeedsPermission = false }
+        if !note.isEmpty { note = "" }
+    }
+
+    func submitTranslation() {
+        guard !closed, page == .translate, review == nil, !isComposing(),
+              input == nil, !original.cleaned.isEmpty else { return }
+        refreshTranslation()
+    }
+
     func refreshTranslation() {
         selectionError = false; selectionNeedsPermission = false
         invalidate()
@@ -228,17 +243,11 @@ final class LanguageSession: ObservableObject {
     func retry(_ source: TranslationSource) {
         guard let input, sources.contains(source), jobs[source] == nil else { return }
         if source == .apple { retryApple() }
-        else { translate(source, input: input, retry: true) }
+        else { translate(source, input: input) }
     }
-    private func translate(_ source: TranslationSource, input: TranslationInput, retry: Bool = false) {
+    private func translate(_ source: TranslationSource, input: TranslationInput) {
         problems[source] = nil
         jobs[source] = Task { [weak self] in
-            if !retry {
-                do {
-                    try await Task.sleep(for: .milliseconds(360))
-                    while self?.isComposing() == true { try await Task.sleep(for: .milliseconds(100)) }
-                } catch { return }
-            }
             guard let self, !Task.isCancelled, self.input?.id == input.id, page == .translate, !closed else { return }
             defer { if !Task.isCancelled && self.input?.id == input.id { jobs[source] = nil } }
             do {
@@ -309,7 +318,7 @@ final class LanguageSession: ObservableObject {
         if origin == .translate {
             guard old != config else { return }
             if !sources.contains(selected) { selected = sources.first ?? .apple }
-            refreshTranslation()
+            if input != nil { refreshTranslation() }
         }
         if origin == .chat {
             loadHistory()

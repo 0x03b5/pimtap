@@ -156,7 +156,7 @@ struct LanguageSurface: View {
         let detected = source ? model.input?.source : model.input?.target
         return SwiftUI.Picker(L.text(source ? "language.source" : "language.target"), selection: SwiftUI.Binding(get: { code }, set: { value in
             if source { model.from = value } else { model.to = value }
-            model.refreshTranslation()
+            if model.input != nil { model.refreshTranslation() }
         })) {
             ToolText(detected.map { L.text("language.detected", TranslationInput.name($0)) } ?? L.text("language.auto")).tag("")
             ForEach(TranslationInput.languages, id: \.self) { ToolText(TranslationInput.name($0)).tag($0) }
@@ -170,10 +170,10 @@ struct LanguageSurface: View {
                     .padding(.horizontal, 20).padding(.vertical, 10).background(Color(nsColor: .controlBackgroundColor))
             }
             HStack(alignment: .top, spacing: 8) {
-                TextEditor(text: SwiftUI.Binding(get: { model.original }, set: { value in
-                    model.original = value; model.refreshTranslation()
-                })).focused($editing).font(.system(size: 19)).frame(height: 70)
+                TextEditor(text: SwiftUI.Binding(get: { model.original }, set: model.editOriginal))
+                    .focused($editing).font(.system(size: 19)).frame(height: 70)
                     .accessibilityLabel(L.text("language.original"))
+                    .accessibilityHint(L.text("language.inputHelp"))
                 speechButton(.original).disabled(model.original.cleaned.isEmpty)
             }.padding(.leading, 16).padding(.trailing, 28).padding(.top, 12)
             HStack {
@@ -181,6 +181,9 @@ struct LanguageSurface: View {
                 SwiftUI.Button { model.switchLanguages() } label: { Image(systemName: "arrow.left.arrow.right") }
                     .disabled(model.input == nil).accessibilityLabel(L.text("language.swap"))
                 languagePicker(false)
+                if model.input == nil {
+                    ToolText(L.text("language.inputHelp")).font(.callout).foregroundStyle(.secondary).layoutPriority(1)
+                }
             }.languageTools().padding(.horizontal, 20).padding(.vertical, 12)
             ScrollViewReader { proxy in
                 ScrollView {
@@ -200,8 +203,17 @@ struct LanguageSurface: View {
                 if !model.captureOnly && model.store.value.enabled(.conversation) {
                     SwiftUI.Button(L.text("language.ask")) { model.ask(model.results[model.selected] ?? "") }.disabled(model.results[model.selected] == nil)
                 }
-                SwiftUI.Button(L.text(editing ? "language.copyResult" : "language.copyReturn")) { model.copy(model.results[model.selected] ?? "") }
-                    .disabled(model.results[model.selected] == nil)
+                if model.input == nil {
+                    SwiftUI.Button(L.text("language.translate")) {
+                        model.submitTranslation()
+                        if model.input != nil { editing = false }
+                    }.disabled(model.original.cleaned.isEmpty)
+                } else {
+                    let result = model.results[model.selected]
+                    SwiftUI.Button(L.text(editing || result == nil ? "language.copyResult" : "language.copyReturn")) {
+                        if let result { model.copy(result) }
+                    }.disabled(result == nil)
+                }
             }.toolBarLayout()
         }.background {
             if #available(macOS 15, *), model.sources.contains(.apple), let input = model.input, model.results[.apple] == nil { DeviceTranslation(input: input, session: model).id(input.id) }
@@ -245,7 +257,10 @@ struct LanguageSurface: View {
                 }
             }.font(.callout)
             if let ready { ToolText(verbatim: ready).font(.system(size: 17)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
-            else { ToolText(model.problems[source] ?? L.text(waiting ? "language.waiting" : "language.enter")) }
+            else {
+                let idle = model.original.cleaned.isEmpty ? "language.enter" : "language.ready"
+                ToolText(model.problems[source] ?? L.text(waiting ? "language.waiting" : idle))
+            }
         }.padding(.horizontal, 14).padding(.vertical, 10).frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
             .foregroundStyle(chosen ? Color(nsColor: Style.selectedText) : Color.primary)
             .background(chosen ? Color(nsColor: Style.selected) : Color.clear, in: RoundedRectangle(cornerRadius: Style.selectionRadius))

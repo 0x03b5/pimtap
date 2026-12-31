@@ -1570,6 +1570,8 @@
 "language.retry" = "重试";
 "language.waiting" = "正在等待…";
 "language.enter" = "请输入原文";
+"language.inputHelp" = "回车翻译\nShift + 回车换行";
+"language.ready" = "等待提交原文";
 "language.quote" = "引用文字";
 "language.remove" = "移除";
 "language.configure" = "选择模型…";

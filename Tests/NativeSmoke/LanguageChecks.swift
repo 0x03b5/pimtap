@@ -169,6 +169,52 @@ extension NativeChecks {
             print("Screenshot translation status", model.problems[.apple] ?? "translated")
             try await Task.sleep(for: .milliseconds(300))
             if let content = result.panel.contentView { try capture(content, tag + "translated") }
+            result.panel.sendEvent(event(53))
+            try check(model.closed && !result.panel.isVisible, "one Escape closes screenshot translation")
+        }
+    }
+
+    private func translationInput(_ store: PreferenceStore) async throws {
+        let window = LanguagePanel(store: store, command: .translate)
+        defer { window.terminate() }
+        let panel = window.panel, model = window.session
+        panel.appearance = NSAppearance(named: L.language == "en" ? .darkAqua : .aqua)
+        panel.ignoresMouseEvents = true
+        // Only drive the editor with the events below, never with system keyboard input.
+        panel.intercept = { _ in true }
+        window.focus(translationInput: true)
+        try await eventually("typing shortcut focuses the original without a click") {
+            panel.isKeyWindow && (panel.firstResponder as? NSTextView)?.isEditable == true
+        }
+        guard let editor = panel.firstResponder as? NSTextView else { throw SmokeFailure("missing translation editor") }
+        editor.insertText("Gate B8", replacementRange: editor.selectedRange())
+        try await Task.sleep(for: .milliseconds(500))
+        try check(editor.string == "Gate B8" && model.original == editor.string && panel.firstResponder === editor,
+                  "the editor keeps the first keystrokes and focus")
+        try check(model.input == nil && model.jobs.isEmpty && !model.sent, "typing and pausing keep a private draft")
+        editor.setMarkedText("ni", selectedRange: NSRange(location: 2, length: 0), replacementRange: editor.selectedRange())
+        try check(editor.hasMarkedText() && !window.handle(event(36)) && !window.handle(event(53)) && model.input == nil,
+                  "marked text owns Return and Escape")
+        editor.insertText("你好", replacementRange: editor.markedRange())
+        try check(window.handle(event(36, flags: .shift, chars: "\r")), "Shift-Return is handled by the editor")
+        try await eventually("Shift-Return inserts a line without submitting") { model.original == "Gate B8你好\n" && model.input == nil }
+        editor.insertText("Now boarding", replacementRange: editor.selectedRange())
+        try await Task.sleep(for: .milliseconds(200))
+        if let content = panel.contentView {
+            try capture(content, "language-" + L.language + "-input")
+            print("Translation editor", panel.backingScaleFactor, content.bounds.size)
+            panel.setContentSize(NSSize(width: 538, height: 475))
+            try await Task.sleep(for: .milliseconds(150))
+            try capture(content, "language-" + L.language + "-input-narrow")
+        }
+        try check(window.handle(event(36, chars: "\r")), "the translation panel handles Return")
+        try check(model.input?.text == "Gate B8你好\nNow boarding" && panel.firstResponder !== editor,
+                  "Return submits the complete draft and leaves editing")
+        window.focus(translationInput: true)
+        try await eventually("repeated shortcut returns focus to the original") { panel.firstResponder === editor }
+        editor.insertText("!", replacementRange: editor.selectedRange())
+        try await eventually("editing invalidates the previous request without resubmitting") {
+            model.input == nil && model.results.isEmpty && model.jobs.isEmpty
         }
     }
 
@@ -177,6 +223,11 @@ extension NativeChecks {
         defer { try? FileManager.default.removeItem(at: root) }
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
         let store = PreferenceStore(directory: root)
+        if CommandLine.arguments.contains("--translation-input") {
+            for _ in 0..<5 { try await translationInput(store) }
+            return
+        }
+        if !CommandLine.arguments.contains("--language-offscreen") { try await translationInput(store) }
         let profile = ModelProfile(name: "Local", model: "qwen4")
         let config = LanguageServices(profiles: [profile], chatID: profile.id, translatorID: profile.id, googleCredential: UUID(), googleEnabled: true, retention: 7)
         try check(store.update { $0.languageServices = config; $0.searchHome = false }, "isolated language preferences")

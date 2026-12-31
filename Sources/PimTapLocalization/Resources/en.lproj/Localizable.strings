@@ -1570,6 +1570,8 @@
 "language.retry" = "Retry";
 "language.waiting" = "Waiting…";
 "language.enter" = "Enter text to translate";
+"language.inputHelp" = "Return to translate\nShift+Return for a new line";
+"language.ready" = "Ready to translate";
 "language.quote" = "Quoted text";
 "language.remove" = "Remove";
 "language.configure" = "Choose Model…";

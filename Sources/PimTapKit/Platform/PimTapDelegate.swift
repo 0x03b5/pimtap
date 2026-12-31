@@ -572,6 +572,10 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
             readSelection(reusing: window)
             return
         }
+        if command == .translate, let languagePanel {
+            languagePanel.focus(translationInput: true)
+            return
+        }
         guard releaseClips() else { return }
         if let dialog = launcher.openDialog { dialog.makeKeyAndOrderFront(nil); return }
         if let plugin = launcher.pluginProcess { plugin.focus(); return }
@@ -681,7 +685,7 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
             else if self.returnToLanguageSettings { self.restoreLanguageSettings() }
             else if self.launcher.suspended { self.launcher.resume() }
         }
-        window.focus()
+        window.focus(translationInput: command == .translate && image == nil)
     }
 
     private func beginCapture(shortcut: Bool = false, fromLauncher: Bool = false, primary: CaptureAction = .copy) {
@@ -720,7 +724,6 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         if !target.takesScreenshot && target != .clipboard {
             if let plugin = launcher.pluginProcess { plugin.focus(); return }
             guard launcher.openDialog == nil, !launcher.field.isComposing else { return }
-            if target != .language(.selection), !releaseClips() { return }
         }
         switch target {
         case .language(let command) where target.takesScreenshot:
@@ -729,8 +732,9 @@ public final class PimTapDelegate: NSObject, NSApplicationDelegate {
         case .language(let command): openLanguage(command)
         case .clipboard: toggleClips()
         case .capture: beginCapture(shortcut: true)
-        case .launcher: launcher.toggle()
+        case .launcher: if releaseClips() { launcher.toggle() }
         case .item(let id):
+            guard releaseClips() else { return }
             guard let binding = store.value.bindings.first(where: { $0.target.id == id }),
                   let item = resolve(binding.target), canDirect(item) else {
                 _ = keys.replace(target, with: nil)

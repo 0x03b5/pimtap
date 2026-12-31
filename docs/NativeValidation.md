@@ -4,10 +4,15 @@
 
 ## 翻译、识字与连续对话
 
+**2026-12-31 · 输入与退出**　macOS 27.3（26C62），2×。用 `swift run NativeSmoke --language-tools --translation-input` 分别运行简体中文浅色和英文深色，各五轮。原文框首次打开和再次唤起均获得焦点。输入后停顿半秒不提交，合成组字优先处理回车和 Esc，Shift + 回车换行，回车提交整段，改稿立即撤销旧结果。对照下方截图翻译结果，输入态保留原文和语言选择区，底部操作为「翻译」。窄窗提示初次换行拆散了按键组合，改为每行一项，复测两种语言均完整可见。
+
+用完整的 `--language-tools` 流程框选合成样例，Vision 识字后 Apple 自动返回译文，按一次 Esc 即关闭窗口。测试调用原生面板的聚焦入口，未在其他应用里实按全局快捷键，未用真实输入法候选窗或 VoiceOver 复核。
+
 0.9.0 Beta 2 · macOS 27.3 · 2×。中英文均使用独立偏好、合成登机场景与原生内容视图。拖选过程中不翻译，松手后 Vision 只识别选中的第一行，Apple 自动返回中文。普通截图可从工具栏和选区右键菜单识字或翻译。窄屏的三个主要操作保持在同一行。合成对话与多来源结果用于核对布局，截图翻译使用本机实际译文。
 
 | 场景 | 简体中文 | English |
 | --- | --- | --- |
+| 原文待提交 | [854 × 550](screenshots/language/zh-Hans-input.png) · [538 × 475](screenshots/language/zh-Hans-input-narrow.png) | [854 × 550](screenshots/language/en-input.png) · [538 × 475](screenshots/language/en-input-narrow.png) |
 | 普通截图 | [浅色](screenshots/language/zh-Hans-capture-actions.png) | [Dark](screenshots/language/en-capture-actions.png) |
 | 窄屏截图 | [浅色](screenshots/language/zh-Hans-capture-compact.png) | [Dark](screenshots/language/en-capture-compact.png) |
 | 自动翻译 | [浅色](screenshots/language/zh-Hans-capture-translated.png) | [Dark](screenshots/language/en-capture-translated.png) |

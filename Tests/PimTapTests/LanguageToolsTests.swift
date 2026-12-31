@@ -359,6 +359,32 @@ private final class FixtureTransport: URLProtocol, @unchecked Sendable {
     #expect(open().history.count == 2)
 }
 
+@MainActor @Test func translationEditsWaitForExplicitSubmission() throws {
+    let f = try Fixture(); defer { f.remove() }
+    let store = PreferenceStore(directory: f.root)
+    let session = LanguageSession(store: store, command: .translate)
+    session.editOriginal("  \n")
+    session.submitTranslation()
+    #expect(session.input == nil && session.note.isEmpty)
+    session.editOriginal("Hello")
+    session.isComposing = { true }
+    session.submitTranslation()
+    #expect(session.input == nil)
+    session.isComposing = { false }
+    session.settings(.translation)
+    store.update { $0.languageServices = LanguageServices(googleCredential: UUID(), googleEnabled: true) }
+    session.returnFromSettings()
+    #expect(session.input == nil && session.jobs.isEmpty && !session.sent)
+    session.submitTranslation()
+    let old = try #require(session.jobs[.google])
+    let id = try #require(session.input?.id)
+    session.submitTranslation()
+    #expect(session.input?.id == id && !old.isCancelled)
+    session.results[.apple] = "你好"
+    session.editOriginal("Hello again")
+    #expect(old.isCancelled && session.results.isEmpty && session.jobs.isEmpty && session.input == nil)
+}
+
 @MainActor @Test func translationRunsAllEnabledSourcesAndRejectsStaleRequests() async throws {
     let f = try Fixture(); defer { f.remove() }
     let store = PreferenceStore(directory: f.root)
